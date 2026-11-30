@@ -1,32 +1,90 @@
 # dsh-unreal-python-api
 
 An Unreal Engine Python API context plugin for DeepSeek Harness. It gives agents
-the documented Unreal Python surface — listing, search, exact syntax, and
-ToolsetRegistry scaffolding — from the symbol inventory Epic publishes beside the
+the documented Unreal Python surface — listing, search, exact syntax, and tool
+scaffolding in four flavours — from the symbol inventory Epic publishes beside the
 Python API documentation. See [docs/DETAIL.md](docs/DETAIL.md) for what each tool
 returns and how the data is kept.
 
-## Layout
+## What the agent gets
 
-```
-index.js            plugin entry: Config, the four tools, the prompt section
-lib/inventory.js    inventory download, cache, parse, search, member listing
-lib/docs.js         documentation page reader: signature, description, parameters
-lib/builder.js      toolset / editor-script scaffolder
-test/smoke.mjs      live data-path test (network + cache + all four capabilities)
-cordis.patch.yml    bundle patch row
-locale/, icon.svg   Host display metadata
-```
+| Tool | What it does |
+|---|---|
+| `unreal_python_tools_list` | The published symbol surface: totals by kind, one namespace's direct members, or one kind of symbol, each with a documentation link. |
+| `unreal_python_search` | 66,849 inventory symbols ranked exact → member-name prefix → substring, filterable by kind or parent. |
+| `unreal_python_syntax` | The exact signature, description, parameter table and return type, read from Epic's published page for that symbol. |
+| `unreal_python_tool_builder` | Scaffolds a tool from an intent plus verified symbols in four styles: `toolset`, `editor_script`, `mcp_tool`, `dsh_tool`. |
+
+A short system-prompt section tells the agent the tools exist, so it reaches for
+the published API instead of guessing names. Symbols that are not in the inventory
+are reported as `unresolved` and never written into generated code.
+
+## What to expect — and what not to
+
+Expect:
+
+- **Correct names and signatures, with a source link.** Every symbol the tools
+  return comes from Epic's own inventory for the installed documentation version
+  (5.8 at the time of writing), and `unreal_python_syntax` reads the published
+  page, so parameter names and defaults match the documentation rather than a
+  model's memory.
+- **Scaffolds that compile as far as the API surface goes.** Generated artifacts
+  are parse-checked in their own language by `test/smoke.mjs`; Unreal API calls in
+  the comment block are verified against the inventory.
+- **Four output styles for one intent**, so the same description can become a
+  ToolsetRegistry toolset for the editor, an MCP tool descriptor set, or a DSH
+  plugin tool module.
+
+Do not expect:
+
+- **A live editor connection.** This plugin reads documentation only. It never
+  talks to a running Unreal Editor, so it cannot report your project's actual
+  assets, and a generated tool body is a skeleton that raises until you implement
+  it.
+- **Behaviour for free.** The builder emits structure, verified imports and
+  signatures; the logic inside each tool body is yours to write and test.
+- **Version independence.** The inventory version follows Epic's published
+  documentation for the URL in `docBaseUrl`; check it matches your engine when
+  that matters.
 
 ## Install
 
+From the plugin market or an index source: install `dsh-unreal-python-api`.
+
+From npm after publishing:
+
 ```powershell
-dsh plugin --profile web add <this directory>
+dsh plugin --profile web add dsh-unreal-python-api
 ```
 
-or, from a DSH session, `plugin_manager` with `action: install_bundle` and this
-directory as the target. The install links this checkout, so edits here take
-effect without reinstalling. Removing it: `dsh plugin --profile web remove dsh-unreal-python-api`.
+From a local checkout (no publish needed):
+
+```powershell
+dsh plugin --profile web add "<this directory>"
+```
+
+A local install links this directory. Because the link is resolved through its
+real path, the host-provided packages `@deepseek-ai/dsh-tools` and
+`@deepseek-ai/schemastery` must be reachable from here — run `link-deps.ps1`
+once after cloning, and again after a DSH upgrade moves the install root:
+
+```powershell
+.\link-deps.ps1                       # uses $env:DSH_INSTALL_DIR
+.\link-deps.ps1 -InstallRoot "C:\path\to\@deepseek-ai\dsh"
+```
+
+Removing it: `dsh plugin --profile web remove dsh-unreal-python-api`.
+
+## Requirements
+
+- DeepSeek Harness with the `tools` and `systemPrompt` services (0.2.2-rc.5 or
+  newer). `@deepseek-ai/dsh-tools` is host-provided: the version on npm
+  (`0.0.1-rc.1`) is older than the one the harness ships, so it is deliberately
+  not declared as a dependency.
+- Node 20+ (global `fetch`, `node:zlib`) — no third-party dependencies.
+- Network access on the first run (the inventory is 612 KB, then cached).
+- Optional: Python on PATH, so the smoke test can parse-check the Python
+  artifacts it generates.
 
 ## Test
 
@@ -34,11 +92,43 @@ effect without reinstalling. Removing it: `dsh plugin --profile web remove dsh-u
 node test/smoke.mjs
 ```
 
-It downloads (or reuses) the inventory, then asserts: the published version and
-symbol total, exact-match ranking and kind filtering in search, direct-members
+It downloads (or reuses) the inventory, then asserts the published version and
+symbol total, exact-match ranking and kind filtering in search, direct-member
 listing, a real signature read from a documentation page, an absent symbol being
-reported unresolved, and a scaffold that records verified symbols with deep links
-while keeping an unverified one out of the generated code.
+reported unresolved, scaffolds for all four styles that keep unverified symbols
+out of the generated code, and that every generated artifact parses with its own
+compiler (`python -c "ast.parse"`, `node --check`).
+
+## Layout
+
+```
+index.js            plugin entry: Config, the four tools, the prompt section
+lib/inventory.js    inventory download, cache, parse, search, member listing
+lib/docs.js         documentation page reader: signature, description, parameters
+lib/builder.js      the four scaffold styles
+test/smoke.mjs      live data-path test (network + cache + every capability)
+cordis.patch.yml    bundle patch row
+locale/, icon.svg   Host display metadata
+```
+
+## Configuration
+
+| Key | Default | Meaning |
+|---|---|---|
+| `docBaseUrl` | Epic's published Python API docs | Inventory and page root. |
+| `cacheDir` | `%LOCALAPPDATA%\dsh-unreal-python-api` | Where the inventory is cached. |
+| `refreshHours` | `24` | Cache freshness window; `0` forces a refetch. |
+| `maxResults` | `30` | Upper bound on rows a tool returns. |
+| `fetchTimeoutMs` | `30000` | Page and inventory timeout. |
+| `promptSection` | `true` | Register the system-prompt section. |
+
+## Publishing to the market
+
+The market catalog is curated through
+`github.com/awesome-dsh-plugin/awesome-dsh-plugin`: add one entry there and the
+site and in-app market pick it up. Installs prefer an npm package, then a GitHub
+Release tarball, then the repository itself, all through `dsh plugin add`.
+Keep `private` out of `package.json` before publishing to npm.
 
 ## Adding a capability
 
@@ -46,3 +136,7 @@ Tool registration lives in `apply()` in `index.js`; each tool is one
 `ctx.tools.register(defineTool({...}))` call. Data-layer helpers belong in `lib/`
 and must stay runnable under plain Node so `test/smoke.mjs` can exercise them
 without the DSH runtime.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

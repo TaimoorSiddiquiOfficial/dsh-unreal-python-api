@@ -1,9 +1,24 @@
 {
   "name": "dsh-unreal-python-api",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
-  "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and ToolsetRegistry tool scaffolding.",
+  "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and tool scaffolding in four styles (ToolsetRegistry toolset, editor script, MCP tool descriptors, DSH defineTool module).",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "unreal-engine",
+    "unreal-python",
+    "toolset",
+    "mcp"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -18,6 +33,8 @@
     "test",
     "icon.svg",
     "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
     "link-deps.ps1"
   ],
   "dsh": {
