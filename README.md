@@ -19,6 +19,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
 | `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
+| `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`) with one revision-fenced write, or report that the profile exposes no form. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
 the published API instead of guessing names. Symbols that are not in the inventory
