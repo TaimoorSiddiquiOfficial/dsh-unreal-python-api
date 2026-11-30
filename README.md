@@ -326,12 +326,24 @@ listed instead of dropped. Nothing is loaded, saved, renamed or deleted; the cal
 only asks the Asset Registry, stats the package file, and asks
 `does_asset_exist` about the `/Game` dependency paths it collected.
 
-Give `outputPath` and `summaryPath` to write `ASSET_MEMORY_AUDIT.json` and
-`ASSET_MEMORY_SUMMARY.md` directly; the returned answer is then a 25-row preview
-plus the summary. The repository's own Phase A run (TDA, UE 5.8) is checked in as
-[`docs/ASSET_MEMORY_AUDIT.json`](docs/ASSET_MEMORY_AUDIT.json) and
-[`docs/ASSET_MEMORY_SUMMARY.md`](docs/ASSET_MEMORY_SUMMARY.md).
+Give `outputPath` and `summaryPath` to write `ASSET_MEMORY_AUDIT.json` (every row)
+and `ASSET_MEMORY_SUMMARY.md` (the report) directly; the returned answer is then a
+25-row preview plus the summary.
+
+The Phase A.1 run against TDA (UE 5.8, Monolith 0.25.0) is checked in as
+[`docs/ASSET_MEMORY_SUMMARY.md`](docs/ASSET_MEMORY_SUMMARY.md) and
+[`docs/ASSET_MEMORY_AUDIT_SUMMARY.json`](docs/ASSET_MEMORY_AUDIT_SUMMARY.json) —
+90,197 of 90,197 discovered `/Game` packages, 451 pages, `truncated: false`. The
+full per-asset rows are 117 MB, so they stay out of git next to the run they
+belong to (`<project>/Saved/Verification/ASSET_MEMORY_AUDIT_FULL_2026-12-01.json`);
+`node test/render-audit.mjs <that file>` regenerates both checked-in files from
+it without an editor.
 
 `diskBytes` is file size, not memory. A soft reference is not a licence to
 unload anything: candidates are only listed when an asset is loaded *and* has a
 high fan-in, and they carry the evidence, not a verdict.
+
+The plugin still exposes **11 tools** — nine general and two development
+(`tool_builder`, `execute`). `audit` is an *action* of `unreal_project_scout`,
+which now has five (`type`, `stats`, `search`, `references`, `audit`), so adding
+it did not grow the model-facing tool surface.

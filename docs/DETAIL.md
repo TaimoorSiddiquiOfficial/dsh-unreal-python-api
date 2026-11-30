@@ -281,3 +281,12 @@ The report also derives its fan-in threshold from the measured distribution
 (99th percentile unless you pass one) instead of hard-coding a number, lists
 self-references separately for review, and labels optimisation candidates as
 investigation candidates carrying evidence — never a memory verdict.
+
+The TDA Phase A.1 run (2026-12-01) is the reference: 90,197 discovered, 90,197
+measured, 451 pages, `truncated: false`, 0 failed, 0 duplicates, 4,046 loaded and
+86,151 unloaded, 256,665,267,438 on-disk bytes, 322,087 hard + 56,744 soft edges
+(378,139 combined, 692 in both lists), fanIn p50 1 / p90 4 / p99 33 / max 16,143,
+4 redirectors, 6 unresolved dependency paths, 0 self-references. The three named
+checks (the `BFL_TerritoryLibraries` self-reference, the derived fan-in
+threshold, and where cycle-safety is actually tested) are rendered into the
+report from the same rows by `phaseChecks()`, so they cannot drift from the data.
