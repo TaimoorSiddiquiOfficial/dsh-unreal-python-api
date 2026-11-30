@@ -20,6 +20,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
 | `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
 | `unreal_project_scout` | Read the project index: `action: "type"` lists assets of one class (optional module, limit), `action: "stats"` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
+| `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder), or read one note back. Append-only, confined to that folder; empty `knowledgeDir` keeps the layer off. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 | `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`) with one revision-fenced write, or report that the profile exposes no form. |
 

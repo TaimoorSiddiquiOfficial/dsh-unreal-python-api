@@ -29,6 +29,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
+import { appendNote, readNote } from './lib/knowledge.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -104,6 +105,11 @@ export const Config = z.object({
     .array(z.string())
     .default([])
     .description('Absolute roots that never get the development tier, in every scope mode.')
+    .volatile(),
+  knowledgeDir: z
+    .string()
+    .default('')
+    .description('Directory for append-only Markdown notes, for example an Obsidian vault folder. Empty keeps the knowledge layer off, so nothing is ever written.')
     .volatile(),
   monolithUrl: z
     .string()
@@ -1335,6 +1341,54 @@ registerGeneral(defineTool({
         counts: null,
         note: result.items.length > 0 ? `${args.assetType} assets` : 'no assets matched',
       }
+    },
+  }))
+
+  registerGeneral(defineTool({
+    name: 'unreal_knowledge_note',
+    description:
+      'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and reports the layer as off when no directory is configured. Note: knowledge belongs to the user, so this tool writes only what it is given.',
+    parameters: {
+      action: { type: 'string', required: true, description: 'append or read.' },
+      name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
+      title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
+      body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
+      tags: { type: 'array', items: { type: 'string' }, description: 'Tags recorded in the block comment.' },
+      source: { type: 'string', description: 'Where the knowledge came from, for example a project path or a symbol name.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          action: { type: 'string' },
+          path: { type: 'string' },
+          created: { type: 'boolean' },
+          bytes: { type: 'integer' },
+          truncated: { type: 'boolean' },
+          content: nullableString(),
+          note: nullableString(),
+        },
+      },
+      render: (_args, value) => {
+        const lines = [`${value.action} ${value.path} (${value.bytes} bytes${value.created ? ', created' : ''}${value.truncated ? ', truncated' : ''})`]
+        if (value.content) lines.push(value.content.slice(0, 2000))
+        if (value.note) lines.push(value.note)
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: 15_000,
+    async execute(args) {
+      const root = config.knowledgeDir
+      if (args.action === 'append') {
+        const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
+        return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended' }
+      }
+      if (args.action === 'read') {
+        const result = await readNote({ root, name: args.name })
+        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, note: null }
+      }
+      throw new Error('action must be append or read')
     },
   }))
 

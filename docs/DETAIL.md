@@ -156,3 +156,12 @@ absent until their parameter shapes are pinned against a running editor — a
 guessed parameter is worse than a missing action. Normalisation accepts the
 shapes the index has used (`assets`, `results`, a bare array) and reports an
 unknown shape instead of inventing a count.
+
+### Remembering what was learned
+
+`unreal_knowledge_note` writes append-only Markdown into `knowledgeDir` — set it
+to a folder of an Obsidian vault and the notes are ordinary files Obsidian
+indexes, with no plugin in the middle. The layer is off while the setting is
+empty, the tool never rewrites or deletes existing text, and a name with `..` or
+an absolute path is refused rather than resolved. Each block carries a heading, a
+`recorded:` timestamp and an HTML comment with its tags and source.

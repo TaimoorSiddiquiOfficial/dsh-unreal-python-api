@@ -343,7 +343,7 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => TDA)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 10, 'default scope registers ten tools')
+assert.equal(openContext.registered.length, 11, 'default scope registers eleven tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
 for (const expected of [
   'unreal_python_tools_list',
@@ -355,6 +355,7 @@ for (const expected of [
   'unreal_runtime_capabilities',
   'unreal_python_settings',
   'unreal_project_scout',
+  'unreal_knowledge_note',
 ]) {
   assert.ok(registeredNames.includes(expected), `${expected} is registered`)
 }
@@ -363,7 +364,7 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
-assert.equal(scopedContext.registered.length, 10, 'a scoped install still registers ten tools')
+assert.equal(scopedContext.registered.length, 11, 'a scoped install still registers eleven tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(gated.length, 2, 'only the development tier is gated')
 assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_python_execute', 'unreal_python_tool_builder'], 'both development tools are gated')
@@ -375,6 +376,7 @@ assert.deepEqual(
   general,
   [
     'unreal_engine_detect',
+    'unreal_knowledge_note',
     'unreal_project_inspect',
     'unreal_project_scout',
     'unreal_python_search',
@@ -481,6 +483,27 @@ assert.equal(stats.counts.assets, 5, 'numeric counts survive')
 assert.equal(stats.levelIndexState, 'degraded: 1/2', 'index health survives')
 await assert.rejects(() => scout({ client: indexClient, action: 'nope' }), /action must be one of type, stats/, 'an unknown action is refused')
 console.log('project scout: pinned params, tolerant normalisation, unknown action refused: OK')
+// --- knowledge notes: append-only, confined to the configured directory --------
+const { resolveNotePath, appendNote, readNote } = await import('../lib/knowledge.js')
+const { mkdtemp, rm } = await import('node:fs/promises')
+const { tmpdir } = await import('node:os')
+const { join: joinPath } = await import('node:path')
+const vault = await mkdtemp(joinPath(tmpdir(), 'upapi-vault-'))
+assert.throws(() => resolveNotePath('', 'x'), /knowledge layer is off/, 'an empty directory turns the layer off')
+assert.ok(resolveNotePath(vault, 'learnings').endsWith('learnings.md'), 'the extension is added')
+assert.throws(() => resolveNotePath(vault, '../../escape'), /must stay inside knowledgeDir/, 'a traversal is refused')
+assert.throws(() => resolveNotePath(vault, 'C:/Windows/evil'), /must stay inside knowledgeDir/, 'an absolute path is refused')
+const first = await appendNote({ root: vault, name: 'learnings', title: 'Editor probe', body: 'run_python returned 17 576 attributes', tags: ['unreal'], source: 'TDA' })
+assert.equal(first.created, true, 'the first append creates the note')
+const second = await appendNote({ root: vault, name: 'learnings', body: 'second entry' })
+assert.equal(second.created, false, 'the second append keeps the note')
+const noted = await readNote({ root: vault, name: 'learnings' })
+assert.match(noted.content, /## Editor probe/, 'the heading is written')
+assert.match(noted.content, /## \d{4}-\d{2}-\d{2}/, 'a default heading is a date')
+assert.equal((noted.content.match(/## /g) ?? []).length, 2, 'both blocks are present')
+assert.match(noted.content, /tags: unreal \| source: TDA/, 'the metadata comment is written')
+await rm(vault, { recursive: true, force: true })
+console.log('knowledge notes: append-only, extension added, traversal and absolute paths refused: OK')
 }
 
 // --- the runtime probe: a fixed script, parsed defensively ---------------------
