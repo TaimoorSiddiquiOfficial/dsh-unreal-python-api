@@ -461,6 +461,39 @@ console.log('settings tool: show + revision-fenced set: OK')
   console.log('scout: reference depth, direction and cycles: OK')
 }
 
+// --- the caps must hold even when one lookup returns a thousand references ---
+{
+  const { projectReferences, MAX_GRAPH_NODES, MAX_GRAPH_EDGES } = await import('../lib/project-intel.js')
+  const huge = Array.from({ length: 1000 }, (_, index) => ({ package_path: `/Game/Bulk/Asset_${index}` }))
+  const bulkClient = {
+    async callReadOnly() {
+      return { success: true, asset_path: '/Root', references: { depends_on: huge, referenced_by: [] } }
+    },
+  }
+  const out = await projectReferences({ client: bulkClient, assetPath: '/Root', depth: 2 })
+  assert.equal(out.graph.truncated, true, 'a 1000-reference asset must report truncation')
+  assert.ok(out.graph.nodes.length <= MAX_GRAPH_NODES, `nodes stayed inside the cap: ${out.graph.nodes.length}`)
+  assert.ok(out.graph.edges.length <= MAX_GRAPH_EDGES, `edges stayed inside the cap: ${out.graph.edges.length}`)
+  assert.equal(out.graph.nodes.length, MAX_GRAPH_NODES, 'the walk stops exactly at the node cap')
+  console.log('scout: hard caps hold on a 1000-reference asset: OK')
+}
+
+// --- the expect expression cannot smuggle a mutation past the ladder ---
+{
+  const { buildScript, checkCall } = await import('../lib/execute.js')
+  assert.throws(
+    () => checkCall({ code: 'result = 1', risk: 'R2', verify: "unreal.EditorAssetLibrary.delete_asset('/Game/X') or True" }),
+    (error) => error.code === 'risk-mismatch',
+    'a destructive expect must raise the inferred class',
+  )
+  assert.equal(checkCall({ code: 'result = 41 + 1', risk: 'R2', verify: 'result == 42' }).risk, 'R2')
+  const script = buildScript({ code: 'result = 1', verify: 'result == 1' })
+  for (const needle of ['_upapi_check_verify(', 'must not change state', 'and _upapi_result["ok"]', 'mode="eval"']) {
+    assert.ok(script.includes(needle), `the envelope must carry the expect policy: ${needle}`)
+  }
+  console.log('execute: a destructive expect cannot ride in on a low risk class: OK')
+}
+
 const { executePython, buildScript } = await import('../lib/execute.js')
 
 const envelope = buildScript({ code: 'result = 41 + 1', verify: 'result == 42' })

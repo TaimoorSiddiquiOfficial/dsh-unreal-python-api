@@ -1,3 +1,60 @@
+## 1.13.1 — 2026-11-30
+
+- **Security: the expect expression is no longer a hole in the risk ladder.**
+  Inference now scans the code *and* the expect, so a destructive predicate raises
+  the class and needs `confirm: 'apply'`. Independently, the envelope parses the
+  expect as an expression and refuses imports, lambdas, walrus, `eval`/`exec`/
+  `open`/`__import__`, any call to a mutating attribute name, and any call of a
+  call's result. Both layers are policy, not a sandbox — an audit reported the
+  bypass and this is the fix.
+- **Safety: a failed run no longer evaluates its expect.** Nothing to verify means
+  nothing to execute.
+- **Fix: the reference graph enforces its caps while appending.** One asset with a
+  thousand references now returns at most 200 nodes / 500 edges with
+  `truncated: true` instead of the whole response. A 1000-reference fixture
+  asserts the cap.
+- **Docs:** README no longer claims the plugin avoids the live editor, the install
+  section no longer pins `1.0.0`, the settings row names the knowledge fields, and
+  DETAIL no longer says `search`/`references` are absent.
+
+## 1.13.0 — 2026-11-30
+
+- `unreal_project_scout`: `references` walked up to `depth` 3 in one `direction`
+  and returned the graph (nodes with hop, edges, calls, truncation).
+- `unreal_python_execute`: the code and its `expect` share one namespace, so a
+  predicate can read a variable the code defined (it could not before).
+
+## 1.12.0 — 2026-11-30
+
+- Configurable knowledge storage: `knowledgeEnabled` and `knowledgeDir` with a
+  per-OS default folder, a GUI section (enable, folder, "Use default location"),
+  directory creation on first append, and containment that follows symlinks.
+- The settings tool can change both knowledge fields; the card form resets them
+  with "Reset to defaults".
+
+## 1.11.0 — 2026-11-30
+
+- `unreal_project_scout` gained `search` and `references`, both pinned against the
+  live index schema; `find_by_type` normalisation learned `package_path`.
+
+## 1.10.0 — 2026-11-30
+
+- `unreal_knowledge_note`: append-only Markdown notes with tags and a source,
+  confinement to `knowledgeDir`, and a refusal for names with `..` or an absolute
+  path.
+
+## 1.9.0 — 2026-11-30
+
+- `unreal_project_scout` (`type`, `stats`): project counts and index health from
+  Monolith, with provenance labels and an outage reported instead of an empty
+  project.
+
+## 1.8.0 — 2026-11-30
+
+- `unreal_python_execute` and the R0-R4 ladder: declarations are checked against
+  what the code visibly does, R3/R4 need `confirm: 'apply'`, R2 and above need an
+  `expect`, and a successful run with a failing expect is reported as
+  `NOT verified`.
 ## 1.7.0
 
 - Browser half (`client.js`): the bundle now ships a configuration page. The
@@ -166,6 +223,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 

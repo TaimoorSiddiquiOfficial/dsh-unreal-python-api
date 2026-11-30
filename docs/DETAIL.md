@@ -149,13 +149,20 @@ reported as `NOT verified`, never as success.
 
 ### Reading the project index
 
-`unreal_project_scout` covers what a live index has answered so far: `type`
-(`project_query.find_by_type` with `asset_type`, `module`, `limit`) and `stats`
-(`project_query.get_stats`). Name search and reference tracing are deliberately
-absent until their parameter shapes are pinned against a running editor — a
-guessed parameter is worse than a missing action. Normalisation accepts the
-shapes the index has used (`assets`, `results`, a bare array) and reports an
-unknown shape instead of inventing a count.
+`unreal_project_scout` exposes the four actions whose parameter shapes were pinned
+against a live index (`describe_query`): `type` (`project_query.find_by_type` with
+`asset_type`, `module`, `limit`), `search` (`project_query.search`, FTS5, optional
+`asset_class`), `references` (`project_query.find_references`, plus a walk this
+plugin performs because the index answers one asset at a time) and `stats`
+(`project_query.get_stats`). An action is added only after its schema is read from
+the running editor — a guessed parameter is worse than a missing action.
+Normalisation accepts the shapes the index has used (`assets`, `results`, a bare
+array) and reports an unknown shape instead of inventing a count.
+
+`references` walks `depth` 1-3 in one `direction`, keeps a visited set so a cycle
+or a hub asset cannot be re-expanded, and enforces `MAX_GRAPH_NODES` (200) and
+`MAX_GRAPH_EDGES` (500) *while appending*, so one asset with a thousand references
+returns a truncated graph of at most those caps instead of the full response.
 
 ### Remembering what was learned
 

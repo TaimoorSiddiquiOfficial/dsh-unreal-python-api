@@ -22,7 +22,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_project_scout` | Read the project index: `type` lists assets of one class, `search` runs full-text search (optional `assetClass`), `references` traces `depends_on`/`referenced_by` and can walk `depth` 1-3 in one `direction`, `stats` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
 | `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), or read one note back. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
-| `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`) with one revision-fenced write, or report that the profile exposes no form. |
+| `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`) with one revision-fenced write, or report that the profile exposes no form. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
 the published API instead of guessing names. Symbols that are not in the inventory
@@ -46,10 +46,13 @@ Expect:
 
 Do not expect:
 
-- **A live editor connection.** This plugin reads documentation only. It never
-  talks to a running Unreal Editor, so it cannot report your project's actual
-  assets, and a generated tool body is a skeleton that raises until you implement
-  it.
+- **Documentation for any engine but the one Epic publishes.** The symbol
+  inventory is versioned; a project on another version gets an explicit
+  `unavailable_for_version`, never a silently reused inventory.
+- **A write path through the editor.** The Monolith client carries an allowlist,
+  so only read tools are reachable through it; `run_python` is excluded and is
+  called only through two fixed envelopes (the runtime probe and the execution
+  ladder), never with arbitrary text.
 - **Behaviour for free.** The builder emits structure, verified imports and
   signatures; the logic inside each tool body is yours to write and test.
 - **Version independence.** The inventory version follows Epic's published
@@ -60,14 +63,16 @@ Do not expect:
 
 From the plugin market or an index source: install `dsh-unreal-python-api`.
 
-Live on npm since 2026-11-30 (published with provenance from the `v1.0.0` tag):
+Live on npm since 2026-11-30 (every release is published with provenance from its
+`v<version>` tag):
 
 ```powershell
 dsh plugin --profile web add dsh-unreal-python-api
 ```
 
-npm held the name with a `0.0.0-stage` staging placeholder for about a minute while
-it released that first publish; `latest` is now `1.0.0`.
+npm serves the newest release once its staged-review window passes, so
+`npm view dsh-unreal-python-api version` is the honest answer to "which version can
+I install right now" — the tag on GitHub can be one release ahead of it.
 
 From a local checkout (no publish needed):
 
