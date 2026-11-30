@@ -1,3 +1,21 @@
+## 1.7.0
+
+- Browser half (`client.js`): the bundle now ships a configuration page. The
+  Plugins page renders it on the bundle's own detail page through the
+  `plugins.bundle.config` slot, keyed by the bundle package name, so the scope
+  setting no longer needs a hand-written profile patch.
+- The page edits the Host settings namespace of the bundle's row
+  (`unreal-python-api`) through the shared `configForms` service: one revision-fenced
+  `mutate()` writes `scope`, `workspaces` and `exclude` together, and "Reset to
+  defaults" clears them so each falls back to its schema default.
+- The page registers through `configForms.whileServed`, so a deployment that does
+  not serve that namespace shows no form at all.
+- `test/client.mjs` drives the real browser artifact with a stand-in module loader
+  and React: module id, declared services, the slot key, the generated write ops,
+  the rendered controls (select, two text areas, two buttons), and the disabled
+  state of a read-only profile.
+- A running session keeps the tool list it started with; a saved scope applies to
+  new sessions (restart `dsh web` to be certain).
 # Changelog
 
 ## 1.6.0 — 2026-11-30

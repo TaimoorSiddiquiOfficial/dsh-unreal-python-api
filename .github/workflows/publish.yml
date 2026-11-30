@@ -27,7 +27,11 @@ jobs:
           node -e "const v = require('./package.json').version; const tag = process.env.GITHUB_REF_NAME.replace(/^v/, ''); if (v !== tag) { console.error('package.json version ' + v + ' != tag ' + tag); process.exit(1); }"
 
       - name: Prove the artifacts still parse
-        run: node test/smoke.mjs
+        run: |
+          node --check index.js
+          node --check client.js
+          node test/smoke.mjs
+          node test/client.mjs
 
       - name: Publish to npm
         env:

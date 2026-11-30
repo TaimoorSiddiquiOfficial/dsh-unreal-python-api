@@ -117,3 +117,14 @@ so the model does not report a false negative.
   are cached in memory (24 most recent) so several symbols from one class page
   cost one request.
 - Prose on a page is treated as documentation text only.
+
+### Configuration page
+
+The browser half (`client.js`) registers a page into the Plugins page's
+`plugins.bundle.config` slot, keyed by the bundle package name. It reads and
+writes the Host settings namespace of this bundle's row (`unreal-python-api`) via
+the shared client `configForms` service: one revision-fenced `mutate()` call
+writes `scope`, `workspaces` and `exclude` atomically, which is why a refused
+write shows the Host's refusal instead of silently dropping an edit. The page is
+registered inside `configForms.whileServed`, so it never appears on a deployment
+whose Host does not serve that namespace.
