@@ -23,10 +23,17 @@ import {
 } from './lib/inventory.js'
 import { readSymbolDoc } from './lib/docs.js'
 import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
+import {
+  DEFAULT_PROJECT_MARKERS,
+  DEFAULT_SCOPE,
+  createScopeGate,
+  describeScope,
+  resolveScope,
+} from './lib/scope.js'
 
 export const name = 'unreal-python-api'
 
-export const inject = ['tools', 'systemPrompt']
+export const inject = ['tools', 'systemPrompt', 'workingDirectory']
 
 export const Config = z.object({
   docBaseUrl: z.string().default(DEFAULT_DOC_BASE_URL),
@@ -35,6 +42,9 @@ export const Config = z.object({
   maxResults: z.number().default(30),
   fetchTimeoutMs: z.number().default(30_000),
   promptSection: z.boolean().default(true),
+  scope: z.string().default(DEFAULT_SCOPE),
+  workspaces: z.array(z.string()).default([]),
+  projectMarkers: z.array(z.string()).default(DEFAULT_PROJECT_MARKERS),
 })
 
 /** Largest row count any tool returns, whatever a caller asks for. */
@@ -51,6 +61,28 @@ function clampLimit(requested, fallback) {
   const value = Math.floor(Number(requested))
   if (!Number.isFinite(value) || value < 1) throw new Error('limit must be a positive number')
   return Math.min(value, ROW_CEILING)
+}
+
+/**
+ * Translate the single-tool shortcut (`tool_name` and friends) into the `tools`
+ * array `buildToolset` takes.
+ * @param {object} args Validated tool arguments.
+ * @returns {object[]} One tool description, or an empty list when neither form was used.
+ */
+function singleTool(args) {
+  if (args.tool_name === undefined) return []
+  if (typeof args.tool_description !== 'string' || args.tool_description.trim() === '') {
+    throw new Error('tool_description is required when tool_name is set')
+  }
+  return [
+    {
+      name: args.tool_name,
+      description: args.tool_description,
+      parameters: args.tool_parameters,
+      returns: args.tool_returns,
+      symbols: args.tool_symbols,
+    },
+  ]
 }
 
 /** Build a fresh symbol-row schema. @returns {object} Row schema. */
@@ -109,6 +141,28 @@ export function apply(ctx, config) {
   if (!Number.isFinite(fetchTimeoutMs) || fetchTimeoutMs < 1_000) throw new Error('fetchTimeoutMs must be at least 1000')
   if (!Number.isFinite(refreshHours) || refreshHours < 0) throw new Error('refreshHours must not be negative')
 
+  const scope = resolveScope({
+    scope: config.scope,
+    workspaces: config.workspaces,
+    projectMarkers: config.projectMarkers,
+  })
+  const gate = createScopeGate({
+    resolved: scope,
+    directoryOf: (agent) => {
+      try {
+        return ctx.workingDirectory.get(agent.session)
+      } catch {
+        return undefined
+      }
+    },
+  })
+  // A scope condition must never fail step preparation, so only a non-default
+  // scope attaches one; the default registers exactly as before.
+  const register =
+    scope.scope === 'anywhere'
+      ? (definition) => ctx.tools.register(definition)
+      : (definition) => ctx.tools.register(definition, { when: (context) => gate.admits(context.agent) })
+
   let loaded = null
   /**
    * Load the inventory once per process, re-reading it when a caller asks to refresh.
@@ -131,7 +185,7 @@ export function apply(ctx, config) {
     return loaded
   }
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'unreal_python_tools_list',
     description: 'List Unreal Engine Python API symbols. Without a parent it reports how many symbols the published documentation holds and their kinds; with a parent such as unreal.Actor it lists that namespace or class direct members.',
     parameters: {
@@ -196,7 +250,7 @@ export function apply(ctx, config) {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'unreal_python_search',
     description: 'Search Unreal Python API symbol names. Ranks an exact name first, then a member name that starts with the query, then any containing name, and returns each match with its documentation URL.',
     parameters: {
@@ -247,7 +301,7 @@ export function apply(ctx, config) {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'unreal_python_syntax',
     description: 'Return the exact documented syntax of Unreal Python symbols: signature, description, parameters, and return value, read from the published documentation page that carries the symbol.',
     parameters: {
@@ -355,7 +409,7 @@ export function apply(ctx, config) {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'unreal_python_tool_builder',
     description: 'Scaffold an Unreal Python tool from a description plus verified API symbols. Styles: toolset (a ToolsetRegistry toolset class with its test module), editor_script (a plain editor script), mcp_tool (MCP tool descriptors in JSON plus the Python handler module that serves them), and dsh_tool (a DSH plugin tool module whose definitions register through defineTool, with a Node test module). Every Unreal API symbol the tool asks for is verified against the published inventory and recorded with its documentation URL; unverified symbols are reported instead of written into the code.',
     parameters: {
@@ -363,8 +417,7 @@ export function apply(ctx, config) {
       description: { type: 'string', required: true, description: 'What the toolset does; becomes its docstring.' },
       tools: {
         type: 'array',
-        required: true,
-        description: 'Tools to scaffold.',
+        description: 'Tools to scaffold. Omit it to describe a single tool with the tool_name fields below.',
         items: {
           type: 'object',
           additionalProperties: false,
@@ -456,7 +509,7 @@ export function apply(ctx, config) {
           registryImport: args.registry_import,
           baseClass: args.base_class,
           testModule: args.test_module,
-          tools: args.tools,
+          tools: Array.isArray(args.tools) && args.tools.length > 0 ? args.tools : singleTool(args),
         },
         (symbol) => {
           const position = api.index.get(symbol)
@@ -476,7 +529,10 @@ export function apply(ctx, config) {
     ctx.systemPrompt.section({
       name: 'plugin:unreal-python-api',
       order: 350,
-      text: `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, and unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool. Documentation root: ${docBaseUrl}`,
+      text:
+        scope.scope === 'anywhere'
+          ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, and unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool. Documentation root: ${docBaseUrl}`
+          : `Unreal Python API (published 5.8 documentation). The unreal_python_* tools are admitted only inside ${describeScope(scope)}; in other workspaces they are not offered. Inside one they list documented symbols, search them, return exact signatures and parameters, and scaffold tools from verified symbols in four styles. Documentation root: ${docBaseUrl}`,
     })
   }
 }

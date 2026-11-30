@@ -66,6 +66,21 @@ grounded starting point, not finished code.
 | `maxResults` | `30` | Default row cap per call; a caller may ask for fewer or more, up to 200. |
 | `fetchTimeoutMs` | `30000` | Per-request timeout for the inventory and documentation pages. |
 | `promptSection` | `true` | Adds one line to the system prompt naming the tools and the documentation root. |
+| `scope` | `anywhere` | `anywhere`, `unreal-project`, or `workspaces`; see the scope gate below. |
+| `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`; required by that mode. |
+| `projectMarkers` | `['.uproject']` | File names (or `.extension` suffixes) that mark a project root. Replaces, never extends, the default. |
+
+### Scope gate
+
+`scope` is enforced with the tool runtime's step-time activation condition —
+`ctx.tools.register(definition, { when })`, where `when` receives the preparing
+agent. The plugin reads the session's committed working directory through the
+`workingDirectory` service (`ctx.workingDirectory.get(agent.session)`), so the
+decision follows a directory change without restarting anything. Each directory
+is checked at most once every ten seconds, and a lookup failure rejects that
+step's admission instead of throwing, because a throwing condition fails step
+preparation. The default `scope: anywhere` attaches no condition at all, so
+1.0.0 behaviour is preserved exactly.
 
 ## Failure behaviour
 

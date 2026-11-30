@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0 — 2026-11-30
+
+Workspace-specific activation.
+
+- Added `scope` (`anywhere` | `unreal-project` | `workspaces`), `workspaces`
+  and `projectMarkers`. With a non-default scope the four tools are registered
+  behind a step-time activation condition, so they only appear in the model's
+  tool list inside the configured workspaces or an Unreal project.
+- The system-prompt section now states where the tools are admitted instead of
+  implying they are always available.
+- `lib/scope.js`: segment-aware, case-insensitive path matching, `.uproject`
+  ancestor detection with configurable markers, a ten-second per-directory
+  cache, and a gate that rejects rather than throws.
+- Tests: workspace matching (including a shared-prefix sibling such as `TDA2`),
+  Unreal project detection in a temporary directory, a custom marker list, the
+  failing-lookup path, and the plugin module's exports plus configuration
+  defaults.
+- Fixed: the tool builder advertised a single-tool shortcut (`tool_name`,
+  `tool_description`, `tool_parameters`, `tool_returns`, `tool_symbols`) that
+  the handler never read, and `tools` was required — so a one-tool call was
+  rejected before it ran. `tools` is now optional, the shortcut is implemented,
+  and a shortcut without `tool_description` fails with a plain message.
+
 ## 1.0.0 — 2026-11-30
 
 First release.

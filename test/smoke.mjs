@@ -11,7 +11,7 @@ import { listChildren, loadInventory, pageUrl, resolveCacheDir, searchSymbols, s
 import { readSymbolDoc } from '../lib/docs.js'
 import { buildToolset } from '../lib/builder.js'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -199,8 +199,104 @@ assert.ok(dsh.code.includes('additionalProperties: false'), 'DSH output schema i
 assert.ok(dsh.code.includes('export function registerTools(ctx)'), 'DSH module registers through ctx.tools')
 assert.ok(!dsh.code.includes('NotARealSymbol'), 'unverified symbol stays out of the DSH module')
 assert.ok(dsh.testCode.includes('registerTools'), 'DSH test exercises registration')
+assert.ok(!/object path/.test(dsh.code), 'an undescribed primitive parameter gets no invented description')
+assert.ok(!/object path/.test(built.code), 'the toolset module invents no description either')
 
 assert.throws(() => buildToolset(builderInput('nope'), resolveSymbol), /unsupported style/)
+
+// --- workspace scope: the setting that makes the plugin workspace specific ----
+import { createScopeGate, describeScope, inScope, resolveScope } from '../lib/scope.js'
+
+const TDA = 'D:\\HOP TRENDY UNREAL\\Unreal Projects\\TDA'
+const anywhere = resolveScope({ scope: 'anywhere' })
+assert.equal(inScope('D:/anywhere/at/all', anywhere), true, 'anywhere admits every directory')
+assert.equal(inScope(undefined, anywhere), true, 'anywhere admits even an unknown directory')
+
+const listed = resolveScope({ scope: 'workspaces', workspaces: [TDA] })
+assert.equal(inScope(join(TDA, 'Source'), listed), true, 'a subdirectory of a listed workspace is admitted')
+assert.equal(inScope(TDA, listed), true, 'the workspace root is admitted')
+assert.equal(inScope('D:\\HOP TRENDY UNREAL\\Unreal Projects\\TDA2', listed), false, 'a sibling with a shared prefix is not admitted')
+assert.equal(inScope('D:\\HOP TRENDY UNREAL\\DSH Plugins', listed), false, 'an unrelated directory is not admitted')
+assert.equal(inScope(undefined, listed), false, 'an unknown directory is not admitted')
+assert.throws(() => resolveScope({ scope: 'workspaces' }), /needs at least one entry/, 'workspaces scope needs roots')
+assert.throws(() => resolveScope({ scope: 'sometimes' }), /unsupported scope/, 'unknown scopes are rejected')
+
+const projectRoot = mkdtempSync(join(tmpdir(), 'unreal-project-'))
+writeFileSync(join(projectRoot, 'Smoke.uproject'), '{}')
+const nested = join(projectRoot, 'Source', 'Smoke')
+mkdirSync(nested, { recursive: true })
+const projectScope = resolveScope({ scope: 'unreal-project' })
+assert.equal(inScope(nested, projectScope), true, 'a directory inside an Unreal project is admitted')
+assert.equal(inScope(projectRoot, projectScope), true, 'the project root is admitted')
+assert.equal(inScope(mkdtempSync(join(tmpdir(), 'unreal-plain-')), projectScope), false, 'a directory without a .uproject is not admitted')
+assert.equal(inScope(projectRoot, resolveScope({ scope: 'unreal-project', projectMarkers: ['MyPlugin.uplugin'] })), false, 'a configured marker list replaces the default')
+
+let fakeDirectory = TDA
+const gate = createScopeGate({ resolved: listed, directoryOf: () => fakeDirectory })
+const agent = { session: { id: 'smoke' } }
+assert.equal(gate.admits(agent), true, 'the gate admits the configured workspace')
+fakeDirectory = 'D:\\somewhere\\else'
+assert.equal(gate.admits(agent), false, 'the gate rejects another workspace')
+const broken = createScopeGate({
+  resolved: listed,
+  directoryOf: () => {
+    throw new Error('no directory')
+  },
+})
+assert.equal(broken.admits(agent), false, 'a failing directory lookup rejects instead of throwing')
+console.log(`scope: ${describeScope(projectScope)}`)
+
+// --- the plugin module itself: exports and configuration defaults -------------
+const plugin = await import('../index.js')
+assert.equal(plugin.name, 'unreal-python-api')
+assert.deepEqual(plugin.inject, ['tools', 'systemPrompt', 'workingDirectory'])
+assert.equal(typeof plugin.apply, 'function')
+const defaults = plugin.Config({})
+assert.equal(defaults.scope, 'anywhere', 'tools stay available everywhere by default')
+assert.deepEqual(defaults.workspaces, [])
+assert.deepEqual(defaults.projectMarkers, ['.uproject'])
+const configured = plugin.Config({ scope: 'workspaces', workspaces: [TDA] })
+assert.equal(configured.scope, 'workspaces')
+assert.deepEqual(configured.workspaces, [TDA])
+console.log('scope + configuration defaults: OK')
+
+// --- apply(): the registration path, with and without a scope ----------------
+function fakeContext(directoryOf) {
+  const registered = []
+  const sections = []
+  return {
+    registered,
+    sections,
+    tools: {
+      register(definition, options = {}) {
+        registered.push({ definition, options })
+      },
+    },
+    systemPrompt: {
+      section(section) {
+        sections.push(section)
+        return () => {}
+      },
+    },
+    workingDirectory: { get: directoryOf },
+  }
+}
+
+const openContext = fakeContext(() => TDA)
+plugin.apply(openContext, plugin.Config({}))
+assert.equal(openContext.registered.length, 4, 'default scope registers four tools')
+assert.ok(openContext.registered.every((entry) => entry.options.when === undefined), 'default scope attaches no condition')
+assert.equal(openContext.sections.length, 1, 'default scope registers one prompt section')
+
+const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
+plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
+assert.equal(scopedContext.registered.length, 4, 'a scoped install still registers four tools')
+assert.ok(scopedContext.registered.every((entry) => typeof entry.options.when === 'function'), 'a scoped install attaches a condition')
+const condition = scopedContext.registered[0].options.when
+assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 'the condition admits the configured workspace')
+assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
+assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the tools apply')
+console.log('apply(): default and scoped registration: OK')
 
 // --- every generated artifact must parse in its own language -------------------
 console.log('parse checks:')
