@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 — 2026-11-30
+
+- Fixed the test suite on a machine without the harness packages: the export,
+  configuration and `apply()` checks now run only when `@deepseek-ai/dsh-tools`
+  and `@deepseek-ai/schemastery` resolve, and the data-path checks always run.
+  `v1.1.0` was tagged but its publish run failed before reaching npm, so 1.1.1 is
+  the first published 1.1.x.
+
 ## 1.1.0 — 2026-11-30
 
 Workspace-specific activation.
