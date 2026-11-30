@@ -1,3 +1,20 @@
+## 1.14.0 - 2026-12-01
+
+- `unreal_project_scout` gained the read-only `audit` action. It asks the Asset
+  Registry for hard and soft dependencies, referencers, fan-in/fan-out, on-disk
+  package bytes and the loaded flag for up to 200 assets under the given content
+  folders, and can write both Phase A deliverables itself (`outputPath`,
+  `summaryPath`).
+- `dependency_options` is a struct, not a bitmask: a live probe showed an
+  all-false `AssetRegistryDependencyOptions` returns every reference (115 assets,
+  3185 edges, identical to all-true), and an int is refused by nativization. The
+  envelope therefore asks for hard and soft separately and reconciles them
+  (live: 1558 hard + 250 soft = 1808 combined, overlap 0).
+- Level packages are sized from their `.umap` when no `.uasset` exists
+  (`/Game/HOPTRENDY/Test.umap`, 74 457 667 bytes), and folder roots that
+  `get_assets_by_path` returns are skipped instead of being audited as assets.
+- `diskBytes` is on-disk file size with `diskFile` provenance; it is never
+  presented as runtime memory.
 ## 1.13.3 - 2026-11-30
 
 - The execution envelope now drops its namespace (`_upapi_ns.clear()`) in a

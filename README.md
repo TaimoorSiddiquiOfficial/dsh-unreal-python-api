@@ -311,3 +311,22 @@ is independent of the editor: notes work while Monolith is unreachable. Set
 Configuration → Knowledge storage**) to make every read and write refuse.
 Containment is checked twice — lexically and after following links — so neither a
 `..` note name nor a junction/symlink inside the folder can write outside it.
+
+### Auditing asset references (read-only)
+
+`unreal_project_scout` also takes `action: "audit"`. For every asset under the
+given `paths` (default `["/Game"]`, at most 200 per call) it measures hard and
+soft dependencies, referencers, `fanIn`/`fanOut`, the on-disk package bytes and
+whether the Asset Registry says the asset is loaded. Nothing is loaded, saved,
+renamed or deleted; the call only asks the Asset Registry and stats the package
+file.
+
+Give `outputPath` and `summaryPath` to write `ASSET_MEMORY_AUDIT.json` and
+`ASSET_MEMORY_SUMMARY.md` directly; the returned answer is then a 25-row preview
+plus the summary. The repository's own Phase A run (TDA, UE 5.8) is checked in as
+[`docs/ASSET_MEMORY_AUDIT.json`](docs/ASSET_MEMORY_AUDIT.json) and
+[`docs/ASSET_MEMORY_SUMMARY.md`](docs/ASSET_MEMORY_SUMMARY.md).
+
+`diskBytes` is file size, not memory. A soft reference is not a licence to
+unload anything: candidates are only listed when an asset is loaded *and* has a
+high fan-in, and they carry the evidence, not a verdict.

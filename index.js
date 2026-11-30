@@ -11,6 +11,8 @@
 
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import {
   DEFAULT_DOC_BASE_URL,
   friendlyKind,
@@ -29,6 +31,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
+import { buildAuditScript, parseAuditResult, renderAuditSummary, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote } from './lib/knowledge.js'
 import {
   DEFAULT_PROJECT_MARKERS,
@@ -1285,17 +1288,21 @@ registerGeneral(defineTool({
   registerGeneral(defineTool({
     name: 'unreal_project_scout',
     description:
-      'Read the running editor project index. Actions: "type" lists assets of one class (assetType, optional module, limit); "search" runs full-text search over indexed assets and graph node names (query, optional assetClass, limit); "references" traces what one asset depends on and what references it (assetPath, optional depth 1-3 and direction), returning the edges it walked; "stats" returns project counts and index health. It comes from the Monolith index, so a stopped editor is reported as an outage, not as an empty project.',
+      'Read the running editor project index. Actions: "type" lists assets of one class (assetType, optional module, limit); "search" runs full-text search over indexed assets and graph node names (query, optional assetClass, limit); "references" traces what one asset depends on and what references it (assetPath, optional depth 1-3 and direction), returning the edges it walked; "stats" returns project counts and index health; "audit" measures hard/soft dependencies, referencers, fan-in/fan-out, on-disk bytes and the loaded flag for every asset under the given content folders (paths, limit, optional outputPath and summaryPath to write the two deliverables). It comes from the Monolith index, so a stopped editor is reported as an outage, not as an empty project. "audit" never loads or modifies an asset.',
     parameters: {
-      action: { type: 'string', required: true, description: `One of ${SCOUT_ACTIONS.join(', ')}.` },
+      action: { type: 'string', required: true, description: `One of ${SCOUT_ACTIONS.join(', ')}, audit.` },
       assetType: { type: 'string', description: 'Asset class to list, for example Blueprint, StaticMesh or WidgetBlueprint. Required for action "type".' },
       assetClass: { type: 'string', description: 'Restrict action "search" to these asset classes, comma separated, for example Blueprint,WidgetBlueprint.' },
       module: { type: 'string', description: 'Only assets owned by this module, for example TDA.' },
-      limit: { type: 'integer', description: 'Page size; defaults to 50, capped at 500 (1000 for search).' },
+      limit: { type: 'integer', description: 'Page size; defaults to 50, capped at 500 (1000 for search). For "audit": how many assets to measure, capped at 200.' },
       query: { type: 'string', description: 'Full-text query for action "search". Supports AND, OR, NOT, quoted phrases and prefix*.' },
       assetPath: { type: 'string', description: 'Package path for action "references", for example /Game/HOPTRENDY/Achievements/DA_Achievement_FirstBlood.' },
       depth: { type: 'integer', description: 'For "references": how many hops to walk, 1 to 3 (default 1). Each extra hop costs one index lookup per node on that level.' },
       direction: { type: 'string', description: 'For "references": both (default), depends_on (only what this asset uses) or referenced_by (only what uses it, the assets that would break if it changed).' },
+      paths: { type: 'array', items: { type: 'string' }, description: 'For "audit": package paths or content folders to measure, for example ["/Game/HOPTRENDY"]. Defaults to ["/Game"].' },
+      directory: { type: 'string', description: 'For "audit": project directory used to read each package file size; defaults to the current workspace directory.' },
+      outputPath: { type: 'string', description: 'For "audit": write the complete machine-readable report to this path (JSON) and return only a preview.' },
+      summaryPath: { type: 'string', description: 'For "audit": write the Markdown summary to this path.' },
     },
     output: {
       schema: {
@@ -1314,6 +1321,8 @@ registerGeneral(defineTool({
           },
           counts: { type: 'json' },
           graph: { type: 'json' },
+          audit: { type: 'json' },
+          summary: { type: 'json' },
           note: nullableString(),
         },
       },
@@ -1322,6 +1331,16 @@ registerGeneral(defineTool({
         if (value.action === 'stats') {
           const pairs = Object.entries(value.counts ?? {}).slice(0, 12).map(([key, count]) => `${key}=${count}`)
           lines.push(pairs.join('  ') || 'no counts reported')
+          if (value.note) lines.push(value.note)
+        } else if (value.action === 'audit') {
+          const summary = value.summary ?? {}
+          lines.push(`${summary.scanned ?? value.total} asset(s); loaded ${summary.loaded ?? 0}, unloaded ${summary.unloaded ?? 0}, load state unknown ${summary.unknownLoadState ?? 0}`)
+          lines.push(`on-disk total ${summary.diskBytesTotal ?? 0} bytes across ${summary.sized ?? 0} measured package(s)`)
+          for (const row of value.audit ?? []) {
+            const state = row.isLoaded === null ? 'load state unknown' : row.isLoaded ? 'loaded' : 'unloaded'
+            lines.push(`  ${row.assetPath}  fanIn=${row.fanIn} fanOut=${row.fanOut} ${row.diskBytes ?? '?'}B ${state}`)
+          }
+          if (summary.candidates?.length) lines.push(`candidates: ${summary.candidates.length} (loaded, high fan-in, evidence only)`)
           if (value.note) lines.push(value.note)
         } else if (value.action === 'references') {
           lines.push(`${value.total} asset(s) reference ${value.note ?? 'this asset'}`)
@@ -1344,7 +1363,44 @@ registerGeneral(defineTool({
       },
     },
     timeoutMs: Math.max(15_000, fetchTimeoutMs * 3),
-    async execute(args) {
+    async execute(args, exec) {
+      if (args.action === 'audit') {
+        const directory = typeof args.directory === 'string' && args.directory !== ''
+          ? args.directory
+          : ctx.workingDirectory.get(exec.agent.session)
+        if (typeof directory !== 'string' || directory === '') {
+          throw new Error('audit needs a project directory: pass "directory", or run it inside a workspace')
+        }
+        const paths = Array.isArray(args.paths) && args.paths.length > 0 ? args.paths : ['/Game']
+        const payload = await monolith.runAudit(buildAuditScript({ paths, limit: args.limit }))
+        const measured = parseAuditResult(payload)
+        const rows = withDiskSizes(directory, measured.rows)
+        const summary = summarizeAudit(rows)
+        const generatedAt = new Date().toISOString()
+        const written = []
+        if (typeof args.outputPath === 'string' && args.outputPath !== '') {
+          mkdirSync(dirname(args.outputPath), { recursive: true })
+          writeFileSync(
+            args.outputPath,
+            `${JSON.stringify({ generatedAt, directory, scanned: measured.scanned, truncated: measured.truncated, rows, summary }, null, 2)}\n`,
+            'utf8',
+          )
+          written.push(args.outputPath)
+        }
+        if (typeof args.summaryPath === 'string' && args.summaryPath !== '') {
+          mkdirSync(dirname(args.summaryPath), { recursive: true })
+          writeFileSync(args.summaryPath, renderAuditSummary(summary, { projectDir: directory, generatedAt }), 'utf8')
+          written.push(args.summaryPath)
+        }
+        return {
+          action: 'audit',
+          total: rows.length,
+          items: [],
+          audit: rows.slice(0, 25),
+          summary,
+          note: `${rows.length} asset(s) measured${measured.truncated ? ', truncated at the cap' : ''}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
+        }
+      }
       const assetClass = typeof args.assetClass === 'string'
         ? args.assetClass.split(',').map((entry) => entry.trim()).filter(Boolean)
         : args.assetClass

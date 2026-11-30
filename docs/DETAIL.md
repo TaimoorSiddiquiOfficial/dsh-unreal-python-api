@@ -240,3 +240,23 @@ claiming the cause is proven:
 Until a crash is reproduced with and without `unreal_python_execute`, treat the
 tool as a possible trigger, keep the code short, and prefer `risk: R0` with an
 `expect` so a failing call cannot be mistaken for success.
+
+### Auditing asset references (1.14.0)
+
+`unreal_project_scout` with `action: "audit"` returns, per asset:
+`assetPath`, `assetClass`, `hardDependencies`, `softDependencies`,
+`referencers`, `fanIn`, `fanOut`, `diskBytes`, `diskFile`, `isLoaded`,
+`isRedirector`, `softHardOverlap` and a `source` map naming where each field
+came from (the Asset Registry for the graph and the loaded flag, the filesystem
+for the bytes).
+
+How it asks: `AssetRegistryDependencyOptions` is a struct with five boolean
+fields. An all-false struct returns every reference, so the envelope builds one
+struct per question — hard package references, soft package references — and
+reconciles them. The management/searchable flags changed nothing in UE 5.8, so
+they are not used.
+
+What it does not do: it never calls `load_asset`, never saves or deletes, and
+never reports disk bytes as memory. `isLoaded` is the Asset Registry's own
+`is_asset_loaded`; a second, independent check would require loading the asset,
+which Phase A forbids.

@@ -281,6 +281,72 @@ const noStatGate = createScopeGate({
 assert.equal(noStatGate.admits(agent), false, 'an exclusion rejects without listing the disk')
 assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', 'the exclusion is described plainly')
 
+// --- the asset audit (read-only) -------------------------------------------
+{
+  const auditModule = await import('../lib/audit.js')
+  const monolithModule = await import('../lib/monolith.js')
+
+  assert.equal(auditModule.AUDIT_SCRIPT_MARKER, monolithModule.AUDIT_SCRIPT_MARKER, 'one marker string, not two')
+  const script = auditModule.buildAuditScript({ paths: ['/Game/HOPTRENDY'], limit: 5 })
+  assert.equal(script.startsWith(auditModule.AUDIT_SCRIPT_MARKER), true, 'script starts with the marker')
+  assert.equal(script.includes('UPAPI_AUDIT '), true, 'script prints the result prefix')
+  assert.equal(script.includes('include_hard_package_references'), true, 'script builds the struct field')
+  assert.equal(script.includes('get_referencers'), true, 'script asks for reverse edges')
+
+  const payload = { output: [{ output: 'noise' }, { output: `${auditModule.AUDIT_RESULT_PREFIX}{"rows":[],"scanned":0,"truncated":false}` }] }
+  assert.deepEqual(auditModule.parseAuditResult(payload), { rows: [], scanned: 0, truncated: false }, 'result line parsed out of the output entries')
+  assert.throws(() => auditModule.parseAuditResult({ output: [] }), /no result line/, 'a silent run is an error, not an empty audit')
+  assert.throws(() => auditModule.parseAuditResult({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}{oops` }] }), /unreadable JSON/, 'malformed json is reported')
+
+  const projectDir = join(tmpdir(), `upapi-audit-${process.pid}`)
+  mkdirSync(projectDir, { recursive: true })
+  assert.equal(auditModule.packageFilePath(projectDir, '/Game/A/B'), join(projectDir, 'Content', 'A', 'B.uasset'), 'game path maps to Content')
+  assert.equal(auditModule.packageFilePath(projectDir, '/Engine/X/Y'), null, 'engine packages have no project file')
+
+  const sizeFile = join(projectDir, 'Content', 'Sized.uasset')
+  mkdirSync(join(projectDir, 'Content'), { recursive: true })
+  writeFileSync(sizeFile, 'x'.repeat(1234))
+  assert.equal(auditModule.diskBytes(projectDir, '/Game/Sized'), 1234, 'disk size comes from the package file')
+
+  const rows = auditModule.withDiskSizes(projectDir, [
+    { assetPath: '/Game/Sized', isLoaded: true, fanIn: 30, fanOut: 2, assetClass: 'Blueprint' },
+    { assetPath: '/Game/Missing', isLoaded: false, fanIn: 1, fanOut: 1, assetClass: 'Blueprint' },
+    { assetPath: '/Game/Unknown', isLoaded: null, fanIn: 0, fanOut: 0, assetClass: 'Texture2D' },
+  ])
+  assert.equal(rows[0].diskBytes, 1234, 'measured package size attached')
+  assert.equal(rows[0].diskSource, 'filesystem', 'size provenance attached')
+  assert.equal(rows[1].diskBytes, null, 'a package with no file is null, not zero')
+
+  const summary = auditModule.summarizeAudit(rows, { fanInThreshold: 25 })
+  assert.equal(summary.scanned, 3, 'scanned counts every row')
+  assert.equal(summary.loaded, 1, 'loaded counted')
+  assert.equal(summary.unloaded, 1, 'unloaded counted')
+  assert.equal(summary.unknownLoadState, 1, 'unknown stays unknown')
+  assert.equal(summary.sized, 1, 'only measured rows are sized')
+  assert.equal(summary.diskBytesTotal, 1234, 'total is the sum of measured bytes')
+  assert.deepEqual(summary.candidates.map((row) => row.assetPath), ['/Game/Sized'], 'a candidate needs loaded state and fan-in')
+  assert.equal(summary.notes.length >= 1, true, 'null load state / size is explained, not hidden')
+
+  const edges = auditModule.summarizeAudit([
+    { assetPath: '/Game/A', isLoaded: true, fanIn: 0, fanOut: 2, assetClass: 'Blueprint', hardDependencies: ['/Game/B', '/Game/C'], softDependencies: ['/Game/C'], referencers: [] },
+    { assetPath: '/Game/B', isLoaded: false, fanIn: 1, fanOut: 0, assetClass: 'Blueprint', hardDependencies: [], softDependencies: [], referencers: ['/Game/A'] },
+  ])
+  assert.equal(edges.hardEdges, 2, 'hard edges counted')
+  assert.equal(edges.softEdges, 1, 'soft edges counted')
+  assert.equal(edges.overlap, 1, 'a dependency in both lists is counted once as overlap')
+  assert.equal(edges.bothEdges, 2, 'combined edges are hard + soft - overlap')
+  console.log('audit: hard/soft/combined edges reconcile: OK')
+
+  const markdown = auditModule.renderAuditSummary(summary, { projectDir, generatedAt: '2026-12-01T00:00:00.000Z' })
+  assert.equal(markdown.includes('# Asset memory audit summary'), true, 'markdown has a title')
+  assert.equal(markdown.includes('not runtime memory'), true, 'markdown states the size definition')
+  assert.equal(markdown.includes('/Game/Sized'), true, 'markdown lists the candidate')
+
+  const guarded = monolithModule.createMonolithClient({ url: 'http://127.0.0.1:9/mcp' })
+  await assert.rejects(() => guarded.runAudit('print(1)'), (error) => error.code === 'not-read-only', 'runAudit refuses a foreign script')
+  console.log('audit: script, parse, sizes, summary and envelope guard: OK')
+}
+
 // --- the plugin module itself: exports and configuration defaults -------------
 // The module imports the host-provided '@deepseek-ai/*' packages, which are not
 // present on a bare checkout or in CI, so these checks run only where the harness
@@ -678,7 +744,7 @@ const { resolveNotePath, appendNote, readNote } = await import('../lib/knowledge
 const { mkdtemp, rm } = await import('node:fs/promises')
 const { tmpdir } = await import('node:os')
 const { join: joinPath } = await import('node:path')
-const vault = await mkdtemp(joinPath(tmpdir(), 'upapi-vault-'))
+const vault = await mkdtemp(join(tmpdir(), 'upapi-vault-'))
 assert.throws(() => resolveNotePath('', 'x'), /knowledge layer is off/, 'an empty directory turns the layer off')
 assert.ok(resolveNotePath(vault, 'learnings').endsWith('learnings.md'), 'the extension is added')
 assert.throws(() => resolveNotePath(vault, '../../escape'), /must stay inside knowledgeDir/, 'a traversal is refused')
@@ -711,12 +777,12 @@ assert.equal(defaultsWithKnowledge.knowledgeDir, fallbackDir, 'the default folde
 assert.equal(knowledgeStatus({ enabled: false, dir: fallbackDir }).active, false)
 assert.equal(knowledgeStatus({ enabled: true, dir: '' }).active, false)
 
-const linkedRoot = joinPath(await mkdtemp(joinPath(tmpdir(), 'upapi-linked-')), 'notes')
-const outsideRoot = await mkdtemp(joinPath(tmpdir(), 'upapi-outside-'))
+const linkedRoot = join(await mkdtemp(join(tmpdir(), 'upapi-linked-')), 'notes')
+const outsideRoot = await mkdtemp(join(tmpdir(), 'upapi-outside-'))
 await mkdir(linkedRoot, { recursive: true })
 await mkdir(outsideRoot, { recursive: true })
 try {
-  await symlink(outsideRoot, joinPath(linkedRoot, 'leak.md'), 'junction')
+  await symlink(outsideRoot, join(linkedRoot, 'leak.md'), 'junction')
   assert.throws(
     () => resolveNotePath(linkedRoot, 'leak'),
     /after following links/,
@@ -922,3 +988,5 @@ console.log(built.code)
 console.log('--- generated test code ---')
 console.log(built.testCode)
 console.log('\nSMOKE OK')
+
+
