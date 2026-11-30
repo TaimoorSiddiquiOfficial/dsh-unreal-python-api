@@ -132,7 +132,10 @@ const fakeForm = {
 const ctx = {
   configForms: {
     get: (namespace) => {
-      assert.equal(namespace, 'unreal-python-api', 'the page edits the bundle row namespace')
+      assert.ok(
+        ['dsh-unreal-python-api', 'unreal-python-api'].includes(namespace),
+        'the page edits a bundle row namespace',
+      )
       return fakeForm
     },
     whileServed: (namespaces, register) => {

@@ -167,3 +167,4 @@ First release.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
 
+

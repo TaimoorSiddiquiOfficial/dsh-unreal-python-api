@@ -18,12 +18,12 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
 
     /** Host plugin entry id of this bundle's row; also its settings namespace. */
-    const NAMESPACE = 'unreal-python-api';
+    const NAMESPACE = 'dsh-unreal-python-api';
     /** The bundle package name used as the `plugins.bundle.config` key. */
     const PACKAGE_NAME = 'dsh-unreal-python-api';
     const SCOPES = ['anywhere', 'unreal-project', 'workspaces'];
-    /** Namespace candidates, in order: the bundle row id, then the package name. */
-    const FORM_IDS = [NAMESPACE, PACKAGE_NAME];
+    /** Namespace candidates, in order: the bundle row id, then the legacy row id. */
+    const FORM_IDS = [NAMESPACE, 'unreal-python-api'];
     /** Shown while the Host serves no form for this plugin yet. */
     const UNSERVED_SNAPSHOT = { value: { scope: 'anywhere', workspaces: [], exclude: [] }, revision: -1, writable: false };
     const UNSERVED_FORM = {
