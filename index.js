@@ -1271,12 +1271,15 @@ registerGeneral(defineTool({
   registerGeneral(defineTool({
     name: 'unreal_project_scout',
     description:
-      'Read the running editor project index: per-class asset listings (action "type" with assetType, optional module and limit) and project-wide counts plus index health (action "stats"). Answers come from the Monolith index, so a stopped editor is reported as an outage, not as an empty project.',
+      'Read the running editor project index. Actions: "type" lists assets of one class (assetType, optional module, limit); "search" runs full-text search over indexed assets and graph node names (query, optional assetClass, limit); "references" traces what one asset depends on and what references it (assetPath); "stats" returns project counts and index health. It comes from the Monolith index, so a stopped editor is reported as an outage, not as an empty project.',
     parameters: {
       action: { type: 'string', required: true, description: `One of ${SCOUT_ACTIONS.join(', ')}.` },
       assetType: { type: 'string', description: 'Asset class to list, for example Blueprint, StaticMesh or WidgetBlueprint. Required for action "type".' },
+      assetClass: { type: 'string', description: 'Restrict action "search" to these asset classes, comma separated, for example Blueprint,WidgetBlueprint.' },
       module: { type: 'string', description: 'Only assets owned by this module, for example TDA.' },
-      limit: { type: 'integer', description: 'Page size for action "type"; defaults to 50, capped at 500.' },
+      limit: { type: 'integer', description: 'Page size; defaults to 50, capped at 500 (1000 for search).' },
+      query: { type: 'string', description: 'Full-text query for action "search". Supports AND, OR, NOT, quoted phrases and prefix*.' },
+      assetPath: { type: 'string', description: 'Package path for action "references", for example /Game/HOPTRENDY/Achievements/DA_Achievement_FirstBlood.' },
     },
     output: {
       schema: {
@@ -1290,11 +1293,7 @@ registerGeneral(defineTool({
             items: {
               type: 'object',
               additionalProperties: false,
-              properties: {
-                path: nullableString(),
-                name: nullableString(),
-                class: nullableString(),
-              },
+              properties: { path: nullableString(), name: nullableString(), class: nullableString() },
             },
           },
           counts: { type: 'json' },
@@ -1304,43 +1303,44 @@ registerGeneral(defineTool({
       render: (_args, value) => {
         const lines = []
         if (value.action === 'stats') {
-          lines.push(`index: ${value.note ?? 'read'}`)
+          const pairs = Object.entries(value.counts ?? {}).slice(0, 12).map(([key, count]) => `${key}=${count}`)
+          lines.push(pairs.join('  ') || 'no counts reported')
+          if (value.note) lines.push(value.note)
+        } else if (value.action === 'references') {
+          lines.push(`${value.total} asset(s) reference ${value.note ?? 'this asset'}`)
+          for (const item of value.items.slice(0, 25)) lines.push(`  ${item.path ?? item.name}`)
           const counts = value.counts ?? {}
-          const pairs = Object.entries(counts).slice(0, 12).map(([key, count]) => `${key}=${count}`)
-          if (pairs.length > 0) lines.push(pairs.join('  '))
+          lines.push(`depends on ${counts.depends_on ?? 0}, referenced by ${counts.referenced_by ?? 0}`)
         } else {
-          lines.push(`${value.total} ${value.note ?? 'asset(s)'}`)
-          for (const item of value.items.slice(0, 25)) lines.push(`${item.path ?? item.name}`)
-          if (value.total > 25) lines.push(`... ${value.total - 25} more`)
+          lines.push(`${value.total} result(s)`)
+          for (const item of value.items.slice(0, 25)) lines.push(`${item.path ?? item.name}${item.class ? `  [${item.class}]` : ''}`)
+          if (value.total > Math.min(value.items.length, 25)) lines.push(`... ${value.total - Math.min(value.items.length, 25)} more`)
         }
         return [{ type: 'text', text: lines.join('\n') }]
       },
     },
     timeoutMs: Math.max(15_000, fetchTimeoutMs * 3),
     async execute(args) {
+      const assetClass = typeof args.assetClass === 'string'
+        ? args.assetClass.split(',').map((entry) => entry.trim()).filter(Boolean)
+        : args.assetClass
       const result = await scout({
         client: monolith,
         action: args.action,
         assetType: args.assetType,
+        assetClass,
         module: args.module,
         limit: args.limit,
+        query: args.query,
+        assetPath: args.assetPath,
       })
       if (args.action === 'stats') {
-        return {
-          action: 'stats',
-          total: 0,
-          items: [],
-          counts: result.counts,
-          note: result.levelIndexState === null ? null : `level index ${result.levelIndexState}`,
-        }
+        return { action: 'stats', total: 0, items: [], counts: result.counts, note: result.levelIndexState }
       }
-      return {
-        action: 'type',
-        total: result.total,
-        items: result.items,
-        counts: null,
-        note: result.items.length > 0 ? `${args.assetType} assets` : 'no assets matched',
+      if (args.action === 'references') {
+        return { action: 'references', total: result.counts.referenced_by, items: result.items, counts: result.counts, note: result.assetPath }
       }
+      return { action: args.action, total: result.total, items: result.items, counts: null, note: result.shape === null ? null : `unreadable answer: ${result.shape.join(',')}` }
     },
   }))
 

@@ -165,3 +165,10 @@ indexes, with no plugin in the middle. The layer is off while the setting is
 empty, the tool never rewrites or deletes existing text, and a name with `..` or
 an absolute path is refused rather than resolved. Each block carries a heading, a
 `recorded:` timestamp and an HTML comment with its tags and source.
+
+Actions `search` and `references` were added on 2026-11-30 after pinning their
+schemas against a live index (`describe_query`), and both were exercised live:
+`search "Achievement"` returned `/Game/HOPTRENDY/Achievements/DA_Achievement_FirstClaim`
+and `references` returned `{depends_on: 0, referenced_by: 0}` for an unreferenced
+data asset. `find_by_type` normalisation was corrected in the same pass: the index
+answers `package_path`/`asset_name`/`asset_class`, not `path`.

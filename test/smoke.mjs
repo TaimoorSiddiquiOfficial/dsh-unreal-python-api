@@ -483,6 +483,33 @@ assert.equal(stats.counts.assets, 5, 'numeric counts survive')
 assert.equal(stats.levelIndexState, 'degraded: 1/2', 'index health survives')
 await assert.rejects(() => scout({ client: indexClient, action: 'nope' }), /action must be one of type, stats/, 'an unknown action is refused')
 console.log('project scout: pinned params, tolerant normalisation, unknown action refused: OK')
+// --- scout: search and reference tracing, shaped like the live answers ---------
+const { searchParams, referencesParams, normalizeReferences, projectSearch, projectReferences } = await import('../lib/project-intel.js')
+assert.deepEqual(searchParams({ query: 'Achievement' }), { query: 'Achievement', limit: 50 }, 'search defaults its page')
+assert.equal(searchParams({ query: 'x', assetClass: 'Blueprint' }).asset_class, 'Blueprint', 'one class stays a string')
+assert.deepEqual(searchParams({ query: 'x', assetClass: ['Blueprint', 'Material'] }).asset_class, ['Blueprint', 'Material'], 'several classes travel as a list')
+assert.throws(() => searchParams({ query: '   ' }), /query is required/, 'an empty query is refused')
+assert.throws(() => referencesParams({ assetPath: 'Game/No' }), /package path/, 'a relative path is refused for references')
+assert.deepEqual(referencesParams({ assetPath: '/Game/A' }), { asset_path: '/Game/A' }, 'reference params')
+const cited = normalizeReferences({ success: true, asset_path: '/Game/A', references: { depends_on: ['/Game/B'], referenced_by: ['/Game/C', '/Game/D'] } })
+assert.equal(cited.counts.depends_on, 1, 'depends_on is counted')
+assert.equal(cited.counts.referenced_by, 2, 'referenced_by is counted')
+assert.deepEqual(cited.items.map((item) => item.path), ['/Game/C', '/Game/D'], 'the page lists what references the asset')
+
+const shapeCalls = []
+const searchClient = {
+  async callReadOnly(tool, params) {
+    shapeCalls.push({ tool, params })
+    if (params.action === 'search') return { success: true, count: 2, results: [{ asset_path: '/Game/S1', asset_name: 'S1', asset_class: 'Blueprint' }] }
+    return { success: true, asset_path: '/Game/A', references: { depends_on: [], referenced_by: [{ asset_path: '/Game/R' }] } }
+  },
+}
+const found = await projectSearch({ client: searchClient, query: 'Achievement', limit: 7 })
+assert.deepEqual(shapeCalls[0].params.params, { query: 'Achievement', limit: 7 }, 'search parameters are pinned')
+assert.equal(found.items[0].path, '/Game/S1', 'search results normalise their asset_path')
+const traced = await projectReferences({ client: searchClient, assetPath: '/Game/A' })
+assert.equal(traced.counts.referenced_by, 1, 'references normalise from the live shape')
+console.log('scout: search and references pinned to the live schema: OK')
 // --- knowledge notes: append-only, confined to the configured directory --------
 const { resolveNotePath, appendNote, readNote } = await import('../lib/knowledge.js')
 const { mkdtemp, rm } = await import('node:fs/promises')
