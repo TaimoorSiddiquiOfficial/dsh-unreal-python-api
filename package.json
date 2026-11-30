@@ -41,5 +41,13 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api.git"
+  },
+  "homepage": "https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api#readme",
+  "bugs": {
+    "url": "https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api/issues"
   }
 }
