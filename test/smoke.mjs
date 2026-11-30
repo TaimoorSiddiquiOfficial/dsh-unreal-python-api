@@ -293,15 +293,48 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   assert.equal(script.includes('include_hard_package_references'), true, 'script builds the struct field')
   assert.equal(script.includes('get_referencers'), true, 'script asks for reverse edges')
 
-  const payload = { output: [{ output: 'noise' }, { output: `${auditModule.AUDIT_RESULT_PREFIX}{"rows":[],"scanned":0,"truncated":false}` }] }
-  assert.deepEqual(auditModule.parseAuditResult(payload), { rows: [], scanned: 0, truncated: false }, 'result line parsed out of the output entries')
+  const payload = { output: [{ output: 'noise' }, { output: `${auditModule.AUDIT_RESULT_PREFIX}{"mode":"scan","discovered":0,"offset":0,"rows":[],"failed":[],"truncated":false}` }] }
+  assert.deepEqual(
+    auditModule.parseAuditResult(payload),
+    { mode: 'scan', discovered: 0, offset: 0, rows: [], failed: [], truncated: false },
+    'result line parsed out of the output entries',
+  )
   assert.throws(() => auditModule.parseAuditResult({ output: [] }), /no result line/, 'a silent run is an error, not an empty audit')
   assert.throws(() => auditModule.parseAuditResult({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}{oops` }] }), /unreadable JSON/, 'malformed json is reported')
+  assert.equal(script.includes('"offset"'), true, 'the envelope is paged, so a complete scan is possible')
+  assert.equal(script.includes('"resolve"'), true, 'the same envelope can check path existence')
+
+  // Paging: every discovered package is accounted for, duplicates are rejected.
+  const pages = [
+    { mode: 'scan', discovered: 3, offset: 0, rows: [{ assetPath: '/Game/A' }, { assetPath: '/Game/B' }], failed: [], truncated: true },
+    { mode: 'scan', discovered: 3, offset: 2, rows: [{ assetPath: '/Game/B' }, { assetPath: '/Game/C' }], failed: [{ path: '/Game/D', error: 'boom' }], truncated: false },
+  ]
+  const pagingClient = {
+    runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify(pages.shift())}` }] }),
+  }
+  const scanned = await auditModule.scanScope({ client: pagingClient, paths: ['/Game'], chunkSize: 2 })
+  assert.deepEqual(scanned.rows.map((row) => row.assetPath), ['/Game/A', '/Game/B', '/Game/C'], 'pages are merged without duplicates')
+  assert.equal(scanned.skipped.length, 1, 'a duplicate path is rejected and counted')
+  assert.equal(scanned.failed.length, 1, 'a failed asset is listed, never dropped silently')
+  assert.equal(scanned.coverage.discovered, 3, 'coverage records what the registry reported')
+  assert.equal(scanned.coverage.complete, true, 'complete means measured + failed covers discovered')
+  assert.equal(scanned.coverage.truncated, false, 'a full scan is not truncated')
+
+  const resolveClient = {
+    runAudit: async () => ({
+      output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'resolve', answers: [{ path: '/Game/X', exists: true }, { path: '/Game/Y', exists: false }] })}` }],
+    }),
+  }
+  const answers = await auditModule.checkPaths({ client: resolveClient, paths: ['/Game/X', '/Game/Y'] })
+  assert.equal(answers.get('/Game/Y').exists, false, 'existence answers are keyed by path')
 
   const projectDir = join(tmpdir(), `upapi-audit-${process.pid}`)
   mkdirSync(projectDir, { recursive: true })
   assert.equal(auditModule.packageFilePath(projectDir, '/Game/A/B'), join(projectDir, 'Content', 'A', 'B.uasset'), 'game path maps to Content')
   assert.equal(auditModule.packageFilePath(projectDir, '/Engine/X/Y'), null, 'engine packages have no project file')
+  const levelCandidates = auditModule.packageFileCandidates(projectDir, '/Game/Levels/L_One')
+  assert.equal(levelCandidates[0].endsWith('.uasset'), true, 'a package is normally a .uasset')
+  assert.equal(levelCandidates[1].endsWith('.umap'), true, 'a level can be a .umap, so both extensions are tried')
 
   const sizeFile = join(projectDir, 'Content', 'Sized.uasset')
   mkdirSync(join(projectDir, 'Content'), { recursive: true })
@@ -327,6 +360,11 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   assert.deepEqual(summary.candidates.map((row) => row.assetPath), ['/Game/Sized'], 'a candidate needs loaded state and fan-in')
   assert.equal(summary.notes.length >= 1, true, 'null load state / size is explained, not hidden')
 
+  const spread = auditModule.distribution([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.equal(spread.max, 9, 'distribution reports the max')
+  assert.equal(spread.p50, 4, 'distribution reports the median')
+  assert.equal(auditModule.distribution([]).max, 0, 'an empty distribution is zero, not NaN')
+
   const edges = auditModule.summarizeAudit([
     { assetPath: '/Game/A', isLoaded: true, fanIn: 0, fanOut: 2, assetClass: 'Blueprint', hardDependencies: ['/Game/B', '/Game/C'], softDependencies: ['/Game/C'], referencers: [] },
     { assetPath: '/Game/B', isLoaded: false, fanIn: 1, fanOut: 0, assetClass: 'Blueprint', hardDependencies: [], softDependencies: [], referencers: ['/Game/A'] },
@@ -337,14 +375,41 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   assert.equal(edges.bothEdges, 2, 'combined edges are hard + soft - overlap')
   console.log('audit: hard/soft/combined edges reconcile: OK')
 
-  const markdown = auditModule.renderAuditSummary(summary, { projectDir, generatedAt: '2026-12-01T00:00:00.000Z' })
+  const selfRow = auditModule.summarizeAudit([
+    { assetPath: '/Game/Self', isLoaded: true, fanIn: 1, fanOut: 1, hardDependencies: ['/Game/Self'], softDependencies: [], referencers: ['/Game/Self'] },
+  ])
+  assert.deepEqual(selfRow.selfReferences, [{ assetPath: '/Game/Self', inDependencies: true, inReferencers: true }], 'a self-reference is listed for review')
+  assert.equal(selfRow.notes.some((note) => note.includes('reference themselves')), true, 'a self-reference is explained in the notes')
+  console.log('audit: self-references are reported, not silently counted: OK')
+
+  const withResolve = auditModule.summarizeAudit(rows, {
+    fanInThreshold: 25,
+    resolveAnswers: new Map([
+      ['/Game/Sized', { path: '/Game/Sized', exists: true }],
+      ['/Game/Gone', { path: '/Game/Gone', exists: false }],
+    ]),
+  })
+  assert.deepEqual(withResolve.unresolved.map((entry) => entry.path), ['/Game/Gone'], 'an unresolved dependency path is listed')
+  assert.equal(withResolve.notes.some((note) => note.includes('do not resolve')), true, 'unresolved paths are explained')
+
+  const markdown = auditModule.renderAuditSummary(summary, {
+    projectDir,
+    generatedAt: '2026-12-01T00:00:00.000Z',
+    coverage: { discovered: 3, measured: 3, pages: 1, complete: true, truncated: false },
+    resolvedChecked: 2,
+    scope: '/Game',
+  })
   assert.equal(markdown.includes('# Asset memory audit summary'), true, 'markdown has a title')
   assert.equal(markdown.includes('not runtime memory'), true, 'markdown states the size definition')
   assert.equal(markdown.includes('/Game/Sized'), true, 'markdown lists the candidate')
+  assert.equal(markdown.includes('truncated: no'), true, 'markdown reports coverage honestly')
+  assert.equal(markdown.includes('investigation threshold used'), true, 'markdown states the derived threshold')
+  assert.equal(markdown.includes('## Provenance'), true, 'markdown names every data source')
+  assert.equal(markdown.includes('Investigation candidates (evidence only, not a verdict)'), true, 'markdown does not pretend to know memory')
 
   const guarded = monolithModule.createMonolithClient({ url: 'http://127.0.0.1:9/mcp' })
   await assert.rejects(() => guarded.runAudit('print(1)'), (error) => error.code === 'not-read-only', 'runAudit refuses a foreign script')
-  console.log('audit: script, parse, sizes, summary and envelope guard: OK')
+  console.log('audit: script, parse, paging, sizes, summary and envelope guard: OK')
 }
 
 // --- the plugin module itself: exports and configuration defaults -------------

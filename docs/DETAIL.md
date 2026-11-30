@@ -260,3 +260,24 @@ What it does not do: it never calls `load_asset`, never saves or deletes, and
 never reports disk bytes as memory. `isLoaded` is the Asset Registry's own
 `is_asset_loaded`; a second, independent check would require loading the asset,
 which Phase A forbids.
+
+### A complete scan, not a sample (1.15.0)
+
+A capped sample cannot answer "what does this project depend on". The `audit`
+action therefore pages: the envelope sorts and de-duplicates every package under
+the scope, reports `discovered`, and returns one page at a time; the Host keeps
+asking until `discovered` is consumed. The answer carries `coverage` —
+`discovered`, `measured`, `failed`, `pages`, `complete`, `truncated` — and
+`complete` is only true when measured plus failed covers every discovered
+package, so a partial run says so instead of looking finished.
+
+Three things are explicit rather than assumed. Duplicate package paths are
+rejected and counted (`skipped`). A package the registry throws on is listed in
+`failed` with its message. Dependency paths under `/Game` that
+`EditorAssetLibrary.does_asset_exist` cannot resolve are listed in `unresolved`
+and never counted as edges.
+
+The report also derives its fan-in threshold from the measured distribution
+(99th percentile unless you pass one) instead of hard-coding a number, lists
+self-references separately for review, and labels optimisation candidates as
+investigation candidates carrying evidence — never a memory verdict.

@@ -19,7 +19,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_python_execute` | Run Python in the editor under a risk class R0-R4; refuses a class below what the code does, needs `confirm: "apply"` for R3/R4 and `expect` from R2 up, and reports unverified when the expect fails. |
 | `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
 | `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
-| `unreal_project_scout` | Read the project index: `type` lists assets of one class, `search` runs full-text search (optional `assetClass`), `references` traces `depends_on`/`referenced_by` and can walk `depth` 1-3 in one `direction`, `stats` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
+| `unreal_project_scout` | Read the project index: `type` lists assets of one class, `search` runs full-text search (optional `assetClass`), `references` traces `depends_on`/`referenced_by` and can walk `depth` 1-3 in one `direction`, `audit` pages a read-only dependency/size audit of a whole scope, `stats` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
 | `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), or read one note back. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 | `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`) with one revision-fenced write, or report that the profile exposes no form. |
@@ -314,12 +314,17 @@ Containment is checked twice — lexically and after following links — so neit
 
 ### Auditing asset references (read-only)
 
-`unreal_project_scout` also takes `action: "audit"`. For every asset under the
-given `paths` (default `["/Game"]`, at most 200 per call) it measures hard and
-soft dependencies, referencers, `fanIn`/`fanOut`, the on-disk package bytes and
-whether the Asset Registry says the asset is loaded. Nothing is loaded, saved,
-renamed or deleted; the call only asks the Asset Registry and stats the package
-file.
+`unreal_project_scout` also takes `action: "audit"`. It pages through the Asset
+Registry until every discovered package under the given `paths` (default
+`["/Game"]`) is accounted for, so a full-scope scan is possible and `truncated`
+is a claim you can check: the answer carries `coverage` (`discovered`,
+`measured`, `failed`, `pages`, `complete`, `truncated`). For every asset it
+measures hard and soft dependencies, referencers, `fanIn`/`fanOut`, the on-disk
+package bytes (`.uasset`, else `.umap`) and whether the Asset Registry says the
+asset is loaded. Duplicate paths are rejected and counted; a failing asset is
+listed instead of dropped. Nothing is loaded, saved, renamed or deleted; the call
+only asks the Asset Registry, stats the package file, and asks
+`does_asset_exist` about the `/Game` dependency paths it collected.
 
 Give `outputPath` and `summaryPath` to write `ASSET_MEMORY_AUDIT.json` and
 `ASSET_MEMORY_SUMMARY.md` directly; the returned answer is then a 25-row preview

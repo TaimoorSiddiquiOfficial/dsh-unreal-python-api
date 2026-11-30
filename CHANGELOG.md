@@ -1,3 +1,21 @@
+# Changelog
+
+## 1.15.0 - 2026-12-01
+
+- `unreal_project_scout` `action: "audit"` now pages through a whole scope
+  instead of stopping at 200 assets. The envelope reports `discovered` and the
+  Host keeps asking until every package is measured or listed as failed, so the
+  answer carries `coverage` (`discovered`, `measured`, `failed`, `pages`,
+  `complete`, `truncated`) that can be checked instead of trusted.
+- Duplicate package paths are rejected and counted, failing assets are listed
+  with their error, and `/Game` dependency paths that `does_asset_exist` cannot
+  resolve are reported as `unresolved` rather than counted as edges.
+- Both deliverables now carry scan coverage, class inventory with disk bytes, the
+  fan-in/fan-out distribution (min/p50/p90/p99/max), a derived investigation
+  threshold (99th percentile by default) instead of a hard-coded 25,
+  self-references, redirectors, packages without a file, and per-metric
+  provenance.
+
 ## 1.14.0 - 2026-12-01
 
 - `unreal_project_scout` gained the read-only `audit` action. It asks the Asset

@@ -31,7 +31,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
-import { buildAuditScript, parseAuditResult, renderAuditSummary, summarizeAudit, withDiskSizes } from './lib/audit.js'
+import { buildAuditScript, checkPaths, parseAuditResult, renderAuditSummary, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote } from './lib/knowledge.js'
 import {
   DEFAULT_PROJECT_MARKERS,
@@ -1372,24 +1372,42 @@ registerGeneral(defineTool({
           throw new Error('audit needs a project directory: pass "directory", or run it inside a workspace')
         }
         const paths = Array.isArray(args.paths) && args.paths.length > 0 ? args.paths : ['/Game']
-        const payload = await monolith.runAudit(buildAuditScript({ paths, limit: args.limit }))
-        const measured = parseAuditResult(payload)
-        const rows = withDiskSizes(directory, measured.rows)
-        const summary = summarizeAudit(rows)
+        const scan = await scanScope({ client: monolith, paths, chunkSize: args.limit ?? 200, listed: 250 })
+        const rows = withDiskSizes(directory, scan.rows)
+        const dependencyPaths = new Set()
+        for (const row of rows) {
+          for (const path of row.hardDependencies ?? []) dependencyPaths.add(path)
+          for (const path of row.softDependencies ?? []) dependencyPaths.add(path)
+        }
+        const toCheck = [...dependencyPaths].filter((path) => path.startsWith('/Game/')).sort().slice(0, 3000)
+        const answers = toCheck.length > 0 ? await checkPaths({ client: monolith, paths: toCheck }) : new Map()
+        const summary = summarizeAudit(rows, { resolveAnswers: answers })
         const generatedAt = new Date().toISOString()
         const written = []
         if (typeof args.outputPath === 'string' && args.outputPath !== '') {
           mkdirSync(dirname(args.outputPath), { recursive: true })
           writeFileSync(
             args.outputPath,
-            `${JSON.stringify({ generatedAt, directory, scanned: measured.scanned, truncated: measured.truncated, rows, summary }, null, 2)}\n`,
+            `${JSON.stringify({ generatedAt, directory, paths, coverage: scan.coverage, failed: scan.failed, skipped: scan.skipped, summary, rows }, null, 2)}\n`,
             'utf8',
           )
           written.push(args.outputPath)
         }
         if (typeof args.summaryPath === 'string' && args.summaryPath !== '') {
           mkdirSync(dirname(args.summaryPath), { recursive: true })
-          writeFileSync(args.summaryPath, renderAuditSummary(summary, { projectDir: directory, generatedAt }), 'utf8')
+          writeFileSync(
+            args.summaryPath,
+            renderAuditSummary(summary, {
+              projectDir: directory,
+              generatedAt,
+              coverage: scan.coverage,
+              failed: scan.failed,
+              skipped: scan.skipped,
+              resolvedChecked: answers.size,
+              scope: paths.join(', '),
+            }),
+            'utf8',
+          )
           written.push(args.summaryPath)
         }
         return {
@@ -1398,7 +1416,7 @@ registerGeneral(defineTool({
           items: [],
           audit: rows.slice(0, 25),
           summary,
-          note: `${rows.length} asset(s) measured${measured.truncated ? ', truncated at the cap' : ''}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
+          note: `${scan.coverage.discovered} discovered, ${rows.length} measured, ${scan.failed.length} failed, ${scan.skipped.length} duplicate(s); complete: ${scan.coverage.complete === true ? 'yes' : 'no'}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
         }
       }
       const assetClass = typeof args.assetClass === 'string'

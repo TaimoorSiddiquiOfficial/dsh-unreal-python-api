@@ -1,23 +1,25 @@
 /**
- * Live asset audit against the running editor (opt-in; needs UE + Monolith).
+ * Live full-scope asset audit against the running editor (opt-in; needs UE + Monolith).
  *
- * It asks the Asset Registry only — nothing is loaded, saved or modified — and
- * writes the two Phase A deliverables beside the design dossier.
+ * It asks the Asset Registry only — nothing is loaded, saved, renamed or deleted —
+ * pages until every discovered package is accounted for, checks the /Game
+ * dependency paths for existence, and writes both Phase A deliverables.
  *
- * Run: node test/live-audit.mjs ["/Game/HOPTRENDY"] [limit]
+ * Run: node test/live-audit.mjs ["/Game"] [chunkSize] [maxDependencyChecks]
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildAuditScript, parseAuditResult, renderAuditSummary, summarizeAudit, withDiskSizes } from '../lib/audit.js'
+import { checkPaths, renderAuditSummary, scanScope, summarizeAudit, withDiskSizes } from '../lib/audit.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from '../lib/monolith.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const packageRoot = dirname(here)
 const projectDir = process.env.UPAPI_PROJECT_DIR ?? 'D:\\HOP TRENDY UNREAL\\Unreal Projects\\TDA'
-const paths = process.argv[2] === undefined ? ['/Game/HOPTRENDY'] : [process.argv[2]]
-const limit = process.argv[3] === undefined ? 200 : Number(process.argv[3])
+const scope = process.argv[2] === undefined ? '/Game' : process.argv[2]
+const chunkSize = process.argv[3] === undefined ? 200 : Number(process.argv[3])
+const maxDependencyChecks = process.argv[4] === undefined ? 3000 : Number(process.argv[4])
 
 const client = createMonolithClient({ url: DEFAULT_MONOLITH_URL, timeoutMs: 300_000 })
 const startedAt = Date.now()
@@ -30,10 +32,30 @@ if (status.server_running !== true) {
   process.exit(2)
 }
 
-const payload = await client.runAudit(buildAuditScript({ paths, limit }))
-const measured = parseAuditResult(payload)
-const rows = withDiskSizes(projectDir, measured.rows)
-const summary = summarizeAudit(rows)
+console.log(`scanning ${scope} in pages of ${chunkSize}`)
+const scan = await scanScope({
+  client,
+  paths: [scope],
+  chunkSize,
+  listed: 250,
+  onProgress: (page) => {
+    process.stdout.write(`\r  page ${page.pages}: ${page.rows}/${page.discovered} measured, ${page.failed} failed   `)
+  },
+})
+process.stdout.write('\n')
+console.log('coverage:', JSON.stringify(scan.coverage))
+
+const rows = withDiskSizes(projectDir, scan.rows)
+const dependencyPaths = new Set()
+for (const row of rows) {
+  for (const path of row.hardDependencies ?? []) dependencyPaths.add(path)
+  for (const path of row.softDependencies ?? []) dependencyPaths.add(path)
+}
+const gamePaths = [...dependencyPaths].filter((path) => path.startsWith('/Game/')).sort()
+const toCheck = gamePaths.slice(0, maxDependencyChecks)
+console.log(`dependency paths under /Game: ${gamePaths.length}; checking ${toCheck.length}`)
+const answers = toCheck.length === 0 ? new Map() : await checkPaths({ client, paths: toCheck })
+const summary = summarizeAudit(rows, { resolveAnswers: answers })
 const generatedAt = new Date().toISOString()
 
 const jsonPath = join(packageRoot, 'docs', 'ASSET_MEMORY_AUDIT.json')
@@ -41,16 +63,42 @@ const markdownPath = join(packageRoot, 'docs', 'ASSET_MEMORY_SUMMARY.md')
 mkdirSync(dirname(jsonPath), { recursive: true })
 writeFileSync(
   jsonPath,
-  `${JSON.stringify({ generatedAt, projectDir, paths, limit, scanned: measured.scanned, truncated: measured.truncated, summary, rows }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      generatedAt,
+      projectDir,
+      scope,
+      paths: [scope],
+      coverage: scan.coverage,
+      failed: scan.failed,
+      skipped: scan.skipped,
+      dependencyChecks: { discovered: gamePaths.length, checked: toCheck.length, capped: gamePaths.length > toCheck.length },
+      summary,
+      rows,
+    },
+    null,
+    2,
+  )}\n`,
   'utf8',
 )
-writeFileSync(markdownPath, renderAuditSummary(summary, { projectDir, generatedAt }), 'utf8')
-
-console.log(`rows=${rows.length} truncated=${measured.truncated} elapsedMs=${Date.now() - startedAt}`)
-console.log(
-  `loaded=${summary.loaded} unloaded=${summary.unloaded} unknown=${summary.unknownLoadState} sized=${summary.sized} diskBytesTotal=${summary.diskBytesTotal}`,
+writeFileSync(
+  markdownPath,
+  renderAuditSummary(summary, {
+    projectDir,
+    generatedAt,
+    coverage: scan.coverage,
+    failed: scan.failed,
+    skipped: scan.skipped,
+    resolvedChecked: answers.size,
+    scope,
+  }),
+  'utf8',
 )
-console.log(`hardEdges=${summary.hardEdges} softEdges=${summary.softEdges} bothEdges=${summary.bothEdges} overlap=${summary.overlap}`)
-console.log(`candidates=${summary.candidates.length} notes=${summary.notes.length}`)
+
+console.log(`rows=${rows.length} failed=${scan.failed.length} duplicates=${scan.skipped.length} elapsedMs=${Date.now() - startedAt}`)
+console.log(`loaded=${summary.loaded} unloaded=${summary.unloaded} unknown=${summary.unknownLoadState} sized=${summary.sized} diskBytesTotal=${summary.diskBytesTotal}`)
+console.log(`edges: hard=${summary.hardEdges} soft=${summary.softEdges} combined=${summary.bothEdges} overlap=${summary.overlap}`)
+console.log(`fanIn: p50=${summary.fanIn.p50} p90=${summary.fanIn.p90} p99=${summary.fanIn.p99} max=${summary.fanIn.max} threshold=${summary.fanInThreshold}`)
+console.log(`selfReferences=${summary.selfReferences.length} redirectors=${summary.redirectors.length} missingFiles=${summary.missingFiles.length} unresolved=${summary.unresolved.length}`)
 console.log(`written: ${jsonPath}`)
 console.log(`written: ${markdownPath}`)
