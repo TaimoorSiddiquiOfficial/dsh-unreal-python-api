@@ -27,6 +27,7 @@ import { detectEngine, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
+import { RISK_CLASSES, executePython } from './lib/execute.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1201,6 +1202,65 @@ registerGeneral(defineTool({
     }
   },
 }))
+  registerDevelopment(defineTool({
+    name: 'unreal_python_execute',
+    description:
+      'Run Python in the running Unreal Editor under a risk class. R0 and R1 must not change editor state; R2 changes objects in memory and needs an expect expression; R3 and R4 save or destroy state and need confirm "apply" plus expect. The call reports success only when the expect expression also passed, and refuses code that persists or destroys state while claiming a lower class.',
+    parameters: {
+      code: { type: 'string', required: true, description: 'Python source to run in the editor. It runs inside a fixed envelope that captures the exception instead of aborting.' },
+      risk: { type: 'string', required: true, description: `Risk class: ${RISK_CLASSES.join(', ')}. Declaring less than the code visibly does is refused.` },
+      expect: { type: 'string', description: 'Python expression that must evaluate to True for the call to count as verified. Required for R2 and above.' },
+      confirm: { type: 'string', description: 'Pass "apply" to run an R3 or R4 call, which saves or destroys editor state.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          risk: { type: 'string' },
+          inferred: { type: 'string' },
+          ok: { type: 'boolean' },
+          verified: { type: 'boolean' },
+          expect: { type: 'boolean' },
+          error: nullableString(),
+          verify: nullableString(),
+          note: nullableString(),
+        },
+      },
+      render: (_args, value) => {
+        const lines = [
+          `${value.risk} (code looks like ${value.inferred}): ${value.ok ? 'ran' : 'raised'} — ${value.verified ? 'verified' : 'NOT verified'}`,
+        ]
+        if (value.error) lines.push(value.error.split('\n').filter(Boolean).slice(-3).join(' | '))
+        if (value.verify) lines.push(`expect -> ${value.verify}`)
+        if (value.note) lines.push(value.note)
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: Math.max(30_000, fetchTimeoutMs * 4),
+    async execute(args) {
+      const result = await executePython({
+        client: monolith,
+        code: args.code,
+        risk: args.risk,
+        verify: args.expect,
+        confirm: args.confirm,
+      })
+      return {
+        risk: result.risk,
+        inferred: result.inferred,
+        ok: result.ok,
+        verified: result.verified,
+        expect: result.expect === true,
+        error: result.error,
+        verify: result.verify === null ? null : JSON.stringify(result.verify),
+        note: result.verified
+          ? null
+          : `not verified: ${!result.ok ? 'the code raised' : 'the expect expression did not return True'}`,
+      }
+    },
+  }))
+
 if (config.promptSection) {
     ctx.systemPrompt.section({
       name: 'plugin:unreal-python-api',
@@ -1208,7 +1268,7 @@ if (config.promptSection) {
       text:
         scope.scope === 'anywhere'
           ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, and unreal_runtime_capabilities asks the running editor which Python symbols actually exist there — documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
-          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect and unreal_runtime_capabilities are available here; unreal_python_tool_builder is admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
+          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect and unreal_runtime_capabilities are available here; unreal_python_tool_builder and unreal_python_execute are admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
     })
   }
 }

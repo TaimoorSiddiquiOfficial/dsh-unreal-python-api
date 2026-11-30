@@ -343,7 +343,7 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => TDA)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 8, 'default scope registers eight tools')
+assert.equal(openContext.registered.length, 9, 'default scope registers nine tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
 for (const expected of [
   'unreal_python_tools_list',
@@ -362,10 +362,10 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
-assert.equal(scopedContext.registered.length, 8, 'a scoped install still registers eight tools')
+assert.equal(scopedContext.registered.length, 9, 'a scoped install still registers nine tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
-assert.equal(gated.length, 1, 'only the development tier is gated')
-assert.equal(gated[0].definition.name, 'unreal_python_tool_builder', 'the development tier is the tool builder')
+assert.equal(gated.length, 2, 'only the development tier is gated')
+assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_python_execute', 'unreal_python_tool_builder'], 'both development tools are gated')
 const general = scopedContext.registered
   .filter((entry) => entry.options.when === undefined)
   .map((entry) => entry.definition.name)
@@ -417,6 +417,39 @@ assert.deepEqual(settingsWrites[0].ops, [
   { op: 'set', path: ['exclude'], value: ['D:/HOPRELAY'] },
 ], 'set writes exactly the fields it was given')
 console.log('settings tool: show + revision-fenced set: OK')
+// --- the execution ladder: the class is enforced, and success is verified ------
+const { executePython } = await import('../lib/execute.js')
+const ladder = (payload) => ({ runScript: async () => ({ output: [{ type: 'info', output: `UPAPI_EXEC ${JSON.stringify(payload)}` }] }) })
+
+const readOnly = await executePython({ client: ladder({ ok: true, error: null, verify: null }), code: 'print(unreal.SystemLibrary.get_engine_version())', risk: 'R0' })
+assert.equal(readOnly.ok, true, 'R0 ran')
+assert.equal(readOnly.verified, true, 'R0 with no expect is verified by success alone')
+
+const mutated = await executePython({ client: ladder({ ok: true, error: null, verify: true }), code: "actor.set_actor_label('X')", risk: 'R2', verify: 'True' })
+assert.equal(mutated.verified, true, 'R2 with a true expect is verified')
+
+const unproven = await executePython({ client: ladder({ ok: true, error: null, verify: false }), code: "actor.set_actor_label('X')", risk: 'R2', verify: 'False' })
+assert.equal(unproven.ok, true, 'the call itself succeeded')
+assert.equal(unproven.verified, false, 'a failing expect is never reported as success')
+
+const raised = await executePython({ client: ladder({ ok: false, error: 'Traceback (most recent call last): ...', verify: null }), code: 'raise RuntimeError("boom")', risk: 'R1' })
+assert.equal(raised.ok, false, 'the exception is reported')
+assert.equal(raised.verified, false, 'a raised call is not verified')
+
+for (const [label, call, code] of [
+  ['a save cannot claim R0', { code: "unreal.EditorAssetLibrary.save_asset('/Game/X')", risk: 'R0' }, 'risk-mismatch'],
+  ['a delete cannot claim R2', { code: "unreal.EditorAssetLibrary.delete_asset('/Game/X')", risk: 'R2', verify: 'True' }, 'risk-mismatch'],
+  ['R3 needs confirmation', { code: "unreal.EditorAssetLibrary.save_asset('/Game/X')", risk: 'R3' }, 'confirmation-required'],
+  ['R2 needs an expect', { code: "actor.set_actor_label('X')", risk: 'R2' }, 'verification-required'],
+]) {
+  await assert.rejects(() => executePython({ client: ladder({ ok: true, verify: true }), ...call }), (error) => error.code === code, label)
+}
+await assert.rejects(
+  () => executePython({ client: { runScript: async () => ({ output: [] }) }, code: 'print(1)', risk: 'R0' }),
+  /no result line/,
+  'a missing result line is a protocol error, not a success',
+)
+console.log('execution ladder: classes enforced, expect required, unverified never reported as success: OK')
 }
 
 // --- the runtime probe: a fixed script, parsed defensively ---------------------

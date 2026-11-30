@@ -136,3 +136,13 @@ writes `scope`, `workspaces` and `exclude` through one revision-fenced
 conflict with the revision the profile actually stands at, instead of
 overwriting it. `show` reports whether the running profile exposes the row at
 all, which is the first thing to check when a form does not appear.
+
+### Executing Python without losing the receipt
+
+`unreal_python_execute` is the development tier's write path. A call declares a
+class: R0 read, R1 read and compute, R2 in-memory mutation, R3 saved mutation, R4
+destructive. The plugin scans the code and refuses a declaration below what the
+code visibly does, so a read claim cannot carry a save; R3 and R4 also need
+`confirm: "apply"`, and everything from R2 up needs an `expect` expression.
+Success means the code ran **and** the expect returned true — a failing expect is
+reported as `NOT verified`, never as success.
