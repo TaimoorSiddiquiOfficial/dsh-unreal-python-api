@@ -1285,7 +1285,7 @@ registerGeneral(defineTool({
   registerGeneral(defineTool({
     name: 'unreal_project_scout',
     description:
-      'Read the running editor project index. Actions: "type" lists assets of one class (assetType, optional module, limit); "search" runs full-text search over indexed assets and graph node names (query, optional assetClass, limit); "references" traces what one asset depends on and what references it (assetPath); "stats" returns project counts and index health. It comes from the Monolith index, so a stopped editor is reported as an outage, not as an empty project.',
+      'Read the running editor project index. Actions: "type" lists assets of one class (assetType, optional module, limit); "search" runs full-text search over indexed assets and graph node names (query, optional assetClass, limit); "references" traces what one asset depends on and what references it (assetPath, optional depth 1-3 and direction), returning the edges it walked; "stats" returns project counts and index health. It comes from the Monolith index, so a stopped editor is reported as an outage, not as an empty project.',
     parameters: {
       action: { type: 'string', required: true, description: `One of ${SCOUT_ACTIONS.join(', ')}.` },
       assetType: { type: 'string', description: 'Asset class to list, for example Blueprint, StaticMesh or WidgetBlueprint. Required for action "type".' },
@@ -1294,6 +1294,8 @@ registerGeneral(defineTool({
       limit: { type: 'integer', description: 'Page size; defaults to 50, capped at 500 (1000 for search).' },
       query: { type: 'string', description: 'Full-text query for action "search". Supports AND, OR, NOT, quoted phrases and prefix*.' },
       assetPath: { type: 'string', description: 'Package path for action "references", for example /Game/HOPTRENDY/Achievements/DA_Achievement_FirstBlood.' },
+      depth: { type: 'integer', description: 'For "references": how many hops to walk, 1 to 3 (default 1). Each extra hop costs one index lookup per node on that level.' },
+      direction: { type: 'string', description: 'For "references": both (default), depends_on (only what this asset uses) or referenced_by (only what uses it, the assets that would break if it changed).' },
     },
     output: {
       schema: {
@@ -1311,6 +1313,7 @@ registerGeneral(defineTool({
             },
           },
           counts: { type: 'json' },
+          graph: { type: 'json' },
           note: nullableString(),
         },
       },
@@ -1325,6 +1328,13 @@ registerGeneral(defineTool({
           for (const item of value.items.slice(0, 25)) lines.push(`  ${item.path ?? item.name}`)
           const counts = value.counts ?? {}
           lines.push(`depends on ${counts.depends_on ?? 0}, referenced by ${counts.referenced_by ?? 0}`)
+          if (value.graph) {
+            const graph = value.graph
+            lines.push(`${graph.nodes.length} node(s) and ${graph.edges.length} edge(s) within ${graph.depth} hop(s)${graph.truncated ? ', truncated at the cap' : ''}`)
+            for (const node of graph.nodes.filter((entry) => entry.depth > 1).slice(0, 10)) {
+              lines.push(`  depth ${node.depth}: ${node.path}`)
+            }
+          }
         } else {
           lines.push(`${value.total} result(s)`)
           for (const item of value.items.slice(0, 25)) lines.push(`${item.path ?? item.name}${item.class ? `  [${item.class}]` : ''}`)
@@ -1347,12 +1357,14 @@ registerGeneral(defineTool({
         limit: args.limit,
         query: args.query,
         assetPath: args.assetPath,
+        depth: args.depth,
+        direction: args.direction,
       })
       if (args.action === 'stats') {
         return { action: 'stats', total: 0, items: [], counts: result.counts, note: result.levelIndexState }
       }
       if (args.action === 'references') {
-        return { action: 'references', total: result.counts.referenced_by, items: result.items, counts: result.counts, note: result.assetPath }
+        return { action: 'references', total: result.counts.referenced_by, items: result.items, counts: result.counts, graph: result.graph, note: result.assetPath }
       }
       return { action: args.action, total: result.total, items: result.items, counts: null, note: result.shape === null ? null : `unreadable answer: ${result.shape.join(',')}` }
     },

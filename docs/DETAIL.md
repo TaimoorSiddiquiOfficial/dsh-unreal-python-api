@@ -186,3 +186,18 @@ The folder is created on the first append. `resolveNotePath` checks containment
 twice: the lexical path must stay inside `knowledgeDir`, and the path after
 following symlinks/junctions must stay inside it as well, so a link inside the
 folder cannot become a way out. Existing text is never rewritten or deleted.
+
+### Reference depth and a shareable expect (1.13.0)
+
+`unreal_project_scout` with `action: references` now walks the graph instead of
+reporting one asset: `depth` 1-3, `direction` both/depends_on/referenced_by, and
+the result carries `nodes` (with their hop), `edges`, `calls`, `truncated`, all
+capped at 200 nodes and 500 edges. Monolith answers one asset at a time, so the
+walk happens in this plugin; visited paths are never expanded twice, which is
+what stops a cycle or a hub asset from becoming an infinite crawl.
+
+`unreal_python_execute` had a real defect found by the live run: `expect` could
+not see variables the code had defined, because the envelope executed the code
+and evaluated the expect in two different namespaces. It now uses one shared
+namespace, so `code: "result = ..."` with `expect: "result == ..."` works - which
+is the whole point of declaring an expected result.

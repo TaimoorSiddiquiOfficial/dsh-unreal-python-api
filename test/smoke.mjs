@@ -422,7 +422,51 @@ assert.deepEqual(settingsWrites[0].ops, [
 ], 'set writes exactly the fields it was given')
 console.log('settings tool: show + revision-fenced set: OK')
 // --- the execution ladder: the class is enforced, and success is verified ------
-const { executePython } = await import('../lib/execute.js')
+// --- references: the walk is ours, so its depth, caps and cycles are testable ---
+{
+  const { projectReferences } = await import('../lib/project-intel.js')
+  const graphClient = (map) => ({
+    async callReadOnly(_tool, { params }) {
+      const entry = map[params.asset_path] ?? { depends_on: [], referenced_by: [] }
+      return {
+        success: true,
+        asset_path: params.asset_path,
+        references: {
+          depends_on: entry.depends_on.map((path) => ({ package_path: path })),
+          referenced_by: entry.referenced_by.map((path) => ({ package_path: path })),
+        },
+      }
+    },
+  })
+  const map = {
+    '/A': { depends_on: ['/B'], referenced_by: ['/X'] },
+    '/B': { depends_on: ['/C'], referenced_by: [] },
+    '/C': { depends_on: ['/A'], referenced_by: [] },
+    '/X': { depends_on: [], referenced_by: [] },
+  }
+  const one = await projectReferences({ client: graphClient(map), assetPath: '/A' })
+  assert.deepEqual(one.graph.nodes.map((node) => `${node.path}@${node.depth}`).sort(), ['/A@0', '/B@1', '/X@1'])
+  assert.equal(one.graph.calls, 1, 'one hop is one lookup')
+  const two = await projectReferences({ client: graphClient(map), assetPath: '/A', depth: 2 })
+  assert.deepEqual(two.graph.nodes.map((node) => `${node.path}@${node.depth}`).sort(), ['/A@0', '/B@1', '/C@2', '/X@1'])
+  const loop = await projectReferences({ client: graphClient(map), assetPath: '/A', depth: 3 })
+  assert.equal(loop.graph.nodes.length, 4, 'the A -> B -> C -> A cycle adds no duplicate node')
+  assert.equal(loop.graph.truncated, false)
+  const used = await projectReferences({ client: graphClient(map), assetPath: '/A', direction: 'referenced_by' })
+  assert.deepEqual(used.graph.nodes.map((node) => node.path).sort(), ['/A', '/X'])
+  const uses = await projectReferences({ client: graphClient(map), assetPath: '/A', direction: 'depends_on' })
+  assert.deepEqual(uses.graph.nodes.map((node) => node.path).sort(), ['/A', '/B'])
+  await assert.rejects(() => projectReferences({ client: graphClient(map), assetPath: '/A', depth: 9 }), /depth must be a whole number/)
+  await assert.rejects(() => projectReferences({ client: graphClient(map), assetPath: '/A', direction: 'sideways' }), /direction must be both/)
+  console.log('scout: reference depth, direction and cycles: OK')
+}
+
+const { executePython, buildScript } = await import('../lib/execute.js')
+
+const envelope = buildScript({ code: 'result = 41 + 1', verify: 'result == 42' })
+assert.equal((envelope.match(/_upapi_ns/g) ?? []).length, 3, 'the envelope shares one namespace between the code and the expect')
+assert.ok(!envelope.includes('"__dsh_verify__"'), 'the expect must run in the same namespace as the code')
+console.log('execute: code and expect share one namespace: OK')
 const ladder = (payload) => ({ runScript: async () => ({ output: [{ type: 'info', output: `UPAPI_EXEC ${JSON.stringify(payload)}` }] }) })
 
 const readOnly = await executePython({ client: ladder({ ok: true, error: null, verify: null }), code: 'print(unreal.SystemLibrary.get_engine_version())', risk: 'R0' })
