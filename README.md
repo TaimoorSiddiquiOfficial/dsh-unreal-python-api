@@ -6,6 +6,8 @@ scaffolding in four flavours — from the symbol inventory Epic publishes beside
 Python API documentation. See [docs/DETAIL.md](docs/DETAIL.md) for what each tool
 returns and how the data is kept.
 
+Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MIT.
+
 ## What the agent gets
 
 | Tool | What it does |
@@ -51,7 +53,12 @@ Do not expect:
 
 From the plugin market or an index source: install `dsh-unreal-python-api`.
 
-From npm after publishing:
+**npm is not live yet.** Version 1.0.0 was submitted on 2026-11-30; npm currently
+holds the name with a `0.0.0-stage` staging placeholder while it reviews the first
+publish of a new package. Until that clears, `dsh plugin --profile web add
+dsh-unreal-python-api` resolves to that placeholder, which contains nothing.
+
+Once it is live, the npm route is:
 
 ```powershell
 dsh plugin --profile web add dsh-unreal-python-api
