@@ -38,19 +38,57 @@ export const name = 'unreal-python-api'
 
 export const inject = ['tools', 'systemPrompt', 'workingDirectory']
 
+// Every field carries a description because the Host projects this schema into a
+// configuration form, where the description is the field's help text.
 export const Config = z.object({
-  docBaseUrl: z.string().default(DEFAULT_DOC_BASE_URL),
-  cacheDir: z.string().default(''),
-  refreshHours: z.number().default(24),
-  maxResults: z.number().default(30),
-  fetchTimeoutMs: z.number().default(30_000),
-  promptSection: z.boolean().default(true),
-  scope: z.string().default(DEFAULT_SCOPE),
-  workspaces: z.array(z.string()).default([]),
-  projectMarkers: z.array(z.string()).default(DEFAULT_PROJECT_MARKERS),
-  exclude: z.array(z.string()).default([]),
-  monolithUrl: z.string().default(DEFAULT_MONOLITH_URL),
-  engines: z.array(z.string()).default([]),
+  docBaseUrl: z
+    .string()
+    .default(DEFAULT_DOC_BASE_URL)
+    .description('Base URL of the published Unreal Python API documentation. The symbol inventory and the signature pages are read from here.'),
+  cacheDir: z
+    .string()
+    .default('')
+    .description('Directory for the cached symbol inventory. Empty uses DSH_UNREAL_PYTHON_API_CACHE, then the platform cache directory.'),
+  refreshHours: z
+    .number()
+    .default(24)
+    .description('Re-download the inventory when the cached copy is older than this many hours. 0 always re-downloads.'),
+  maxResults: z
+    .number()
+    .default(30)
+    .description('Largest number of rows a listing or search returns before it reports truncation.'),
+  fetchTimeoutMs: z
+    .number()
+    .default(30_000)
+    .description('Timeout for one documentation or editor request, in milliseconds.'),
+  promptSection: z
+    .boolean()
+    .default(true)
+    .description('Add a short system-prompt section so the model knows these tools exist.'),
+  scope: z
+    .union([z.const('anywhere'), z.const('unreal-project'), z.const('workspaces')])
+    .default(DEFAULT_SCOPE)
+    .description('Where the development tier (the tool builder) is offered: anywhere never gates it; unreal-project needs a *.uproject in the session directory or a parent; workspaces needs the directory inside one of the listed roots.'),
+  workspaces: z
+    .array(z.string())
+    .default([])
+    .description('Absolute roots that count as members when scope is workspaces.'),
+  projectMarkers: z
+    .array(z.string())
+    .default(DEFAULT_PROJECT_MARKERS)
+    .description('Files or directories that mark an Unreal project root for scope unreal-project. A leading dot matches a file extension.'),
+  exclude: z
+    .array(z.string())
+    .default([])
+    .description('Absolute roots that never get the development tier, in every scope mode.'),
+  monolithUrl: z
+    .string()
+    .default(DEFAULT_MONOLITH_URL)
+    .description('The Unreal editor bridge the engine and project tools read through (Monolith MCP). Read-only tools only, no fallback provider.'),
+  engines: z
+    .array(z.string())
+    .default([])
+    .description('Engine installation roots to resolve EngineAssociation against when the launcher manifest is missing or stale.'),
 })
 
 /** Largest row count any tool returns, whatever a caller asks for. */

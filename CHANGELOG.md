@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 — 2026-11-30
+
+- The configuration is now a real GUI form. The Host projects a plugin's
+  `Config` schema into a form, and that form needed two things this package was
+  missing: a description per field (it becomes the help text) and a constrained
+  `scope`. Every one of the twelve fields now carries one, and `scope` is a
+  three-way choice (`anywhere` / `unreal-project` / `workspaces`) instead of a
+  free-text string, so it renders as a select and an invalid value is refused at
+  load with `$.scope expected "anywhere" | "unreal-project" | "workspaces"`.
+- No behaviour change: the defaults, the scope gate and the tools are untouched.
+
 ## 1.4.0 — 2026-11-30
 
 - Two new general tools, so the plugin knows *which* engine it is talking about

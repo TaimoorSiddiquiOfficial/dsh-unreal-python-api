@@ -136,6 +136,11 @@ locale/, icon.svg   Host display metadata
 | `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. |
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The editor bridge these tools read through. Read-only tools only; there is no fallback provider. |
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
+
+This schema is also the GUI. DSH projects a plugin's `Config` into a form on the
+plugin's own page (Web sidebar → **Plugins** → this bundle), with each field's
+`description` as its help text and `scope` as a select. The YAML above stays the
+source of truth for a machine-level install; both edit the same entry.
 | `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
 
 ### Two tiers, and workspace scoping
