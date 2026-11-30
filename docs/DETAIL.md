@@ -172,3 +172,17 @@ schemas against a live index (`describe_query`), and both were exercised live:
 and `references` returned `{depends_on: 0, referenced_by: 0}` for an unreferenced
 data asset. `find_by_type` normalisation was corrected in the same pass: the index
 answers `package_path`/`asset_name`/`asset_class`, not `path`.
+
+### Knowledge storage
+
+`knowledgeDir` is pre-filled with the platform data folder
+(`%LOCALAPPDATA%\dsh-unreal-python-api\knowledge` on Windows,
+`~/Library/Application Support/…` on macOS, `$XDG_DATA_HOME/…` elsewhere), so a
+fresh install can write a note without any configuration. `knowledgeEnabled`
+turns the layer on or off; while it is off both actions refuse with a clear
+message instead of silently doing nothing.
+
+The folder is created on the first append. `resolveNotePath` checks containment
+twice: the lexical path must stay inside `knowledgeDir`, and the path after
+following symlinks/junctions must stay inside it as well, so a link inside the
+folder cannot become a way out. Existing text is never rewritten or deleted.

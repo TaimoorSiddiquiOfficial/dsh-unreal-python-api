@@ -531,6 +531,39 @@ assert.equal((noted.content.match(/## /g) ?? []).length, 2, 'both blocks are pre
 assert.match(noted.content, /tags: unreal \| source: TDA/, 'the metadata comment is written')
 await rm(vault, { recursive: true, force: true })
 console.log('knowledge notes: append-only, extension added, traversal and absolute paths refused: OK')
+
+// The default folder is absolute, OS-specific, and a link cannot escape it.
+const { defaultKnowledgeDirectory, knowledgeStatus } = await import('../lib/knowledge.js')
+const nodePath = await import('node:path')
+const { mkdir, symlink } = await import('node:fs/promises')
+const fallbackDir = defaultKnowledgeDirectory()
+assert.ok(nodePath.isAbsolute(fallbackDir), `the default knowledge directory is absolute: ${fallbackDir}`)
+assert.ok(
+  fallbackDir.replace(/\\/g, '/').endsWith('dsh-unreal-python-api/knowledge'),
+  `the default knowledge directory lives in the app folder: ${fallbackDir}`,
+)
+const defaultsWithKnowledge = plugin.unwrapConfig(plugin.Config({}))
+assert.equal(defaultsWithKnowledge.knowledgeEnabled, true, 'knowledge is on by default')
+assert.equal(defaultsWithKnowledge.knowledgeDir, fallbackDir, 'the default folder is pre-filled, not empty')
+assert.equal(knowledgeStatus({ enabled: false, dir: fallbackDir }).active, false)
+assert.equal(knowledgeStatus({ enabled: true, dir: '' }).active, false)
+
+const linkedRoot = joinPath(await mkdtemp(joinPath(tmpdir(), 'upapi-linked-')), 'notes')
+const outsideRoot = await mkdtemp(joinPath(tmpdir(), 'upapi-outside-'))
+await mkdir(linkedRoot, { recursive: true })
+await mkdir(outsideRoot, { recursive: true })
+try {
+  await symlink(outsideRoot, joinPath(linkedRoot, 'leak.md'), 'junction')
+  assert.throws(
+    () => resolveNotePath(linkedRoot, 'leak'),
+    /after following links/,
+    'a link inside the folder cannot become a way out of it',
+  )
+  console.log('knowledge notes: default location and symlink containment: OK')
+} catch (error) {
+  if (error.code !== 'EPERM' && error.code !== 'EEXIST') throw error
+  console.log(`knowledge notes: default location OK; symlink check skipped (${error.code})`)
+}
 }
 
 // --- the runtime probe: a fixed script, parsed defensively ---------------------

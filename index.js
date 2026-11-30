@@ -29,7 +29,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
-import { appendNote, readNote } from './lib/knowledge.js'
+import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote } from './lib/knowledge.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -106,10 +106,15 @@ export const Config = z.object({
     .default([])
     .description('Absolute roots that never get the development tier, in every scope mode.')
     .volatile(),
+  knowledgeEnabled: z
+    .boolean()
+    .default(true)
+    .description('Turn the knowledge layer on or off. When it is off, unreal_knowledge_note refuses to read or write.')
+    .volatile(),
   knowledgeDir: z
     .string()
-    .default('')
-    .description('Directory for append-only Markdown notes, for example an Obsidian vault folder. Empty keeps the knowledge layer off, so nothing is ever written.')
+    .default(defaultKnowledgeDirectory())
+    .description(`Directory for append-only Markdown notes, for example a folder inside an Obsidian vault. Defaults to ${defaultKnowledgeDirectory()} and is created on the first append.`)
     .volatile(),
   monolithUrl: z
     .string()
@@ -1120,12 +1125,19 @@ function settingsRow(forms) {
 /** Path edits for one write: reset unsets every field, set writes only what it got. */
 function settingsOps(args) {
   if (args.action === 'reset') {
-    return [['scope'], ['workspaces'], ['exclude']].map((path) => ({ op: 'unset', path }))
+    return [['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir']].map((path) => ({ op: 'unset', path }))
   }
   const ops = []
   if (typeof args.scope === 'string') ops.push({ op: 'set', path: ['scope'], value: args.scope })
   if (Array.isArray(args.workspaces)) ops.push({ op: 'set', path: ['workspaces'], value: args.workspaces })
   if (Array.isArray(args.exclude)) ops.push({ op: 'set', path: ['exclude'], value: args.exclude })
+  if (typeof args.knowledgeEnabled === 'boolean') ops.push({ op: 'set', path: ['knowledgeEnabled'], value: args.knowledgeEnabled })
+  if (typeof args.knowledgeDir === 'string') {
+    const dir = args.knowledgeDir.trim()
+    ops.push(dir === ''
+      ? { op: 'unset', path: ['knowledgeDir'] }
+      : { op: 'set', path: ['knowledgeDir'], value: dir })
+  }
   return ops
 }
 
@@ -1143,7 +1155,7 @@ function renderSettings(value) {
 registerGeneral(defineTool({
   name: 'unreal_python_settings',
   description:
-    "Read or change this plugin's own profile configuration (scope, workspaces, exclude) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits.",
+    "Read or change this plugin's own profile configuration (scope, workspaces, exclude, knowledge storage) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits.",
   parameters: {
     action: {
       type: 'string',
@@ -1153,6 +1165,8 @@ registerGeneral(defineTool({
     scope: { type: 'string', description: 'New scope for set: anywhere, unreal-project or workspaces.' },
     workspaces: { type: 'array', items: { type: 'string' }, description: 'Absolute roots for set when scope is workspaces.' },
     exclude: { type: 'array', items: { type: 'string' }, description: 'Absolute roots that never get the development tier.' },
+    knowledgeEnabled: { type: 'boolean', description: 'Turn the knowledge layer on or off.' },
+    knowledgeDir: { type: 'string', description: 'Absolute notes directory for set; an empty string restores the platform default.' },
   },
   output: {
     schema: {
@@ -1196,7 +1210,7 @@ registerGeneral(defineTool({
       }
     }
     const ops = settingsOps(args)
-    if (ops.length === 0) throw new Error('set needs scope, workspaces or exclude; reset takes no fields')
+    if (ops.length === 0) throw new Error('set needs scope, workspaces, exclude, knowledgeEnabled or knowledgeDir; reset takes no fields')
     await service.mutate(row.ns, ops, row.revision)
     const after = settingsRow(await service.describe())
     return {
@@ -1347,7 +1361,7 @@ registerGeneral(defineTool({
   registerGeneral(defineTool({
     name: 'unreal_knowledge_note',
     description:
-      'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and reports the layer as off when no directory is configured. Note: knowledge belongs to the user, so this tool writes only what it is given.',
+      'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
       action: { type: 'string', required: true, description: 'append or read.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
@@ -1379,7 +1393,9 @@ registerGeneral(defineTool({
     },
     timeoutMs: 15_000,
     async execute(args) {
-      const root = config.knowledgeDir
+      const status = knowledgeStatus(config)
+      if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
+      const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       if (args.action === 'append') {
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
         return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended' }

@@ -20,7 +20,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
 | `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
 | `unreal_project_scout` | Read the project index: `type` lists assets of one class, `search` runs full-text search (optional `assetClass`), `references` traces `depends_on`/`referenced_by`, `stats` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
-| `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder), or read one note back. Append-only, confined to that folder; empty `knowledgeDir` keeps the layer off. |
+| `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), or read one note back. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 | `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`) with one revision-fenced write, or report that the profile exposes no form. |
 
@@ -276,3 +276,25 @@ service the Host validates; **Reset to defaults** clears the three fields so eac
 inherits its schema default. A read-only profile disables every control. A save
 applies to new sessions — a session that is already running keeps the tool list it
 started with.
+
+
+
+### Knowledge storage
+
+The notes layer needs no setup. `knowledgeDir` defaults to the platform data
+folder and `knowledgeEnabled` defaults to `true`, so the first append creates the
+folder and writes the note:
+
+| OS | Default folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\dsh-unreal-python-api\knowledge` |
+| macOS | `~/Library/Application Support/dsh-unreal-python-api/knowledge` |
+| Linux | `$XDG_DATA_HOME/dsh-unreal-python-api/knowledge` (falls back to `~/.local/share`) |
+
+Point `knowledgeDir` at a folder inside an Obsidian vault to keep both tools on the
+same Markdown files; nothing here talks to Obsidian or scans the vault. The layer
+is independent of the editor: notes work while Monolith is unreachable. Set
+`knowledgeEnabled: false` (or use **Plugins → dsh-unreal-python-api →
+Configuration → Knowledge storage**) to make every read and write refuse.
+Containment is checked twice — lexically and after following links — so neither a
+`..` note name nor a junction/symlink inside the folder can write outside it.

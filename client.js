@@ -25,7 +25,11 @@ window.__ModuleLoader__.load({
     /** Namespace candidates, in order: the bundle row id, then the legacy row id. */
     const FORM_IDS = [NAMESPACE, 'unreal-python-api'];
     /** Shown while the Host serves no form for this plugin yet. */
-    const UNSERVED_SNAPSHOT = { value: { scope: 'anywhere', workspaces: [], exclude: [] }, revision: -1, writable: false };
+    const UNSERVED_SNAPSHOT = {
+      value: { scope: 'anywhere', workspaces: [], exclude: [], knowledgeEnabled: true, knowledgeDir: '' },
+      revision: -1,
+      writable: false,
+    };
     const UNSERVED_FORM = {
       subscribe: () => () => {},
       getSnapshot: () => UNSERVED_SNAPSHOT,
@@ -52,11 +56,20 @@ window.__ModuleLoader__.load({
      * the Host accepts or refuses them as one revision-fenced change.
      */
     function buildOps(draft) {
-      return [
+      const ops = [
         { op: 'set', path: ['scope'], value: draft.scope },
         { op: 'set', path: ['workspaces'], value: parseLines(draft.workspaces) },
         { op: 'set', path: ['exclude'], value: parseLines(draft.exclude) },
       ];
+      // Only write the knowledge fields a draft actually carries, so a partial
+      // draft can never switch the layer off by omission.
+      if (typeof draft.knowledgeEnabled === 'boolean') {
+        ops.push({ op: 'set', path: ['knowledgeEnabled'], value: draft.knowledgeEnabled });
+      }
+      if (typeof draft.knowledgeDir === 'string') {
+        ops.push({ op: 'set', path: ['knowledgeDir'], value: draft.knowledgeDir.trim() });
+      }
+      return ops;
     }
 
     /** Clears the three fields so each falls back to its schema default. */
@@ -65,6 +78,8 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['scope'] },
         { op: 'unset', path: ['workspaces'] },
         { op: 'unset', path: ['exclude'] },
+        { op: 'unset', path: ['knowledgeEnabled'] },
+        { op: 'unset', path: ['knowledgeDir'] },
       ];
     }
 
@@ -121,6 +136,8 @@ window.__ModuleLoader__.load({
           scope: values.scope ?? 'anywhere',
           workspaces: formatLines(values.workspaces),
           exclude: formatLines(values.exclude),
+          knowledgeEnabled: values.knowledgeEnabled !== false,
+          knowledgeDir: values.knowledgeDir ?? '',
         });
         const [dirty, setDirty] = React.useState(false);
         const [busy, setBusy] = React.useState(false);
@@ -134,6 +151,8 @@ window.__ModuleLoader__.load({
             scope: next.scope ?? 'anywhere',
             workspaces: formatLines(next.workspaces),
             exclude: formatLines(next.exclude),
+            knowledgeEnabled: next.knowledgeEnabled !== false,
+            knowledgeDir: next.knowledgeDir ?? '',
           });
         }, [snapshot.revision, dirty]);
 
@@ -213,6 +232,48 @@ window.__ModuleLoader__.load({
             'p',
             { style: hint },
             'Exclusions win over everything, including anywhere. Example: D:/HOPRELAY',
+          ),
+          h('h3', { style: { margin: '18px 0 6px', fontSize: 13 } }, 'Knowledge storage'),
+          h(
+            'label',
+            { style: { ...label, display: 'flex', alignItems: 'center', gap: 8 } },
+            h('input', {
+              id: 'upapi-knowledge-enabled',
+              type: 'checkbox',
+              checked: draft.knowledgeEnabled,
+              disabled: busy || !snapshot.writable,
+              onChange: (event) => edit({ knowledgeEnabled: event.target.checked }),
+            }),
+            'Enable knowledge notes',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-knowledge-dir' }, 'Knowledge folder'),
+          h('input', {
+            id: 'upapi-knowledge-dir',
+            type: 'text',
+            style: { ...field, marginBottom: 6 },
+            value: draft.knowledgeDir,
+            disabled: busy || !snapshot.writable,
+            spellCheck: false,
+            onChange: (event) => edit({ knowledgeDir: event.target.value }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'Defaults to this machine\'s user-data folder and is created on the first append. Point it at a folder inside your Obsidian vault to keep both tools on the same Markdown files.',
+          ),
+          h(
+            'div',
+            { style: row },
+            h(
+              'button',
+              {
+                type: 'button',
+                style: { ...button, opacity: busy || !snapshot.writable ? 0.5 : 1 },
+                disabled: busy || !snapshot.writable,
+                onClick: () => submit([{ op: 'unset', path: ['knowledgeDir'] }], 'Knowledge folder reset to the platform default.'),
+              },
+              'Use default location',
+            ),
           ),
           h(
             'div',

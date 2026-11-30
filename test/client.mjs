@@ -105,7 +105,23 @@ assert.deepEqual(resetOps(), [
   { op: 'unset', path: ['scope'] },
   { op: 'unset', path: ['workspaces'] },
   { op: 'unset', path: ['exclude'] },
+  { op: 'unset', path: ['knowledgeEnabled'] },
+  { op: 'unset', path: ['knowledgeDir'] },
 ])
+// A draft that carries the knowledge fields writes them; one that does not must
+// never switch the layer off by omission.
+const knowledgeOps = buildOps({
+  scope: 'anywhere',
+  workspaces: '',
+  exclude: '',
+  knowledgeEnabled: true,
+  knowledgeDir: '  D:/Notes/Unreal  ',
+})
+assert.deepEqual(knowledgeOps.slice(3), [
+  { op: 'set', path: ['knowledgeEnabled'], value: true },
+  { op: 'set', path: ['knowledgeDir'], value: 'D:/Notes/Unreal' },
+])
+assert.equal(buildOps({ scope: 'anywhere', workspaces: '', exclude: '' }).length, 3)
 console.log('client: draft to atomic write ops: OK')
 
 // --- slot registration -----------------------------------------------------
@@ -117,7 +133,13 @@ let watched
 const fakeForm = {
   getSnapshot: () => ({
     status: 'ready',
-    value: { scope: 'workspaces', workspaces: ['D:/HOP TRENDY UNREAL/Unreal Projects/TDA'], exclude: ['D:/HOPRELAY'] },
+    value: {
+      scope: 'workspaces',
+      workspaces: ['D:/HOP TRENDY UNREAL/Unreal Projects/TDA'],
+      exclude: ['D:/HOPRELAY'],
+      knowledgeEnabled: true,
+      knowledgeDir: 'C:/Users/Example/AppData/Local/dsh-unreal-python-api/knowledge',
+    },
     base: undefined,
     user: { scope: 'workspaces' },
     revision: 7,
@@ -192,7 +214,13 @@ assert.deepEqual(
 assert.equal(areas.length, 2, 'workspaces and exclude are both editable')
 assert.equal(areas[0].props.value, 'D:/HOP TRENDY UNREAL/Unreal Projects/TDA')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
-assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Save', 'Reset to defaults'])
+assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
+const inputs = findAll(detail, 'input')
+assert.equal(inputs.length, 2, 'the knowledge switch and the folder field')
+assert.equal(inputs[0].props.type, 'checkbox')
+assert.equal(inputs[0].props.checked, true)
+assert.equal(inputs[1].props.type, 'text')
+assert.equal(inputs[1].props.value, 'C:/Users/Example/AppData/Local/dsh-unreal-python-api/knowledge')
 console.log('client: page view fields and controls: OK')
 
 // A read-only profile must disable the write controls.
@@ -203,7 +231,7 @@ void unwritable
 const originalSnapshot = fakeForm.getSnapshot
 fakeForm.getSnapshot = () => ({ ...originalSnapshot(), writable: false })
 const locked = page({ view: 'page' })
-for (const control of [...findAll(locked, 'select'), ...findAll(locked, 'textarea')]) {
+for (const control of [...findAll(locked, 'select'), ...findAll(locked, 'textarea'), ...findAll(locked, 'input')]) {
   assert.equal(control.props.disabled, true, 'a non-writable form disables its fields')
 }
 for (const control of findAll(locked, 'button')) {
