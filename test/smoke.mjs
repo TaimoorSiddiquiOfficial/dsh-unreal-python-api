@@ -343,7 +343,7 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => TDA)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 6, 'default scope registers six tools')
+assert.equal(openContext.registered.length, 7, 'default scope registers seven tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
 for (const expected of [
   'unreal_python_tools_list',
@@ -352,6 +352,7 @@ for (const expected of [
   'unreal_python_tool_builder',
   'unreal_engine_detect',
   'unreal_project_inspect',
+  'unreal_runtime_capabilities',
 ]) {
   assert.ok(registeredNames.includes(expected), `${expected} is registered`)
 }
@@ -360,7 +361,7 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
-assert.equal(scopedContext.registered.length, 6, 'a scoped install still registers six tools')
+assert.equal(scopedContext.registered.length, 7, 'a scoped install still registers seven tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(gated.length, 1, 'only the development tier is gated')
 assert.equal(gated[0].definition.name, 'unreal_python_tool_builder', 'the development tier is the tool builder')
@@ -376,6 +377,7 @@ assert.deepEqual(
     'unreal_python_search',
     'unreal_python_syntax',
     'unreal_python_tools_list',
+    'unreal_runtime_capabilities',
   ],
   'the general tier carries no condition',
 )
@@ -385,6 +387,70 @@ assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 
 assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the development tool applies')
 console.log('apply(): general tier always on, development tier scoped: OK')
 }
+
+// --- the runtime probe: a fixed script, parsed defensively ---------------------
+const { MAX_PROBE_SYMBOLS, PROBE_MARKER, PROBE_RESULT_PREFIX, parseProbeResult, probeRuntime, probeScript } =
+  await import('../lib/runtime.js')
+
+const script = probeScript({ symbols: ['unreal.Actor', 'unreal.Ghost'], includeToolsets: true })
+assert.ok(script.startsWith(PROBE_MARKER), 'the probe starts with the marker the client checks')
+assert.ok(script.includes('json.loads('), 'the probe parses its request as data')
+assert.equal((script.match(/unreal\.Ghost/g) ?? []).length, 1, 'the symbol name appears once, inside the JSON request literal')
+
+const many = probeScript({ symbols: Array.from({ length: 30 }, (_, index) => `unreal.S${index}`) })
+assert.ok(!/unreal\.S29/.test(many), 'symbols beyond the probe limit are not even sent')
+
+const probePayload = {
+  output: [
+    { type: 'info', output: 'noise that is not a result line' },
+    {
+      type: 'info',
+      output: `${PROBE_RESULT_PREFIX}${JSON.stringify({
+        python: '3.11.8',
+        attributes: 17576,
+        symbols: [
+          { name: 'unreal.Actor', available: true, kind: 'type', problem: null },
+          { name: 'unreal.Ghost', available: false, kind: null, problem: "AttributeError: module 'unreal' has no attribute 'Ghost'" },
+        ],
+        toolsets: { count: 65, names: ['AutomationTestToolset.AutomationTestToolset'], truncated: 2, error: null },
+      })}`,
+    },
+  ],
+}
+const parsed = parseProbeResult(probePayload)
+assert.equal(parsed.python, '3.11.8', 'the probe reports the editor python version')
+assert.equal(parsed.attributes, 17576, 'the probe reports the attribute count')
+assert.equal(parsed.symbols[1].available, false, 'a missing symbol is reported as missing')
+assert.match(parsed.symbols[1].problem, /has no attribute 'Ghost'/, 'the parser keeps the AttributeError text')
+assert.equal(parsed.toolsets.count, 65, 'the toolset count is read')
+assert.equal(parsed.toolsets.truncated, true, 'the toolset overflow count is normalised to a boolean')
+assert.throws(() => parseProbeResult({ output: [] }), /no result line/, 'a payload without the line is a protocol error')
+assert.throws(() => parseProbeResult({ output: [{ type: 'info', output: `${PROBE_RESULT_PREFIX}{not json` }] }), SyntaxError, 'malformed JSON is reported, not guessed')
+
+const probed = await probeRuntime({
+  client: { runProbe: async () => probePayload },
+  symbols: [' unreal.Actor ', ''],
+  includeToolsets: true,
+})
+assert.equal(probed.requested, 1, 'blank symbols are dropped before the request')
+assert.equal(probed.symbols[0].name, 'unreal.Actor', 'requested symbols come back in order')
+
+const capped = await probeRuntime({
+  client: { runProbe: async () => probePayload },
+  symbols: Array.from({ length: MAX_PROBE_SYMBOLS + 3 }, (_, index) => `unreal.S${index}`),
+  includeToolsets: false,
+})
+assert.equal(capped.requested, MAX_PROBE_SYMBOLS, 'the probe sends at most the limit')
+assert.equal(capped.skipped, 3, 'symbols beyond the limit are reported as skipped')
+
+const { createMonolithClient } = await import('../lib/monolith.js')
+const guarded = createMonolithClient({ url: 'http://127.0.0.1:1/mcp' })
+await assert.rejects(
+  () => guarded.runProbe('import os\nprint(os.getcwd())'),
+  (error) => error.code === 'not-read-only' && /fixed runtime probe/.test(error.message),
+  'runProbe refuses any script that is not the fixed probe',
+)
+console.log('runtime: fixed probe, parse and the runProbe allowlist: OK')
 
 // --- engine detection and project inspection, without a running editor --------
 const fixture = mkdtempSync(join(tmpdir(), 'unreal-engine-detect-'))

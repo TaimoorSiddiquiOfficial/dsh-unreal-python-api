@@ -18,6 +18,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_python_tool_builder` | Scaffolds a tool from an intent plus verified symbols in four styles: `toolset`, `editor_script`, `mcp_tool`, `dsh_tool`. |
 | `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
 | `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
+| `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
 the published API instead of guessing names. Symbols that are not in the inventory
@@ -149,7 +150,7 @@ One profile install serves every workspace, so the tools come in two tiers:
 
 | Tier | Tools | Offered |
 |---|---|---|
-| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect` | every workspace, always |
+| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_runtime_capabilities` | every workspace, always |
 | development | `unreal_python_tool_builder` | only inside `scope` |
 
 `scope` decides where the development tier is admitted:
@@ -193,6 +194,24 @@ case-insensitive, so `…\TDA` admits `…\TDA\Source` but not `…\TDA2`. Outsi
 scope the development tool is absent from the model's tool list entirely rather
 than refused at call time, and the prompt section says so. The general tier is
 never gated, so documentation lookups keep working in every workspace.
+
+### Documentation versus runtime
+
+Two questions, two tools, never merged into one answer:
+
+- **Is this symbol documented for this engine version?** `unreal_python_search` /
+  `unreal_python_syntax` answer from Epic's published inventory. For a project on
+  an engine other than 5.8, the honest answer is "no published documentation for
+  that version", not a 5.8 signature presented as if it were 5.4's.
+- **Does this symbol exist in the editor that is running right now?**
+  `unreal_runtime_capabilities` asks the live `unreal` module through Monolith. It
+  reports the Python version, the number of public `unreal` attributes, each
+  symbol's resolved kind, and the registered toolset count.
+
+A "missing" answer from the second tool is not proof of non-existence: Unreal
+exposes many submodules lazily, so a class can be absent until something imports
+it. The tool says so in its own description, so the model does not turn a probe
+result into a false negative.
 
 ### Which engine, and which project
 

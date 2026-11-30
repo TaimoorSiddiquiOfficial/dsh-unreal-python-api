@@ -26,6 +26,7 @@ import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
 import { detectEngine, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { inspectProject } from './lib/project.js'
+import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -951,14 +952,135 @@ export function apply(ctx, config) {
     },
   }))
 
+  registerGeneral(defineTool({
+    name: 'unreal_runtime_capabilities',
+    description: 'Ask the running Unreal Editor which Python symbols actually exist. unreal_python_search and unreal_python_syntax answer from the published 5.8 documentation; this tool asks the live editor\'s unreal module instead, so it can confirm a symbol in this engine and flag one the documentation promises but the engine lacks. Absence here is NOT proof that an API does not exist: Unreal exposes many submodules lazily, so a class can be missing until something imports it. Reports the editor\'s Python version, how many public attributes the unreal module loads, the resolved kind of each requested symbol, and the registered toolset count. Requires the editor to be running with Monolith.',
+    parameters: {
+      symbols: {
+        type: 'array',
+        items: { type: 'string' },
+        description: `Dotted Python symbols to verify in the running editor, for example unreal.EditorAssetLibrary.save_asset. At most ${MAX_PROBE_SYMBOLS}; extras are reported as skipped.`,
+      },
+      includeToolsets: {
+        type: 'boolean',
+        description: 'Also report how many toolsets the editor has registered, and their names. Defaults to true.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          python: nullableString(),
+          attributes: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+          requested: { type: 'number', required: true },
+          skipped: { type: 'number', required: true },
+          symbols: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string', required: true },
+                available: { type: 'boolean', required: true },
+                kind: nullableString(),
+                problem: nullableString(),
+              },
+            },
+          },
+          toolsets: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              count: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+              names: { type: 'array', required: true, items: { type: 'string' } },
+              truncated: { type: 'boolean', required: true },
+              error: nullableString(),
+            },
+          },
+          editor: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              projectName: nullableString(),
+              engineVersion: nullableString(),
+              monolithVersion: nullableString(),
+            },
+          },
+          readOnly: { type: 'boolean', required: true },
+        },
+      },
+      render: (_args, value) => {
+        const lines = [
+          `${value.editor.projectName ?? 'unknown project'} on ${value.editor.engineVersion ?? 'unknown engine'} (monolith ${value.editor.monolithVersion ?? '?'})`,
+          `  python            : ${value.python ?? 'unknown'}`,
+          `  public attributes : ${value.attributes === null ? 'unknown' : value.attributes}`,
+        ]
+        if (value.symbols.length === 0) {
+          lines.push('  symbols           : none requested')
+        }
+        for (const symbol of value.symbols) {
+          const detail = symbol.available
+            ? symbol.kind === null
+              ? ''
+              : ` (${symbol.kind})`
+            : symbol.problem === null
+              ? ''
+              : ` — ${symbol.problem}`
+          lines.push(`  ${symbol.available ? 'available' : 'missing  '}         : ${symbol.name}${detail}`)
+        }
+        if (value.skipped > 0) {
+          lines.push(`  skipped           : ${value.skipped} beyond the ${MAX_PROBE_SYMBOLS}-symbol limit`)
+        }
+        lines.push(
+          value.toolsets.count === null
+            ? `  toolsets          : unavailable${value.toolsets.error === null ? '' : ` (${value.toolsets.error})`}`
+            : `  toolsets          : ${value.toolsets.count}${value.toolsets.truncated ? '+' : ''}`,
+        )
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: 30_000,
+    async execute(args, exec) {
+      const message = (error) => (error instanceof Error ? error.message : String(error))
+      let status
+      try {
+        status = await monolith.status()
+      } catch (error) {
+        throw new Error(`the Unreal Editor is not answering at ${monolith.url}: ${message(error)}`)
+      }
+      const probe = await probeRuntime({
+        client: monolith,
+        symbols: args.symbols ?? [],
+        includeToolsets: args.includeToolsets ?? true,
+        signal: exec?.signal,
+      })
+      return {
+        python: probe.python,
+        attributes: probe.attributes,
+        requested: probe.requested,
+        skipped: probe.skipped,
+        symbols: probe.symbols,
+        toolsets: probe.toolsets,
+        editor: {
+          projectName: typeof status?.project_name === 'string' ? status.project_name : null,
+          engineVersion: typeof status?.engine_version === 'string' ? status.engine_version : null,
+          monolithVersion: typeof status?.version === 'string' ? status.version : null,
+        },
+        readOnly: true,
+      }
+    },
+  }))
+
   if (config.promptSection) {
     ctx.systemPrompt.section({
       name: 'plugin:unreal-python-api',
       order: 350,
       text:
         scope.scope === 'anywhere'
-          ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, and unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith. Documentation root: ${docBaseUrl}`
-          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect and unreal_project_inspect are available here; unreal_python_tool_builder is admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. Documentation root: ${docBaseUrl}`,
+          ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, and unreal_runtime_capabilities asks the running editor which Python symbols actually exist there — documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
+          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect and unreal_runtime_capabilities are available here; unreal_python_tool_builder is admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
     })
   }
 }

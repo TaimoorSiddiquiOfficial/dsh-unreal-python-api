@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0 — 2026-11-30
+
+- New general-tier tool `unreal_runtime_capabilities`: it asks the running editor
+  whether named Python symbols exist **there**, which is a different question from
+  "is this symbol documented for this engine version". It reports the editor's
+  Python version, how many public attributes the `unreal` module loads, the
+  resolved kind of each requested symbol, and the registered toolset count.
+- The honesty rule is part of the tool: a missing symbol is reported as missing
+  with the editor's own error text, and absence is explicitly **not** proof that
+  the API does not exist — Unreal exposes many submodules lazily, so a class can
+  be absent until something imports it.
+- Safety: `editor.run_python` stays off the client's read-only allowlist. The only
+  caller is `runProbe`, which refuses any script that does not start with the
+  plugin's fixed marker, so the editor-side Python surface is one reviewable probe
+  and requested symbol names travel as JSON data, never as code. The probe script
+  is bounded to 25 symbols, and the requested/parsed counts are reported.
+- Two defects found by the new tests and fixed: two output entries without a
+  trailing newline were concatenated before the result line was searched for
+  (`join('')` → `join('\n')`), and the toolset overflow count is now normalised to
+  the boolean the schema declares.
+
 ## 1.5.0 — 2026-11-30
 
 - The configuration is now a real GUI form. The Host projects a plugin's
