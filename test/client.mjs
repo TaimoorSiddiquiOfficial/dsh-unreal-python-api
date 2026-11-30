@@ -156,7 +156,7 @@ const ctx = {
 plugin.apply(ctx)
 
 assert.equal(injection, 'plugins.bundle.config', 'the page waits for the bundle configuration slot')
-assert.deepEqual(watched, ['unreal-python-api'], 'the page exists only while the Host serves the row namespace')
+assert.equal(watched, undefined, 'registration no longer waits for whileServed')
 assert.equal(registered.length, 1)
 assert.equal(registered[0].options.name, 'plugins.bundle.config')
 assert.equal(registered[0].options.key, 'dsh-unreal-python-api', 'keyed by the bundle package name')

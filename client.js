@@ -22,6 +22,17 @@ window.__ModuleLoader__.load({
     /** The bundle package name used as the `plugins.bundle.config` key. */
     const PACKAGE_NAME = 'dsh-unreal-python-api';
     const SCOPES = ['anywhere', 'unreal-project', 'workspaces'];
+    /** Namespace candidates, in order: the bundle row id, then the package name. */
+    const FORM_IDS = [NAMESPACE, PACKAGE_NAME];
+    /** Shown while the Host serves no form for this plugin yet. */
+    const UNSERVED_SNAPSHOT = { value: { scope: 'anywhere', workspaces: [], exclude: [] }, revision: -1, writable: false };
+    const UNSERVED_FORM = {
+      subscribe: () => () => {},
+      getSnapshot: () => UNSERVED_SNAPSHOT,
+      mutate: async () => {
+        throw new Error('no settings form is served for this plugin yet');
+      },
+    };
 
     /** Split a textarea into trimmed, non-empty entries. */
     function parseLines(text) {
@@ -88,7 +99,17 @@ window.__ModuleLoader__.load({
     /** Builds the page component bound to this plugin's context. */
     function createPage(ctx) {
       return function UnrealPythonApiConfigPage(props) {
-        const form = React.useMemo(() => ctx.configForms.get(NAMESPACE), []);
+        const form = React.useMemo(() => {
+          for (const id of FORM_IDS) {
+            try {
+              const served = ctx.configForms.get(id);
+              if (served !== undefined) return served;
+            } catch {
+              /* a namespace the Host does not serve yet */
+            }
+          }
+          return UNSERVED_FORM;
+        }, []);
         const snapshot = React.useSyncExternalStore(
           (listen) => form.subscribe(listen),
           () => form.getSnapshot(),
@@ -227,17 +248,17 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         if (ctx.configForms === undefined) return;
         const page = createPage(ctx);
-        ctx.slots.inject('plugins.bundle.config', () => ctx.configForms.whileServed(
-          [NAMESPACE],
-          () => ctx.slots.register({
-            name: 'plugins.bundle.config',
-            key: PACKAGE_NAME,
-            order: 20,
-          }, page),
-        ));
+        // Register unconditionally, the way the shipped bundles do: gating this
+        // registration behind whileServed left the Plugins page with no key, so
+        // its "configured" test failed and the section never rendered.
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: PACKAGE_NAME,
+          order: 20,
+        }, page));
       },
       /** Test seam: the pure helpers and slot identity, asserted by test/client.mjs. */
-      internals: { NAMESPACE, PACKAGE_NAME, SCOPES, parseLines, formatLines, buildOps, resetOps },
+      internals: { NAMESPACE, PACKAGE_NAME, FORM_IDS, SCOPES, parseLines, formatLines, buildOps, resetOps },
     };
   },
 });
