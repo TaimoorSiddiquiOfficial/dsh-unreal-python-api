@@ -16,6 +16,8 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_python_search` | 66,849 inventory symbols ranked exact → member-name prefix → substring, filterable by kind or parent. |
 | `unreal_python_syntax` | The exact signature, description, parameter table and return type, read from Epic's published page for that symbol. |
 | `unreal_python_tool_builder` | Scaffolds a tool from an intent plus verified symbols in four styles: `toolset`, `editor_script`, `mcp_tool`, `dsh_tool`. |
+| `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
+| `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
 the published API instead of guessing names. Symbols that are not in the inventory
@@ -132,6 +134,8 @@ locale/, icon.svg   Host display metadata
 | `scope` | `anywhere` | Where the development tier is offered: `anywhere`, `unreal-project`, or `workspaces`. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`. |
 | `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. |
+| `monolithUrl` | `http://127.0.0.1:9316/mcp` | The editor bridge these tools read through. Read-only tools only; there is no fallback provider. |
+| `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
 | `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
 
 ### Two tiers, and workspace scoping
@@ -140,7 +144,7 @@ One profile install serves every workspace, so the tools come in two tiers:
 
 | Tier | Tools | Offered |
 |---|---|---|
-| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax` | every workspace, always |
+| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect` | every workspace, always |
 | development | `unreal_python_tool_builder` | only inside `scope` |
 
 `scope` decides where the development tier is admitted:
@@ -184,6 +188,30 @@ case-insensitive, so `…\TDA` admits `…\TDA\Source` but not `…\TDA2`. Outsi
 scope the development tool is absent from the model's tool list entirely rather
 than refused at call time, and the prompt section says so. The general tier is
 never gated, so documentation lookups keep working in every workspace.
+
+### Which engine, and which project
+
+Documentation answers and runtime facts are different things, so they are never
+merged:
+
+| Question | Answered by | When it is unavailable |
+|---|---|---|
+| What does the project file ask for? | `EngineAssociation` in the `.uproject` | the file declares none |
+| What is actually installed? | that installation's `Engine/Build/Build.version` | no installation resolves for the association |
+| What is running right now? | the editor, through Monolith | the editor is not running, or the port is not answering |
+
+All three are reported separately, and a disagreement becomes a `conflicts` entry
+instead of one value quietly replacing another. Documentation coverage follows the
+*editor/build* version: a project whose only documentation is 5.8 returns
+`unavailable_for_version` rather than borrowing the 5.8 inventory.
+
+`unreal_project_inspect` keeps declared facts (`.uproject`, `Source/`, `Plugins/`)
+apart from indexed facts (asset, symbol and tag counts from the editor's index) and
+labels both with their provenance. When the editor is unreachable the indexed half
+is `null` together with the connection error — never zero, never a guess. Both
+tools are read-only: the Monolith client carries an allowlist, so a mutating
+action cannot be issued through it, and a broken connection is reported rather than
+retried against another provider.
 
 ## Publishing to the market
 

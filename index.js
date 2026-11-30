@@ -23,6 +23,9 @@ import {
 } from './lib/inventory.js'
 import { readSymbolDoc } from './lib/docs.js'
 import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
+import { detectEngine, readBuildVersion } from './lib/engine.js'
+import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
+import { inspectProject } from './lib/project.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -46,6 +49,8 @@ export const Config = z.object({
   workspaces: z.array(z.string()).default([]),
   projectMarkers: z.array(z.string()).default(DEFAULT_PROJECT_MARKERS),
   exclude: z.array(z.string()).default([]),
+  monolithUrl: z.string().default(DEFAULT_MONOLITH_URL),
+  engines: z.array(z.string()).default([]),
 })
 
 /** Largest row count any tool returns, whatever a caller asks for. */
@@ -111,6 +116,11 @@ function countSchema() {
   }
 }
 
+/** A string that may be absent in the source data. @returns {object} Value spec. */
+function nullableString() {
+  return { oneOf: [{ type: 'string' }, { type: 'null' }] }
+}
+
 /**
  * Render symbol rows as compact lines.
  * @param {string} header First line.
@@ -141,6 +151,26 @@ export function apply(ctx, config) {
   if (!Number.isFinite(maxResults) || maxResults < 1) throw new Error('maxResults must be a positive number')
   if (!Number.isFinite(fetchTimeoutMs) || fetchTimeoutMs < 1_000) throw new Error('fetchTimeoutMs must be at least 1000')
   if (!Number.isFinite(refreshHours) || refreshHours < 0) throw new Error('refreshHours must not be negative')
+  const monolithUrl = String(config.monolithUrl ?? DEFAULT_MONOLITH_URL)
+  if (!/^https?:\/\//.test(monolithUrl)) throw new Error('monolithUrl must be an http(s) URL')
+  // `engines` is configured as a list of installation roots. resolveInstallation
+  // keys installations by the EngineAssociation they answer for, so each root is
+  // read for the version it actually is. A root without a readable
+  // Engine/Build/Build.version is reported in the tool output, not dropped quietly.
+  /** @type {Record<string, string>} */
+  const engines = {}
+  /** @type {string[]} */
+  const engineNotes = []
+  for (const entry of Array.isArray(config.engines) ? config.engines : []) {
+    if (typeof entry !== 'string' || entry.trim() === '') continue
+    const enginePath = entry.trim()
+    const build = readBuildVersion(enginePath)
+    if (build !== null && build.version !== null) {
+      engines[build.version] = enginePath
+      continue
+    }
+    engineNotes.push(`configured engine ${enginePath} has no readable Engine/Build/Build.version and was ignored`)
+  }
 
   const scope = resolveScope({
     scope: config.scope,
@@ -167,6 +197,37 @@ export function apply(ctx, config) {
     scope.scope === 'anywhere'
       ? registerGeneral
       : (definition) => ctx.tools.register(definition, { when: (context) => gate.admits(context.agent) })
+
+  // The editor is reached only through Monolith's read-only tools. No second
+  // bridge, and no provider fallback: when Monolith is unreachable the caller
+  // gets the connection error instead of an empty result.
+  const monolith = createMonolithClient({
+    url: monolithUrl,
+    timeoutMs: Math.min(fetchTimeoutMs, 15_000),
+    clientName: 'dsh-unreal-python-api',
+  })
+
+  /**
+   * Resolve the project directory: an explicit argument, otherwise the agent's
+   * current workspace. Nothing is guessed.
+   * @param {{ directory?: unknown }} args Validated tool arguments.
+   * @param {{ agent?: { session?: unknown } } | undefined} exec Tool execution context.
+   * @returns {string} Absolute project directory.
+   */
+  function projectDirectory(args, exec) {
+    const requested = typeof args.directory === 'string' ? args.directory.trim() : ''
+    if (requested !== '') return requested
+    try {
+      const session = exec?.agent?.session
+      if (session !== undefined) {
+        const current = ctx.workingDirectory.get(session)
+        if (typeof current === 'string' && current !== '') return current
+      }
+    } catch {
+      // fall through to the explicit error below
+    }
+    throw new Error('directory is required: pass the project directory, or run this tool inside a workspace')
+  }
 
   let loaded = null
   /**
@@ -530,14 +591,336 @@ export function apply(ctx, config) {
     },
   }))
 
+  registerGeneral(defineTool({
+    name: 'unreal_engine_detect',
+    description: 'Report which Unreal Engine version a project uses, from three independent sources: the .uproject EngineAssociation, the resolved installation Build.version, and the running editor reached through Monolith. Also reports whether Epic publishes Python API documentation for that version. Disagreements are reported as conflicts, never resolved by letting one source overwrite another.',
+    parameters: {
+      directory: { type: 'string', description: 'Project directory; defaults to the current workspace.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          directory: { type: 'string', required: true },
+          engineAssociation: nullableString(),
+          installation: {
+            oneOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  version: nullableString(),
+                  path: nullableString(),
+                  source: nullableString(),
+                  buildVersion: nullableString(),
+                  changelist: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+                  branch: nullableString(),
+                },
+              },
+            ],
+          },
+          editor: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              connected: { type: 'boolean', required: true },
+              version: nullableString(),
+              projectName: nullableString(),
+              serverVersion: nullableString(),
+              port: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+              actions: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+              error: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  code: { type: 'string', required: true },
+                  message: { type: 'string', required: true },
+                },
+              },
+            },
+          },
+          documentation: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              status: { type: 'string', required: true },
+              version: nullableString(),
+              documentedVersions: { type: 'array', items: { type: 'string' } },
+              url: { type: 'string' },
+              note: { type: 'string' },
+            },
+          },
+          conflicts: { type: 'array', required: true, items: { type: 'string' } },
+          notes: { type: 'array', required: true, items: { type: 'string' } },
+          verified: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              fromProjectFile: { type: 'boolean', required: true },
+              fromInstallation: { type: 'boolean', required: true },
+              fromEditor: { type: 'boolean', required: true },
+            },
+          },
+        },
+      },
+      render: (_args, value) => {
+        const lines = [`Unreal Engine detection for ${value.directory}`]
+        lines.push(`  project association : ${value.engineAssociation ?? 'not declared'}`)
+        const installation = value.installation
+        if (installation === null) {
+          lines.push('  installation        : no installation resolved for this association')
+        } else {
+          lines.push(`  installation        : ${installation.version ?? 'unknown'} at ${installation.path ?? 'unknown path'} (${installation.source ?? 'unknown source'})`)
+          if (installation.buildVersion !== null) {
+            const changelist = installation.changelist === null ? '' : ` CL-${installation.changelist}`
+            lines.push(`  Build.version       : ${installation.buildVersion}${installation.branch === null ? '' : ` ${installation.branch}`}${changelist}`)
+          }
+        }
+        if (value.editor.connected) {
+          lines.push(`  running editor      : ${value.editor.version ?? 'unknown version'} for ${value.editor.projectName ?? 'unknown project'} (monolith ${value.editor.serverVersion ?? '?'}, ${value.editor.actions ?? '?'} actions)`)
+        } else {
+          lines.push(`  running editor      : unreachable (${value.editor.error?.code ?? 'error'}: ${value.editor.error?.message ?? ''})`)
+        }
+        lines.push(`  documentation       : ${value.documentation.status}${value.documentation.note === undefined ? '' : ` — ${value.documentation.note}`}`)
+        if (value.conflicts.length > 0) {
+          lines.push('  conflicts:')
+          for (const conflict of value.conflicts) lines.push(`    ${conflict}`)
+        }
+        if (value.notes.length > 0) {
+          lines.push('  notes:')
+          for (const note of value.notes) lines.push(`    ${note}`)
+        }
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: 20_000,
+    async execute(args, exec) {
+      const directory = projectDirectory(args, exec)
+      const result = await detectEngine({ directory, engines, docBaseUrl, client: monolith })
+      const installation = result.installation
+      const build = installation?.build ?? null
+      return {
+        directory,
+        engineAssociation: result.project?.engineAssociation ?? null,
+        installation:
+          installation === null || installation === undefined
+            ? null
+            : {
+                version: installation.version ?? null,
+                path: installation.path ?? null,
+                source: installation.source ?? null,
+                buildVersion: build?.version ?? null,
+                changelist: typeof build?.changelist === 'number' ? build.changelist : null,
+                branch: build?.branch ?? null,
+              },
+        editor: {
+          connected: result.editor.connected,
+          version: result.editor.version ?? null,
+          projectName: result.editor.projectName ?? null,
+          serverVersion: result.editor.serverVersion ?? null,
+          port: result.editor.port ?? null,
+          actions: result.editor.actions ?? null,
+          ...(result.editor.error === null || result.editor.error === undefined ? {} : { error: result.editor.error }),
+        },
+        documentation: {
+          status: result.documentation.status,
+          version: result.documentation.version ?? null,
+          documentedVersions: result.documentation.documentedVersions ?? [],
+          url: result.documentation.url ?? docBaseUrl,
+          note: result.documentation.note ?? '',
+        },
+        conflicts: result.conflicts,
+        notes: engineNotes,
+        verified: result.verified,
+      }
+    },
+  }))
+
+  registerGeneral(defineTool({
+    name: 'unreal_project_inspect',
+    description: 'Read-only inventory of an Unreal project: the modules and plugins the .uproject declares, the source and plugin files present on disk, and the asset/symbol counts the running editor has indexed through Monolith. Declared facts and indexed facts are labelled separately; when the editor is unreachable the indexed half is null with the connection error, and nothing is substituted for it. This tool never mutates the project.',
+    parameters: {
+      directory: { type: 'string', description: 'Project directory; defaults to the current workspace.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          directory: { type: 'string', required: true },
+          project: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              file: { type: 'string', required: true },
+              name: { type: 'string', required: true },
+              engineAssociation: nullableString(),
+              description: { type: 'string' },
+              modules: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', required: true },
+                    type: nullableString(),
+                    loadingPhase: nullableString(),
+                    sourceDirectory: nullableString(),
+                    sourceLayout: nullableString(),
+                    sourceFiles: { type: 'number', required: true },
+                    sourceFilesTruncated: { type: 'boolean', required: true },
+                  },
+                },
+              },
+            },
+          },
+          plugins: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              declared: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', required: true },
+                    enabled: { type: 'boolean', required: true },
+                  },
+                },
+              },
+              onDisk: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  count: { type: 'number', required: true },
+                  truncated: { type: 'boolean', required: true },
+                  unlisted: { type: 'array', required: true, items: { type: 'string' } },
+                },
+              },
+            },
+          },
+          editor: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              connected: { type: 'boolean', required: true },
+              projectName: nullableString(),
+              engineVersion: nullableString(),
+              serverVersion: nullableString(),
+              actions: { oneOf: [{ type: 'number' }, { type: 'null' }] },
+              error: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  code: { type: 'string', required: true },
+                  message: { type: 'string', required: true },
+                },
+              },
+            },
+          },
+          counts: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string', required: true },
+                value: { type: 'number', required: true },
+              },
+            },
+          },
+          indexHealth: {
+            oneOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  state: { type: 'string', required: true },
+                  detail: { type: 'string', required: true },
+                },
+              },
+            ],
+          },
+          provenance: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              modules: { type: 'string', required: true },
+              plugins: { type: 'string', required: true },
+              contentCounts: { type: 'string' },
+              editor: { type: 'string' },
+            },
+          },
+          readOnly: { type: 'boolean', required: true },
+        },
+      },
+      render: (_args, value) => {
+        const lines = [`${value.project.name} (${value.project.file})`]
+        lines.push(`  engine association : ${value.project.engineAssociation ?? 'not declared'}`)
+        const modules = value.project.modules
+          .map((module) => `${module.name}${module.type === null ? '' : ` [${module.type}]`}${module.sourceFiles === 0 ? ' (no source files)' : ` (${module.sourceFiles}${module.sourceFilesTruncated ? '+' : ''} source files)`}`)
+          .join(', ')
+        lines.push(`  modules            : ${modules === '' ? 'none declared' : modules}`)
+        lines.push(`  plugins declared   : ${value.plugins.declared.length}`)
+        lines.push(`  plugins on disk    : ${value.plugins.onDisk.count}${value.plugins.onDisk.truncated ? '+' : ''}${value.plugins.onDisk.unlisted.length === 0 ? '' : `, ${value.plugins.onDisk.unlisted.length} not declared in the .uproject`}`)
+        if (value.editor.connected) {
+          lines.push(`  editor             : ${value.editor.projectName ?? 'unknown project'} on ${value.editor.engineVersion ?? 'unknown engine'} (monolith ${value.editor.serverVersion ?? '?'}, ${value.editor.actions ?? '?'} actions)`)
+          lines.push(`  indexed counts     : ${value.counts.map((entry) => `${entry.name} ${entry.value}`).join(', ')}`)
+          if (value.indexHealth !== null) {
+            lines.push(`  index health       : ${value.indexHealth.state}${value.indexHealth.detail === '' ? '' : ` — ${value.indexHealth.detail}`}`)
+          }
+        } else {
+          lines.push(`  editor             : unreachable (${value.editor.error?.code ?? 'error'}: ${value.editor.error?.message ?? ''})`)
+          lines.push('  indexed counts     : unavailable, the editor is not reachable; no substitute values are reported')
+        }
+        lines.push(`  provenance         : modules ${value.provenance.modules}; plugins ${value.provenance.plugins}${value.provenance.contentCounts === undefined ? '' : `; counts ${value.provenance.contentCounts}`}`)
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: 20_000,
+    async execute(args, exec) {
+      const directory = projectDirectory(args, exec)
+      const result = await inspectProject({ directory, client: monolith })
+      const counts =
+        result.index === null
+          ? []
+          : Object.entries(result.index)
+              .filter(([, value]) => typeof value === 'number')
+              .map(([name, value]) => ({ name, value }))
+      return {
+        directory: result.directory,
+        project: {
+          file: result.project.file,
+          name: result.project.name,
+          engineAssociation: result.project.engineAssociation,
+          description: result.project.description,
+          modules: result.project.modules,
+        },
+        plugins: result.plugins,
+        editor: result.editor,
+        counts,
+        indexHealth: result.indexHealth,
+        provenance: result.provenance,
+        readOnly: true,
+      }
+    },
+  }))
+
   if (config.promptSection) {
     ctx.systemPrompt.section({
       name: 'plugin:unreal-python-api',
       order: 350,
       text:
         scope.scope === 'anywhere'
-          ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, and unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool. Documentation root: ${docBaseUrl}`
-          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search and unreal_python_syntax are available here; unreal_python_tool_builder is admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. Documentation root: ${docBaseUrl}`,
+          ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, and unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith. Documentation root: ${docBaseUrl}`
+          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect and unreal_project_inspect are available here; unreal_python_tool_builder is admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. Documentation root: ${docBaseUrl}`,
     })
   }
 }

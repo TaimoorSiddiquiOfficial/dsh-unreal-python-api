@@ -10,6 +10,8 @@ import assert from 'node:assert/strict'
 import { listChildren, loadInventory, pageUrl, resolveCacheDir, searchSymbols, summarize } from '../lib/inventory.js'
 import { readSymbolDoc } from '../lib/docs.js'
 import { buildToolset } from '../lib/builder.js'
+import { detectEngine } from '../lib/engine.js'
+import { inspectProject } from '../lib/project.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -341,13 +343,24 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => TDA)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 4, 'default scope registers four tools')
+assert.equal(openContext.registered.length, 6, 'default scope registers six tools')
+const registeredNames = openContext.registered.map((entry) => entry.definition.name)
+for (const expected of [
+  'unreal_python_tools_list',
+  'unreal_python_search',
+  'unreal_python_syntax',
+  'unreal_python_tool_builder',
+  'unreal_engine_detect',
+  'unreal_project_inspect',
+]) {
+  assert.ok(registeredNames.includes(expected), `${expected} is registered`)
+}
 assert.ok(openContext.registered.every((entry) => entry.options.when === undefined), 'default scope attaches no condition')
 assert.equal(openContext.sections.length, 1, 'default scope registers one prompt section')
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
-assert.equal(scopedContext.registered.length, 4, 'a scoped install still registers four tools')
+assert.equal(scopedContext.registered.length, 6, 'a scoped install still registers six tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(gated.length, 1, 'only the development tier is gated')
 assert.equal(gated[0].definition.name, 'unreal_python_tool_builder', 'the development tier is the tool builder')
@@ -355,13 +368,134 @@ const general = scopedContext.registered
   .filter((entry) => entry.options.when === undefined)
   .map((entry) => entry.definition.name)
   .sort()
-assert.deepEqual(general, ['unreal_python_search', 'unreal_python_syntax', 'unreal_python_tools_list'], 'the general tier carries no condition')
+assert.deepEqual(
+  general,
+  [
+    'unreal_engine_detect',
+    'unreal_project_inspect',
+    'unreal_python_search',
+    'unreal_python_syntax',
+    'unreal_python_tools_list',
+  ],
+  'the general tier carries no condition',
+)
 const condition = gated[0].options.when
 assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 'the condition admits the configured workspace')
 assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
 assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the development tool applies')
 console.log('apply(): general tier always on, development tier scoped: OK')
 }
+
+// --- engine detection and project inspection, without a running editor --------
+const fixture = mkdtempSync(join(tmpdir(), 'unreal-engine-detect-'))
+const engineRoot = join(fixture, 'UE_5.4')
+mkdirSync(join(engineRoot, 'Engine', 'Build'), { recursive: true })
+writeFileSync(
+  join(engineRoot, 'Engine', 'Build', 'Build.version'),
+  JSON.stringify({ MajorVersion: 5, MinorVersion: 4, PatchVersion: 4, Changelist: 35576357, BranchName: '++UE5+Release-5.4' }),
+)
+const launcherManifest = join(fixture, 'LauncherInstalled.dat')
+writeFileSync(
+  launcherManifest,
+  JSON.stringify({ InstallationList: [{ InstallLocation: engineRoot, AppName: 'UE_5.4', AppVersion: '5.4.4-35576357' }] }),
+)
+const projectDir = join(fixture, 'ShopifyApp')
+mkdirSync(join(projectDir, 'Source', 'ShopifyApp'), { recursive: true })
+writeFileSync(
+  join(projectDir, 'ShopifyApp.uproject'),
+  JSON.stringify({
+    FileVersion: 3,
+    EngineAssociation: '5.4',
+    Modules: [{ Name: 'ShopifyApp', Type: 'Runtime' }],
+    Plugins: [{ Name: 'PythonScriptPlugin' }, { Name: 'DisabledThing', Enabled: false }],
+  }),
+)
+writeFileSync(join(projectDir, 'Source', 'ShopifyApp', 'ShopifyApp.h'), '// header\n')
+writeFileSync(join(projectDir, 'Source', 'ShopifyApp', 'ShopifyApp.cpp'), '// source\n')
+mkdirSync(join(projectDir, 'Plugins', 'LocalThing'), { recursive: true })
+writeFileSync(join(projectDir, 'Plugins', 'LocalThing', 'LocalThing.uplugin'), '{}')
+
+/** A Monolith client that cannot connect: every call reports the connection error. */
+function offlineClient() {
+  const refuse = async () => {
+    throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9316'), { code: 'disconnected' })
+  }
+  return { status: refuse, callTool: refuse, callReadOnly: refuse }
+}
+
+const detected = await detectEngine({
+  directory: projectDir,
+  engines: { '5.4': engineRoot },
+  launcherManifestPath: launcherManifest,
+  client: offlineClient(),
+  docBaseUrl: DOC_BASE_URL,
+})
+assert.equal(detected.project.engineAssociation, '5.4', 'the association is reported as written in the .uproject')
+assert.equal(detected.installation.path, engineRoot, 'the installation resolves from the launcher manifest entry')
+assert.ok(/^5\.4/.test(detected.installation.build.version), `the installation build version is read, saw ${detected.installation.build.version}`)
+assert.equal(detected.editor.connected, false, 'an unreachable editor is reported, not invented')
+assert.equal(detected.editor.error.code, 'disconnected', 'the connection error is preserved')
+assert.equal(detected.documentation.status, 'unavailable_for_version', 'a 5.4 project has no published Python API inventory')
+assert.ok(detected.documentation.note.includes('5.8'), 'the note names the version that does have documentation')
+assert.deepEqual(detected.conflicts, [], 'agreeing sources report no conflict')
+console.log('  engine: 5.4 project, 5.4 installation, editor unreachable, documentation unavailable_for_version: OK')
+
+const conflicted = await detectEngine({
+  directory: projectDir,
+  engines: { '5.4': engineRoot },
+  launcherManifestPath: launcherManifest,
+  client: { status: async () => ({ engine_version: '++UE5+Release-5.8-CL-58902052', project_name: 'ShopifyApp', version: '0.25.0', total_actions: 1570 }) },
+  docBaseUrl: DOC_BASE_URL,
+})
+assert.ok(conflicted.conflicts.length > 0, 'a 5.4 project with a 5.8 editor reports a conflict')
+assert.equal(conflicted.editor.version, '5.8', 'the editor keeps its own version value')
+assert.ok(/^5\.4/.test(conflicted.installation.build.version), 'the installation keeps its own version value')
+console.log(`  engine conflict reported: ${conflicted.conflicts.join(' | ')}`)
+
+const inspected = await inspectProject({ directory: projectDir, client: offlineClient() })
+assert.equal(inspected.project.modules[0].name, 'ShopifyApp', 'the declared module is reported')
+assert.equal(inspected.project.modules[0].sourceFiles, 2, 'the module source files are counted')
+assert.equal(inspected.project.modules[0].sourceLayout, 'directory', 'the per-module directory layout is reported')
+assert.equal(inspected.project.modules[0].sourceDirectory, join(projectDir, 'Source', 'ShopifyApp'), 'the module source directory is reported')
+assert.equal(inspected.plugins.onDisk.count, 1, 'the local plugin descriptor is found')
+assert.deepEqual(inspected.plugins.onDisk.unlisted, ['LocalThing'], 'a plugin on disk that the .uproject does not declare is reported')
+assert.equal(inspected.editor.connected, false, 'the editor half reports the connection error')
+assert.equal(inspected.index, null, 'no indexed counts are reported without an editor')
+assert.equal(inspected.readOnly, true, 'the inventory is read-only')
+console.log('  project: declared modules/plugins counted, no indexed counts without an editor: OK')
+
+const fakeEditor = {
+  status: async () => ({
+    project_name: 'ShopifyApp',
+    engine_version: '++UE5+Release-5.8-CL-58902052',
+    version: '0.25.0',
+    total_actions: 1570,
+  }),
+  callReadOnly: async () => ({
+    success: true,
+    stats: { assets: 12, nodes: 34, tags: 5, level_index_state: 'degraded: processed 1/2 levels' },
+  }),
+}
+const indexed = await inspectProject({ directory: projectDir, client: fakeEditor })
+assert.equal(indexed.index.assets, 12, 'indexed asset count comes from Monolith')
+assert.equal(indexed.index.tags, 5, 'indexed tag count comes from Monolith')
+assert.deepEqual(indexed.indexHealth, { state: 'degraded', detail: 'processed 1/2 levels' }, 'the index health degrades verbatim')
+assert.equal(indexed.provenance.contentCounts, 'monolith index', 'the indexed half is labelled with its provenance')
+console.log('  project: indexed counts and health separated from declared facts: OK')
+
+// A module may also live flat in Source/ (Source/<Module>.cpp), which is how TDA
+// itself is laid out; the count must follow the layout the project uses.
+const flatProject = join(fixture, 'FlatProject')
+mkdirSync(join(flatProject, 'Source'), { recursive: true })
+writeFileSync(join(flatProject, 'FlatProject.uproject'), JSON.stringify({ FileVersion: 3, EngineAssociation: '5.8', Modules: [{ Name: 'FlatProject', Type: 'Runtime' }] }))
+writeFileSync(join(flatProject, 'Source', 'FlatProject.cpp'), '// source\n')
+writeFileSync(join(flatProject, 'Source', 'FlatProject.h'), '// header\n')
+writeFileSync(join(flatProject, 'Source', 'FlatProject.Build.cs'), '// build\n')
+const flatInspected = await inspectProject({ directory: flatProject, client: offlineClient() })
+assert.equal(flatInspected.project.modules[0].sourceLayout, 'flat', 'a flat Source/ layout is detected')
+assert.equal(flatInspected.project.modules[0].sourceFiles, 3, 'flat module files are counted')
+assert.equal(flatInspected.project.modules[0].sourceDirectory, join(flatProject, 'Source'), 'the flat layout reports the Source directory')
+console.log('  project: flat Source/ layout counted too: OK')
 
 // --- every generated artifact must parse in its own language -------------------
 console.log('parse checks:')

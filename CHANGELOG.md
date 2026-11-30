@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.4.0 — 2026-11-30
+
+- Two new general tools, so the plugin knows *which* engine it is talking about
+  before it answers API questions:
+  - `unreal_engine_detect` reports three separate answers — the `.uproject`
+    `EngineAssociation`, the resolved installation's `Build.version`, and the
+    running editor — plus whether Epic publishes Python API documentation for
+    that version. Disagreement is reported as a conflict; no source overwrites
+    another.
+  - `unreal_project_inspect` returns a read-only inventory: the modules and
+    plugins the project declares, the source and `.uplugin` files present on
+    disk, and the asset/symbol counts the running editor indexed through
+    Monolith. Declared facts and indexed facts are labelled with their
+    provenance; without an editor the indexed half is `null` with the
+    connection error and nothing is substituted.
+- The editor is reached only through Monolith (`monolithUrl`, default
+  `http://127.0.0.1:9316/mcp`) over a read-only allowlist. There is no second
+  bridge and no automatic provider fallback: an unreachable editor is an error,
+  never a silent empty result.
+- `engines` (a list of installation roots) is read for the version each root
+  actually is; a root without a readable `Engine/Build/Build.version` is named in
+  the tool's `notes` instead of being dropped.
+- Project inventory understands both Unreal source layouts — one directory per
+  module and the flat `Source/<Module>.cpp` form TDA itself uses — and searches
+  plugins to depth 6.
+- Fixed a `ReferenceError` in `lib/engine.js` (the editor version parser was
+  called under a name the module never imported), which had silently turned a
+  reachable editor into an error branch.
+
 ## 1.3.0 — 2026-11-30
 
 - New `exclude` setting: a list of directories that never get the development
