@@ -121,10 +121,9 @@ so the model does not report a false negative.
 ### Configuration page
 
 The browser half (`client.js`) registers a page into the Plugins page's
-`plugins.bundle.config` slot, keyed by the bundle package name. It reads and
-writes the Host settings namespace of this bundle's row (`unreal-python-api`) via
-the shared client `configForms` service: one revision-fenced `mutate()` call
-writes `scope`, `workspaces` and `exclude` atomically, which is why a refused
-write shows the Host's refusal instead of silently dropping an edit. The page is
-registered inside `configForms.whileServed`, so it never appears on a deployment
-whose Host does not serve that namespace.
+`plugins.bundle.config` slot, keyed by the bundle package name. When the profile
+serves this row's settings namespace, the page edits one revision-fenced document
+through the shared client `configForms` service: a single `mutate()` call writes
+`scope`, `workspaces` and `exclude`, which is why a refused write shows the Host's
+refusal instead of silently dropping an edit. When the Host's settings service does
+not serve the row, the page renders read-only and says so instead of disappearing.

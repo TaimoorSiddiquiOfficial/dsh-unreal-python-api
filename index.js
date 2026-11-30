@@ -39,57 +39,80 @@ export const name = 'unreal-python-api'
 
 export const inject = ['tools', 'systemPrompt', 'workingDirectory']
 
+/** Resolve volatile config references to their current plain values. */
+export function unwrapConfig(config) {
+  const plain = {}
+  for (const [key, value] of Object.entries(config ?? {})) {
+    plain[key] = value && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value
+  }
+  return plain
+}
 // Every field carries a description because the Host projects this schema into a
-// configuration form, where the description is the field's help text.
+// configuration form, where the description is the field's help text, and is
+// marked volatile because the settings service exposes only volatile fields: its
+// volatileForm() walker drops every field whose meta.volatile is unset and skips
+// the whole entry when nothing remains.
 export const Config = z.object({
   docBaseUrl: z
     .string()
     .default(DEFAULT_DOC_BASE_URL)
-    .description('Base URL of the published Unreal Python API documentation. The symbol inventory and the signature pages are read from here.'),
+    .description('Base URL of the published Unreal Python API documentation. The symbol inventory and the signature pages are read from here.')
+    .volatile(),
   cacheDir: z
     .string()
     .default('')
-    .description('Directory for the cached symbol inventory. Empty uses DSH_UNREAL_PYTHON_API_CACHE, then the platform cache directory.'),
+    .description('Directory for the cached symbol inventory. Empty uses DSH_UNREAL_PYTHON_API_CACHE, then the platform cache directory.')
+    .volatile(),
   refreshHours: z
     .number()
     .default(24)
-    .description('Re-download the inventory when the cached copy is older than this many hours. 0 always re-downloads.'),
+    .description('Re-download the inventory when the cached copy is older than this many hours. 0 always re-downloads.')
+    .volatile(),
   maxResults: z
     .number()
     .default(30)
-    .description('Largest number of rows a listing or search returns before it reports truncation.'),
+    .description('Largest number of rows a listing or search returns before it reports truncation.')
+    .volatile(),
   fetchTimeoutMs: z
     .number()
     .default(30_000)
-    .description('Timeout for one documentation or editor request, in milliseconds.'),
+    .description('Timeout for one documentation or editor request, in milliseconds.')
+    .volatile(),
   promptSection: z
     .boolean()
     .default(true)
-    .description('Add a short system-prompt section so the model knows these tools exist.'),
+    .description('Add a short system-prompt section so the model knows these tools exist.')
+    .volatile(),
   scope: z
     .union([z.const('anywhere'), z.const('unreal-project'), z.const('workspaces')])
     .default(DEFAULT_SCOPE)
-    .description('Where the development tier (the tool builder) is offered: anywhere never gates it; unreal-project needs a *.uproject in the session directory or a parent; workspaces needs the directory inside one of the listed roots.'),
+    .description('Where the development tier (the tool builder) is offered: anywhere never gates it; unreal-project needs a *.uproject in the session directory or a parent; workspaces needs the directory inside one of the listed roots.')
+    .volatile(),
   workspaces: z
     .array(z.string())
     .default([])
-    .description('Absolute roots that count as members when scope is workspaces.'),
+    .description('Absolute roots that count as members when scope is workspaces.')
+    .volatile(),
   projectMarkers: z
     .array(z.string())
     .default(DEFAULT_PROJECT_MARKERS)
-    .description('Files or directories that mark an Unreal project root for scope unreal-project. A leading dot matches a file extension.'),
+    .description('Files or directories that mark an Unreal project root for scope unreal-project. A leading dot matches a file extension.')
+    .volatile(),
   exclude: z
     .array(z.string())
     .default([])
-    .description('Absolute roots that never get the development tier, in every scope mode.'),
+    .description('Absolute roots that never get the development tier, in every scope mode.')
+    .volatile(),
   monolithUrl: z
     .string()
     .default(DEFAULT_MONOLITH_URL)
-    .description('The Unreal editor bridge the engine and project tools read through (Monolith MCP). Read-only tools only, no fallback provider.'),
+    .description('The Unreal editor bridge the engine and project tools read through (Monolith MCP). Read-only tools only, no fallback provider.')
+    .volatile(),
   engines: z
     .array(z.string())
     .default([])
-    .description('Engine installation roots to resolve EngineAssociation against when the launcher manifest is missing or stale.'),
+    .description('Engine installation roots to resolve EngineAssociation against when the launcher manifest is missing or stale.')
+    .volatile(),
 })
 
 /** Largest row count any tool returns, whatever a caller asks for. */
@@ -181,6 +204,7 @@ function renderRows(header, rows, footer) {
  * @returns {void}
  */
 export function apply(ctx, config) {
+  config = unwrapConfig(config)
   const docBaseUrl = String(config.docBaseUrl ?? DEFAULT_DOC_BASE_URL)
   if (!/^https?:\/\//.test(docBaseUrl)) throw new Error('docBaseUrl must be an http(s) URL')
   const cacheDir = resolveCacheDir(config.cacheDir)
