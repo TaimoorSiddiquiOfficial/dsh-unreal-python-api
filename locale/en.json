@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Unreal Python API context",
+    "description": "Gives agents the Unreal Engine Python API: list and search the documented symbols, read exact signatures from the Epic documentation, and scaffold ToolsetRegistry tools whose Unreal API calls are verified against the published symbol inventory.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,6 @@
+# Machine-local dependency links recreated by link-deps.ps1
+node_modules/
+
+# Smoke-test output
+smoke.log
+*.tmp

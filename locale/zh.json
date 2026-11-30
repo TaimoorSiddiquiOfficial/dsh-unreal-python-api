@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Unreal Python API 上下文",
+    "description": "为 Agent 提供 Unreal Engine Python API：列出并搜索已收录的符号、从 Epic 文档读取精确签名，并基于已校验的符号清单生成 ToolsetRegistry 工具骨架。",
+    "detail": "docs/DETAIL.md"
+  }
+}

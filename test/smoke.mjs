@@ -1,0 +1,222 @@
+/**
+ * Exercises the plugin's data path against the live documentation, without the
+ * DSH runtime: download and parse the inventory, search it, list members, read
+ * a page's syntax, and build a scaffold from verified symbols.
+ *
+ * Run: node test/smoke.mjs
+ */
+
+import assert from 'node:assert/strict'
+import { listChildren, loadInventory, pageUrl, resolveCacheDir, searchSymbols, summarize } from '../lib/inventory.js'
+import { readSymbolDoc } from '../lib/docs.js'
+import { buildToolset } from '../lib/builder.js'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+/** Parse a generated artifact with its own language's compiler. */
+function assertParses(label, text, extension) {
+  if (text === '') return
+  const file = join(mkdtempSync(join(tmpdir(), 'unreal-python-api-')), `artifact.${extension}`)
+  writeFileSync(file, text)
+  if (extension === 'mjs') {
+    execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' })
+  } else {
+    try {
+      execFileSync('python', ['-c', `import ast, pathlib; ast.parse(pathlib.Path(${JSON.stringify(file)}).read_text(encoding="utf-8"))`], { stdio: 'pipe' })
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        console.log(`  ${label}: python is not on PATH, parse check skipped`)
+        return
+      }
+      throw error
+    }
+  }
+  console.log(`  ${label}: parses as ${extension}`)
+}
+
+const DOC_BASE_URL = 'https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/'
+const cacheDir = resolveCacheDir()
+console.log(`cache dir: ${cacheDir}`)
+
+const startedAt = Date.now()
+const loaded = await loadInventory({ docBaseUrl: DOC_BASE_URL, cacheDir, refreshHours: 24, timeoutMs: 60_000 })
+const { inventory, version, source } = loaded
+console.log(`inventory: version=${version} symbols=${inventory.names.length} source=${source} in ${Date.now() - startedAt}ms`)
+console.log(`inventory url: ${loaded.url}`)
+const counts = summarize(inventory).map((entry) => `${entry.kind}=${entry.count}`).join(' ')
+console.log(`kinds: ${counts}`)
+
+assert.equal(version, '5.8', 'published inventory reports 5.8')
+assert.ok(inventory.names.length > 60_000, `expected the full inventory, saw ${inventory.names.length}`)
+assert.ok(summarize(inventory).some((entry) => entry.kind === 'class'), 'inventory carries classes')
+
+const search = searchSymbols(inventory, { query: 'set_actor_scale3d', limit: 5 })
+console.log(`\nsearch "set_actor_scale3d": ${search.total} matches`)
+for (const match of search.matches) console.log(`  ${match.name} [${match.kind}] ${match.url}`)
+assert.ok(search.matches.some((match) => match.name === 'unreal.Actor.set_actor_scale3d'), 'exact member found')
+assert.ok(search.matches[0].name === 'unreal.Actor.set_actor_scale3d', 'exact match ranks first')
+assert.ok(search.matches[0].url.endsWith('#unreal.Actor.set_actor_scale3d'), `url points at the member anchor: ${search.matches[0].url}`)
+
+const broad = searchSymbols(inventory, { query: 'save_asset', kind: 'method', limit: 5 })
+console.log(`\nsearch "save_asset" (methods only): ${broad.total} matches, first=${broad.matches[0]?.name}`)
+assert.ok(broad.total > 0, 'found documented save_asset methods')
+assert.ok(broad.matches.every((match) => match.kind === 'method'), 'kind filter holds')
+
+const members = listChildren(inventory, { parent: 'unreal.EditorAssetLibrary', limit: 8 })
+console.log(`\nunreal.EditorAssetLibrary: ${members.total} direct members (${members.counts.map((entry) => `${entry.kind}=${entry.count}`).join(' ')})`)
+for (const row of members.rows) console.log(`  ${row.name} [${row.kind}]`)
+assert.ok(members.total > 20, 'EditorAssetLibrary exposes members')
+assert.ok(members.rows.every((row) => !row.name.slice('unreal.EditorAssetLibrary.'.length).includes('.')), 'direct members only')
+
+const position = inventory.index.get('unreal.Actor.set_actor_scale3d')
+assert.ok(position !== undefined, 'inventory indexes the symbol for page lookup')
+const syntax = await readSymbolDoc({
+  docBaseUrl: DOC_BASE_URL,
+  symbol: 'unreal.Actor.set_actor_scale3d',
+  uri: inventory.uris[position],
+  kind: 'method',
+  timeoutMs: 60_000,
+})
+console.log(`\nsyntax ${syntax.symbol} (resolved=${syntax.resolved})`)
+console.log(`  signature: ${syntax.signature}`)
+console.log(`  summary: ${syntax.description}`)
+for (const parameter of syntax.parameters) console.log(`  param: ${parameter.name} - ${parameter.text}`)
+console.log(`  returns: ${syntax.returns}`)
+console.log(`  url: ${syntax.url}`)
+assert.equal(syntax.resolved, true, 'page carries an anchor for the symbol')
+assert.ok(syntax.signature.includes('set_actor_scale3d'), 'signature names the symbol')
+assert.ok(syntax.url.startsWith(DOC_BASE_URL), 'url is absolute')
+assert.ok(syntax.url.endsWith('#unreal.Actor.set_actor_scale3d'), `syntax url is anchored to the symbol: ${syntax.url}`)
+
+const missing = await readSymbolDoc({
+  docBaseUrl: DOC_BASE_URL,
+  symbol: 'unreal.Nothing.here',
+  uri: inventory.uris[position],
+  kind: 'method',
+  timeoutMs: 60_000,
+})
+assert.equal(missing.resolved, false, 'an absent symbol is reported unresolved, never invented')
+console.log(`\nabsent symbol reported unresolved: ${missing.note}`)
+
+const resolveSymbol = (symbol) => {
+  const at = inventory.index.get(symbol)
+  if (at === undefined) return { found: false }
+  return { found: true, kind: inventory.kinds[at].replace('py:', ''), url: pageUrl(DOC_BASE_URL, inventory.uris[at], symbol) }
+}
+
+const built = buildToolset(
+  {
+    toolsetName: 'SmokeTestTools',
+    description: 'Smoke-test toolset for the Unreal Python API plugin.',
+    tools: [
+      {
+        name: 'read_actor_scale',
+        description: 'Reads an actor scale through the documented API.',
+        parameters: [{ name: 'actor', type: 'unreal.Actor', description: 'Actor to read.' }],
+        returns: 'unreal.Vector',
+        symbols: ['unreal.Actor.get_actor_scale3d', 'unreal.Actor.get_actor_scale3d_nonexistent'],
+      },
+      {
+        name: 'save_dirty',
+        description: 'Saves every dirty package.',
+        symbols: ['unreal.EditorAssetLibrary.save_asset'],
+      },
+    ],
+  },
+  resolveSymbol,
+)
+
+const frozen = buildToolset(
+  Object.freeze({
+    toolsetName: 'FrozenArgs',
+    description: 'Regression: tool arguments arrive non-extensible.',
+    tools: Object.freeze([
+      Object.freeze({
+        name: 'read_scale',
+        description: 'Reads an actor scale.',
+        parameters: Object.freeze([Object.freeze({ name: 'actor', type: 'unreal.Actor', description: 'Actor to read.' })]),
+        returns: 'unreal.Vector',
+        symbols: Object.freeze(['unreal.Actor.get_actor_scale3d']),
+      }),
+    ]),
+  }),
+  resolveSymbol,
+)
+assert.ok(
+  frozen.code.includes('def read_scale(actor: unreal.Actor) -> unreal.Vector:'),
+  'frozen tool arguments build without mutating the caller input',
+)
+console.log('frozen-argument regression: ok')
+
+console.log(`\nscaffold: verified=${built.verified.length} unresolved=${built.unresolved.length}`)
+for (const note of built.notes) console.log(`  note: ${note}`)
+assert.equal(built.unresolved.length, 1, 'the invented symbol is reported, not written')
+assert.ok(built.unresolved[0].startsWith('unreal.Actor.get_actor_scale3d_nonexistent'), 'the invented symbol is named')
+assert.ok(built.code.includes('class SmokeTestTools(unreal.ToolsetDefinition)'), 'toolset class emitted')
+assert.ok(built.code.includes('@toolset_registry.tool_call'), 'tools are decorated')
+assert.ok(built.code.includes('def read_actor_scale(actor: unreal.Actor) -> unreal.Vector:'), 'annotated signature emitted')
+assert.ok(built.code.includes('unreal.Actor.get_actor_scale3d https://'), 'verified symbol recorded with its page')
+assert.ok(built.code.includes('#unreal.Actor.get_actor_scale3d'), 'verified symbol deep-links to its anchor')
+assert.ok(!built.code.includes('nonexistent'), 'unresolved symbol kept out of the code')
+assert.ok(built.code.includes('register_toolset_class'), 'registration emitted')
+assert.ok(built.testCode.includes('class SmokeTestToolsTestCase(ToolCallTestCase)'), 'test skeleton emitted')
+
+// --- the two market-facing styles: MCP descriptors and a DSH tool module -------
+const builderInput = (style) => ({
+  toolsetName: 'TerritoryTools',
+  description: 'Manage TerritoryFramework territory state from the editor.',
+  style,
+  testModule: 'territory_tools',
+  tools: [
+    {
+      name: 'save_dirty_assets',
+      description: 'Save every dirty asset in the project.',
+      parameters: [{ name: 'only_if_is_dirty', type: 'bool', description: 'Skip clean assets.' }],
+      returns: 'bool',
+      symbols: ['unreal.EditorAssetLibrary.save_asset', 'unreal.NotARealSymbol'],
+    },
+  ],
+})
+
+const mcp = buildToolset(builderInput('mcp_tool'), resolveSymbol)
+assert.equal(mcp.style, 'mcp_tool')
+const descriptor = JSON.parse(mcp.code)
+assert.equal(descriptor.tools.length, 1)
+assert.equal(descriptor.tools[0].name, 'save_dirty_assets')
+assert.equal(descriptor.tools[0].inputSchema.additionalProperties, false)
+assert.deepEqual(descriptor.tools[0].inputSchema.required, ['only_if_is_dirty'])
+assert.equal(descriptor.tools[0].inputSchema.properties.only_if_is_dirty.type, 'boolean')
+assert.ok(!mcp.code.includes('NotARealSymbol'), 'unverified symbol stays out of the descriptor')
+assert.ok(mcp.testCode.includes('TOOL_SPEC = json.loads'), 'handler module carries the descriptors')
+assert.ok(mcp.testCode.includes('raise NotImplementedError'), 'handler body is unimplemented')
+
+const dsh = buildToolset(builderInput('dsh_tool'), resolveSymbol)
+assert.equal(dsh.style, 'dsh_tool')
+assert.ok(dsh.code.includes("from '@deepseek-ai/dsh-tools'"), 'DSH module imports defineTool')
+assert.ok(dsh.code.includes('additionalProperties: false'), 'DSH output schema is closed')
+assert.ok(dsh.code.includes('export function registerTools(ctx)'), 'DSH module registers through ctx.tools')
+assert.ok(!dsh.code.includes('NotARealSymbol'), 'unverified symbol stays out of the DSH module')
+assert.ok(dsh.testCode.includes('registerTools'), 'DSH test exercises registration')
+
+assert.throws(() => buildToolset(builderInput('nope'), resolveSymbol), /unsupported style/)
+
+// --- every generated artifact must parse in its own language -------------------
+console.log('parse checks:')
+assertParses('toolset module', built.code, 'py')
+assertParses('toolset test module', built.testCode, 'py')
+assertParses('mcp handler module', mcp.testCode, 'py')
+assertParses('dsh tool module', dsh.code, 'mjs')
+assertParses('dsh test module', dsh.testCode, 'mjs')
+console.log('extra styles: mcp_tool + dsh_tool OK')
+console.log('\n--- generated MCP descriptors ---')
+console.log(mcp.code)
+console.log('--- generated DSH tool module ---')
+console.log(dsh.code)
+
+console.log('\n--- generated toolset code ---')
+console.log(built.code)
+console.log('--- generated test code ---')
+console.log(built.testCode)
+console.log('\nSMOKE OK')

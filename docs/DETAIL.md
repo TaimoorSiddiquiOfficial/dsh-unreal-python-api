@@ -1,0 +1,78 @@
+# Unreal Python API context — detail
+
+This plugin gives an agent the documented Unreal Engine Python API while it works,
+without the agent guessing at Unreal symbols or fetching whole documentation pages.
+
+## Where the data comes from
+
+Epic publishes the Unreal Python API as Sphinx documentation at
+<https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/>.
+Next to those pages Sphinx publishes `objects.inv`, an inventory of every
+documented symbol:
+
+| Fact | Value at the time of writing |
+| --- | --- |
+| Inventory URL | `<docBaseUrl>/objects.inv` |
+| Size | ~612 KB, zlib-compressed |
+| Documented version | Unreal Python 5.8 |
+| Symbols | 66,849 |
+| Kinds | 17,896 methods, 17,099 properties, 11,678 doc pages, 11,675 classes, 8,441 attributes, 50 functions, 10 labels |
+
+The inventory is downloaded once, cached on disk, and parsed in memory. Every
+row the tools return comes from that file, and a symbol that is not in it is
+reported as unresolved rather than being invented. Signature, description,
+parameters, and return value come from the documentation page that carries the
+symbol.
+
+## Tools
+
+**`unreal_python_tools_list`** — lists the API surface. Without `parent` it
+reports the symbol total and the per-kind counts. With `parent` such as
+`unreal.EditorAssetLibrary` or `unreal.Actor` it lists that namespace's or
+class's direct members, with per-kind counts and the documentation URL of each.
+`refresh: true` downloads the inventory again.
+
+**`unreal_python_search`** — finds symbols by name. Ranking is exact name, then
+case-insensitive exact, then member name (the text after the last dot) starting
+with the query, then any containing name. So `save_asset` reaches
+`unreal.EditorAssetLibrary.save_asset` first, and `set_actor` reaches
+`unreal.Actor.set_actor_scale3d`. `kind` and `parent` narrow the search.
+
+**`unreal_python_syntax`** — returns the exact syntax of one or more symbols:
+signature, summary, parameter rows, return value, and the documentation URL,
+deep-linked to the symbol's anchor. A symbol whose page has no anchor for it is
+returned with `resolved: false` and a note instead of a guess.
+
+**`unreal_python_tool_builder`** — scaffolds an Unreal Python tool from a
+description and a list of API symbols per tool. It emits either a ToolsetRegistry
+toolset class (`@unreal.uclass()` on `unreal.ToolsetDefinition`,
+`@toolset_registry.tool_call` static methods with annotated parameters,
+docstring, registration and unregistration functions) or a plain editor script,
+plus a test module skeleton. Each requested symbol is verified against the
+inventory: verified ones are recorded beside the tool body with their
+documentation URL, and unverified ones are reported in `unresolved` and kept out
+of the code.
+
+Tool bodies deliberately raise `NotImplementedError`. The builder produces a
+grounded starting point, not finished code.
+
+## Configuration
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `docBaseUrl` | Epic's Python API root | Documentation root; `objects.inv` is read relative to it. |
+| `cacheDir` | `%LOCALAPPDATA%\dsh-unreal-python-api` | Where the inventory is cached. `$DSH_UNREAL_PYTHON_API_CACHE` overrides it. |
+| `refreshHours` | `24` | Re-download the inventory when the cache is older than this. `0` re-downloads every load. |
+| `maxResults` | `30` | Default row cap per call; a caller may ask for fewer or more, up to 200. |
+| `fetchTimeoutMs` | `30000` | Per-request timeout for the inventory and documentation pages. |
+| `promptSection` | `true` | Adds one line to the system prompt naming the tools and the documentation root. |
+
+## Failure behaviour
+
+- Inventory: a failed download falls back to the cached copy and labels the
+  source `stale-cache`; with neither network nor cache the tool fails with the
+  URL it tried.
+- Documentation pages: a fetch failure fails that symbol's syntax lookup. Pages
+  are cached in memory (24 most recent) so several symbols from one class page
+  cost one request.
+- Prose on a page is treated as documentation text only.
