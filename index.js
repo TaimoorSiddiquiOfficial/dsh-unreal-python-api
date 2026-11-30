@@ -37,7 +37,7 @@ import {
 
 export const name = 'unreal-python-api'
 
-export const inject = ['tools', 'systemPrompt', 'workingDirectory']
+export const inject = ['tools', 'systemPrompt', 'workingDirectory', 'settings']
 
 /** Resolve volatile config references to their current plain values. */
 export function unwrapConfig(config) {
@@ -1097,7 +1097,111 @@ export function apply(ctx, config) {
     },
   }))
 
-  if (config.promptSection) {
+  // --- settings: the profile row's configuration, through the settings service ----
+const SETTINGS_NAMESPACES = ['dsh-unreal-python-api', 'unreal-python-api']
+
+/** The settings descriptor for this plugin's row, if the profile exposes one. */
+function settingsRow(forms) {
+  for (const ns of SETTINGS_NAMESPACES) {
+    const row = forms.find((form) => form.ns === ns)
+    if (row !== undefined) return row
+  }
+  return undefined
+}
+
+/** Path edits for one write: reset unsets every field, set writes only what it got. */
+function settingsOps(args) {
+  if (args.action === 'reset') {
+    return [['scope'], ['workspaces'], ['exclude']].map((path) => ({ op: 'unset', path }))
+  }
+  const ops = []
+  if (typeof args.scope === 'string') ops.push({ op: 'set', path: ['scope'], value: args.scope })
+  if (Array.isArray(args.workspaces)) ops.push({ op: 'set', path: ['workspaces'], value: args.workspaces })
+  if (Array.isArray(args.exclude)) ops.push({ op: 'set', path: ['exclude'], value: args.exclude })
+  return ops
+}
+
+/** Renderer for the settings tool. */
+function renderSettings(value) {
+  const lines = [value.exposed ? 'settings: the profile exposes this row' : 'settings: the profile does not expose this row']
+  if (value.namespaces.length > 0) lines.push(`namespaces: ${value.namespaces.join(', ')}`)
+  if (value.revision >= 0) lines.push(`revision: ${value.revision}`)
+  if (value.changed) lines.push('written: yes')
+  if (value.value !== null) lines.push(`value: ${JSON.stringify(value.value)}`)
+  if (value.note) lines.push(value.note)
+  return lines.join('\n')
+}
+
+registerGeneral(defineTool({
+  name: 'unreal_python_settings',
+  description:
+    "Read or change this plugin's own profile configuration (scope, workspaces, exclude) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits.",
+  parameters: {
+    action: {
+      type: 'string',
+      required: true,
+      description: 'show reads the row without changing it; set writes the fields you pass; reset restores the schema defaults.',
+    },
+    scope: { type: 'string', description: 'New scope for set: anywhere, unreal-project or workspaces.' },
+    workspaces: { type: 'array', items: { type: 'string' }, description: 'Absolute roots for set when scope is workspaces.' },
+    exclude: { type: 'array', items: { type: 'string' }, description: 'Absolute roots that never get the development tier.' },
+  },
+  output: {
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        exposed: { type: 'boolean' },
+        namespaces: { type: 'array', items: { type: 'string' } },
+        revision: { type: 'number' },
+        value: { type: 'json' },
+        changed: { type: 'boolean' },
+        note: { type: 'string' },
+      },
+    },
+    render: (_args, value) => [{ type: 'text', text: renderSettings(value) }],
+  },
+  timeoutMs: 20_000,
+  async execute(args) {
+    const service = ctx.settings
+    if (service === undefined) throw new Error('the settings service is not available in this profile')
+    const forms = await service.describe()
+    const row = settingsRow(forms)
+    if (row === undefined) {
+      return {
+        exposed: false,
+        namespaces: forms.map((form) => form.ns),
+        revision: -1,
+        value: null,
+        changed: false,
+        note: 'no form for this plugin: the profile does not expose its row, so the configuration comes from the profile patch file.',
+      }
+    }
+    if (args.action === 'show') {
+      return {
+        exposed: true,
+        namespaces: [row.ns],
+        revision: row.revision,
+        value: row.value,
+        changed: false,
+        note: `auto-generated page: ${row.autoGenerate}`,
+      }
+    }
+    const ops = settingsOps(args)
+    if (ops.length === 0) throw new Error('set needs scope, workspaces or exclude; reset takes no fields')
+    await service.mutate(row.ns, ops, row.revision)
+    const after = settingsRow(await service.describe())
+    return {
+      exposed: true,
+      namespaces: [row.ns],
+      revision: after === undefined ? -1 : after.revision,
+      value: after === undefined ? null : after.value,
+      changed: true,
+      note: `${ops.length} field operation(s) written`,
+    }
+  },
+}))
+if (config.promptSection) {
     ctx.systemPrompt.section({
       name: 'plugin:unreal-python-api',
       order: 350,

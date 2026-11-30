@@ -127,3 +127,12 @@ through the shared client `configForms` service: a single `mutate()` call writes
 `scope`, `workspaces` and `exclude`, which is why a refused write shows the Host's
 refusal instead of silently dropping an edit. When the Host's settings service does
 not serve the row, the page renders read-only and says so instead of disappearing.
+
+### Changing the configuration without the GUI
+
+`unreal_python_settings` reads the same settings row the card's form edits and
+writes `scope`, `workspaces` and `exclude` through one revision-fenced
+`mutate()`. A write that arrives after someone else changed the row reports the
+conflict with the revision the profile actually stands at, instead of
+overwriting it. `show` reports whether the running profile exposes the row at
+all, which is the first thing to check when a form does not appear.

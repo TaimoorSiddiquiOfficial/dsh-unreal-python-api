@@ -308,7 +308,7 @@ if (!hostReady) {
 if (hostReady) {
 const plugin = await import('../index.js')
 assert.equal(plugin.name, 'unreal-python-api')
-assert.deepEqual(plugin.inject, ['tools', 'systemPrompt', 'workingDirectory'])
+assert.deepEqual(plugin.inject, ['tools', 'systemPrompt', 'workingDirectory', 'settings'])
 assert.equal(typeof plugin.apply, 'function')
 const defaults = plugin.unwrapConfig(plugin.Config({}))
 assert.equal(defaults.scope, 'anywhere', 'tools stay available everywhere by default')
@@ -343,7 +343,7 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => TDA)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 7, 'default scope registers seven tools')
+assert.equal(openContext.registered.length, 8, 'default scope registers eight tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
 for (const expected of [
   'unreal_python_tools_list',
@@ -353,6 +353,7 @@ for (const expected of [
   'unreal_engine_detect',
   'unreal_project_inspect',
   'unreal_runtime_capabilities',
+  'unreal_python_settings',
 ]) {
   assert.ok(registeredNames.includes(expected), `${expected} is registered`)
 }
@@ -361,7 +362,7 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
-assert.equal(scopedContext.registered.length, 7, 'a scoped install still registers seven tools')
+assert.equal(scopedContext.registered.length, 8, 'a scoped install still registers eight tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(gated.length, 1, 'only the development tier is gated')
 assert.equal(gated[0].definition.name, 'unreal_python_tool_builder', 'the development tier is the tool builder')
@@ -375,6 +376,7 @@ assert.deepEqual(
     'unreal_engine_detect',
     'unreal_project_inspect',
     'unreal_python_search',
+    'unreal_python_settings',
     'unreal_python_syntax',
     'unreal_python_tools_list',
     'unreal_runtime_capabilities',
@@ -386,6 +388,35 @@ assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 't
 assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
 assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the development tool applies')
 console.log('apply(): general tier always on, development tier scoped: OK')
+// --- the settings tool: revision-fenced writes through the settings service ----
+const settingsWrites = []
+const settingsService = {
+  forms: [{ ns: 'dsh-unreal-python-api', autoGenerate: true, revision: 4, value: { scope: 'workspaces', workspaces: [TDA] } }],
+  describe() {
+    return this.forms
+  },
+  async mutate(ns, ops, revision) {
+    settingsWrites.push({ ns, ops, revision })
+    this.forms = [{ ...this.forms[0], revision: revision + 1, value: { scope: 'anywhere', workspaces: [], exclude: [] } }]
+  },
+}
+const settingsContext = fakeContext(() => TDA)
+settingsContext.settings = settingsService
+plugin.apply(settingsContext, plugin.Config({}))
+const settingsTool = settingsContext.registered.find((entry) => entry.definition.name === 'unreal_python_settings')
+assert.ok(settingsTool !== undefined, 'the settings tool is registered')
+const shown = await settingsTool.definition.execute({ action: 'show' }, {})
+assert.equal(shown.exposed, true, 'show reports the exposed row')
+assert.equal(shown.revision, 4, 'show reports the current revision')
+const written = await settingsTool.definition.execute({ action: 'set', scope: 'anywhere', exclude: ['D:/HOPRELAY'] }, {})
+assert.equal(written.changed, true, 'set reports the write')
+assert.equal(settingsWrites.length, 1, 'set performed one revision-fenced write')
+assert.equal(settingsWrites[0].revision, 4, 'the write carries the revision it read')
+assert.deepEqual(settingsWrites[0].ops, [
+  { op: 'set', path: ['scope'], value: 'anywhere' },
+  { op: 'set', path: ['exclude'], value: ['D:/HOPRELAY'] },
+], 'set writes exactly the fields it was given')
+console.log('settings tool: show + revision-fenced set: OK')
 }
 
 // --- the runtime probe: a fixed script, parsed defensively ---------------------
