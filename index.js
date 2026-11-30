@@ -28,6 +28,7 @@ import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
+import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1257,6 +1258,82 @@ registerGeneral(defineTool({
         note: result.verified
           ? null
           : `not verified: ${!result.ok ? 'the code raised' : 'the expect expression did not return True'}`,
+      }
+    },
+  }))
+
+  registerGeneral(defineTool({
+    name: 'unreal_project_scout',
+    description:
+      'Read the running editor project index: per-class asset listings (action "type" with assetType, optional module and limit) and project-wide counts plus index health (action "stats"). Answers come from the Monolith index, so a stopped editor is reported as an outage, not as an empty project.',
+    parameters: {
+      action: { type: 'string', required: true, description: `One of ${SCOUT_ACTIONS.join(', ')}.` },
+      assetType: { type: 'string', description: 'Asset class to list, for example Blueprint, StaticMesh or WidgetBlueprint. Required for action "type".' },
+      module: { type: 'string', description: 'Only assets owned by this module, for example TDA.' },
+      limit: { type: 'integer', description: 'Page size for action "type"; defaults to 50, capped at 500.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          action: { type: 'string' },
+          total: { type: 'integer' },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                path: nullableString(),
+                name: nullableString(),
+                class: nullableString(),
+              },
+            },
+          },
+          counts: { type: 'json' },
+          note: nullableString(),
+        },
+      },
+      render: (_args, value) => {
+        const lines = []
+        if (value.action === 'stats') {
+          lines.push(`index: ${value.note ?? 'read'}`)
+          const counts = value.counts ?? {}
+          const pairs = Object.entries(counts).slice(0, 12).map(([key, count]) => `${key}=${count}`)
+          if (pairs.length > 0) lines.push(pairs.join('  '))
+        } else {
+          lines.push(`${value.total} ${value.note ?? 'asset(s)'}`)
+          for (const item of value.items.slice(0, 25)) lines.push(`${item.path ?? item.name}`)
+          if (value.total > 25) lines.push(`... ${value.total - 25} more`)
+        }
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: Math.max(15_000, fetchTimeoutMs * 3),
+    async execute(args) {
+      const result = await scout({
+        client: monolith,
+        action: args.action,
+        assetType: args.assetType,
+        module: args.module,
+        limit: args.limit,
+      })
+      if (args.action === 'stats') {
+        return {
+          action: 'stats',
+          total: 0,
+          items: [],
+          counts: result.counts,
+          note: result.levelIndexState === null ? null : `level index ${result.levelIndexState}`,
+        }
+      }
+      return {
+        action: 'type',
+        total: result.total,
+        items: result.items,
+        counts: null,
+        note: result.items.length > 0 ? `${args.assetType} assets` : 'no assets matched',
       }
     },
   }))

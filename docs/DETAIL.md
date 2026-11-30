@@ -146,3 +146,13 @@ code visibly does, so a read claim cannot carry a save; R3 and R4 also need
 `confirm: "apply"`, and everything from R2 up needs an `expect` expression.
 Success means the code ran **and** the expect returned true — a failing expect is
 reported as `NOT verified`, never as success.
+
+### Reading the project index
+
+`unreal_project_scout` covers what a live index has answered so far: `type`
+(`project_query.find_by_type` with `asset_type`, `module`, `limit`) and `stats`
+(`project_query.get_stats`). Name search and reference tracing are deliberately
+absent until their parameter shapes are pinned against a running editor — a
+guessed parameter is worse than a missing action. Normalisation accepts the
+shapes the index has used (`assets`, `results`, a bare array) and reports an
+unknown shape instead of inventing a count.

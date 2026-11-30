@@ -343,7 +343,7 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => TDA)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 9, 'default scope registers nine tools')
+assert.equal(openContext.registered.length, 10, 'default scope registers ten tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
 for (const expected of [
   'unreal_python_tools_list',
@@ -354,6 +354,7 @@ for (const expected of [
   'unreal_project_inspect',
   'unreal_runtime_capabilities',
   'unreal_python_settings',
+  'unreal_project_scout',
 ]) {
   assert.ok(registeredNames.includes(expected), `${expected} is registered`)
 }
@@ -362,7 +363,7 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
-assert.equal(scopedContext.registered.length, 9, 'a scoped install still registers nine tools')
+assert.equal(scopedContext.registered.length, 10, 'a scoped install still registers ten tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(gated.length, 2, 'only the development tier is gated')
 assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_python_execute', 'unreal_python_tool_builder'], 'both development tools are gated')
@@ -375,6 +376,7 @@ assert.deepEqual(
   [
     'unreal_engine_detect',
     'unreal_project_inspect',
+    'unreal_project_scout',
     'unreal_python_search',
     'unreal_python_settings',
     'unreal_python_syntax',
@@ -450,6 +452,35 @@ await assert.rejects(
   'a missing result line is a protocol error, not a success',
 )
 console.log('execution ladder: classes enforced, expect required, unverified never reported as success: OK')
+// --- project scouting: params pinned to what a live index answered with --------
+const { findByTypeParams, normalizeAssetList, projectStats, projectTypes, scout } = await import('../lib/project-intel.js')
+assert.deepEqual(findByTypeParams({ assetType: 'Blueprint', limit: 25 }), { asset_type: 'Blueprint', limit: 25 }, 'find_by_type params')
+assert.deepEqual(findByTypeParams({ assetType: 'StaticMesh', module: 'TDA', limit: 9999 }), { asset_type: 'StaticMesh', module: 'TDA', limit: 500 }, 'module narrowing and the cap')
+assert.throws(() => findByTypeParams({ assetType: '  ' }), /assetType is required/, 'an empty class is refused')
+const shaped = normalizeAssetList({ assets: [{ asset_path: '/Game/A', asset_name: 'A', asset_class: 'Blueprint' }] })
+assert.equal(shaped.total, 1, 'a known shape keeps its count')
+assert.equal(shaped.items[0].path, '/Game/A', 'the path is normalised')
+assert.equal(normalizeAssetList(['/Game/B']).items[0].name, 'B', 'a bare array of paths is accepted')
+assert.equal(normalizeAssetList({ unexpected: true }).shape.join(','), 'unexpected', 'an unknown shape is reported, not invented')
+
+const calls = []
+const indexClient = {
+  async callReadOnly(tool, params) {
+    calls.push({ tool, params })
+    if (params.action === 'find_by_type') return { results: [{ path: '/Game/T', name: 'T', class: 'Blueprint' }] }
+    return { indexing: false, stats: { assets: 5, tags: 2, level_index_state: 'degraded: 1/2' } }
+  },
+}
+const listed = await projectTypes({ client: indexClient, assetType: 'Blueprint', limit: 5 })
+assert.equal(calls[0].tool, 'project_query', 'the first call goes to project_query')
+assert.equal(calls[0].params.action, 'find_by_type', 'with find_by_type')
+assert.deepEqual(calls[0].params.params, { asset_type: 'Blueprint', limit: 5 }, 'and the pinned parameters')
+assert.equal(listed.total, 1, 'the listing is normalised')
+const stats = await projectStats({ client: indexClient })
+assert.equal(stats.counts.assets, 5, 'numeric counts survive')
+assert.equal(stats.levelIndexState, 'degraded: 1/2', 'index health survives')
+await assert.rejects(() => scout({ client: indexClient, action: 'nope' }), /action must be one of type, stats/, 'an unknown action is refused')
+console.log('project scout: pinned params, tolerant normalisation, unknown action refused: OK')
 }
 
 // --- the runtime probe: a fixed script, parsed defensively ---------------------
