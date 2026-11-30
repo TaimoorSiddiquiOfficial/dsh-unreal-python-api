@@ -53,16 +53,14 @@ Do not expect:
 
 From the plugin market or an index source: install `dsh-unreal-python-api`.
 
-**npm is not live yet.** Version 1.0.0 was submitted on 2026-11-30; npm currently
-holds the name with a `0.0.0-stage` staging placeholder while it reviews the first
-publish of a new package. Until that clears, `dsh plugin --profile web add
-dsh-unreal-python-api` resolves to that placeholder, which contains nothing.
-
-Once it is live, the npm route is:
+Live on npm since 2026-11-30 (published with provenance from the `v1.0.0` tag):
 
 ```powershell
 dsh plugin --profile web add dsh-unreal-python-api
 ```
+
+npm held the name with a `0.0.0-stage` staging placeholder for about a minute while
+it released that first publish; `latest` is now `1.0.0`.
 
 From a local checkout (no publish needed):
 
@@ -87,7 +85,10 @@ Removing it: `dsh plugin --profile web remove dsh-unreal-python-api`.
 - DeepSeek Harness with the `tools` and `systemPrompt` services (0.2.2-rc.5 or
   newer). `@deepseek-ai/dsh-tools` is host-provided: the version on npm
   (`0.0.1-rc.1`) is older than the one the harness ships, so it is deliberately
-  not declared as a dependency.
+  not declared as a dependency. That bare import resolves by walking up from the
+  installed package to the DSH install; if your profile's `node_modules` does not
+  sit under the DSH install or its parents, install from a linked checkout and run
+  `link-deps.ps1` instead.
 - Node 20+ (global `fetch`, `node:zlib`) — no third-party dependencies.
 - Network access on the first run (the inventory is 612 KB, then cached).
 - Optional: Python on PATH, so the smoke test can parse-check the Python

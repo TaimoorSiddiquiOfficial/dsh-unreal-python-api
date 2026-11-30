@@ -18,6 +18,5 @@ First release.
   reported instead of being written into the code.
 - Inventory downloaded from Epic's `objects.inv`, cached locally, refreshed every
   24 hours by default.
-- Published from a `v*` tag through GitHub Actions with npm provenance. The first
-  publish was submitted on 2026-11-30 and sits in npm's review, which holds the
-  name with a `0.0.0-stage` staging placeholder until it clears.
+- Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
+  `latest` on npm since 2026-11-30.
