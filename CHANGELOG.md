@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 — 2026-11-30
+
+- Split the tools into two tiers. **general** — `unreal_python_tools_list`,
+  `unreal_python_search`, `unreal_python_syntax` — register unconditionally and
+  are offered in every workspace. **development** — `unreal_python_tool_builder`
+  — is admitted only inside `scope`, so a normal workspace keeps the lookups and
+  the code-generating tool appears only where you develop. `scope: anywhere`
+  (the default) still offers everything everywhere.
+- The prompt section now names the general tier and says where the development
+  tier applies instead of implying all four tools behave alike.
+- Tests assert the tier split: three unconditional tools, exactly one gated, and
+  the gated one is the builder.
+
 ## 1.1.1 — 2026-11-30
 
 - Fixed the test suite on a machine without the harness packages: the export,

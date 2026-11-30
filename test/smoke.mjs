@@ -315,12 +315,19 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
 assert.equal(scopedContext.registered.length, 4, 'a scoped install still registers four tools')
-assert.ok(scopedContext.registered.every((entry) => typeof entry.options.when === 'function'), 'a scoped install attaches a condition')
-const condition = scopedContext.registered[0].options.when
+const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
+assert.equal(gated.length, 1, 'only the development tier is gated')
+assert.equal(gated[0].definition.name, 'unreal_python_tool_builder', 'the development tier is the tool builder')
+const general = scopedContext.registered
+  .filter((entry) => entry.options.when === undefined)
+  .map((entry) => entry.definition.name)
+  .sort()
+assert.deepEqual(general, ['unreal_python_search', 'unreal_python_syntax', 'unreal_python_tools_list'], 'the general tier carries no condition')
+const condition = gated[0].options.when
 assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 'the condition admits the configured workspace')
 assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
-assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the tools apply')
-console.log('apply(): default and scoped registration: OK')
+assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the development tool applies')
+console.log('apply(): general tier always on, development tier scoped: OK')
 }
 
 // --- every generated artifact must parse in its own language -------------------

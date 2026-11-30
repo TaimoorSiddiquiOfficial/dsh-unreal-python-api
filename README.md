@@ -129,19 +129,24 @@ locale/, icon.svg   Host display metadata
 | `maxResults` | `30` | Upper bound on rows a tool returns. |
 | `fetchTimeoutMs` | `30000` | Page and inventory timeout. |
 | `promptSection` | `true` | Register the system-prompt section. |
-| `scope` | `anywhere` | Where the tools are offered: `anywhere`, `unreal-project`, or `workspaces`. |
+| `scope` | `anywhere` | Where the development tier is offered: `anywhere`, `unreal-project`, or `workspaces`. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`. |
 | `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
 
-### Workspace scoping
+### Two tiers, and workspace scoping
 
-One profile install serves every workspace, so the four tools are offered
-everywhere by default. Set `scope` to make them appear only where they are
-useful:
+One profile install serves every workspace, so the tools come in two tiers:
 
-| `scope` | Tools are offered when |
+| Tier | Tools | Offered |
+|---|---|---|
+| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax` | every workspace, always |
+| development | `unreal_python_tool_builder` | only inside `scope` |
+
+`scope` decides where the development tier is admitted:
+
+| `scope` | The development tier is offered when |
 |---|---|
-| `anywhere` (default) | always — unchanged from 1.0.0 |
+| `anywhere` (default) | always — the 1.0/1.1 behaviour, nothing gated |
 | `unreal-project` | the session's working directory, or a parent, holds a `*.uproject` |
 | `workspaces` | the working directory is inside one of the `workspaces` roots |
 
@@ -149,19 +154,18 @@ useful:
 # the dsh-unreal-python-api row's config (profile cordis.patch.yml, or the
 # plugin's settings panel in the GUI when it offers one)
 config:
-  scope: unreal-project
-  # or name the roots yourself:
-  # scope: workspaces
-  # workspaces:
-  #   - D:\HOP TRENDY UNREAL\Unreal Projects\TDA
+  scope: workspaces
+  workspaces:
+    - D:\HOP TRENDY UNREAL\Unreal Projects\TDA
 ```
 
 The check runs once per prepared step against the session's committed working
 directory, is cached for ten seconds, and never throws: an unknown directory or
-a failing lookup counts as not admitted. Path comparison is segment-aware and
+a failing lookup counts as not admitted. Comparison is segment-aware and
 case-insensitive, so `…\TDA` admits `…\TDA\Source` but not `…\TDA2`. Outside the
-scope the tools are absent from the model's tool list entirely rather than
-refused at call time, and the prompt section says where they apply.
+scope the development tool is absent from the model's tool list entirely rather
+than refused at call time, and the prompt section says so. The general tier is
+never gated, so documentation lookups keep working in every workspace.
 
 ## Publishing to the market
 

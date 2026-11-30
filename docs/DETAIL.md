@@ -66,13 +66,18 @@ grounded starting point, not finished code.
 | `maxResults` | `30` | Default row cap per call; a caller may ask for fewer or more, up to 200. |
 | `fetchTimeoutMs` | `30000` | Per-request timeout for the inventory and documentation pages. |
 | `promptSection` | `true` | Adds one line to the system prompt naming the tools and the documentation root. |
-| `scope` | `anywhere` | `anywhere`, `unreal-project`, or `workspaces`; see the scope gate below. |
+| `scope` | `anywhere` | `anywhere`, `unreal-project`, or `workspaces`; where the development tier is admitted. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`; required by that mode. |
 | `projectMarkers` | `['.uproject']` | File names (or `.extension` suffixes) that mark a project root. Replaces, never extends, the default. |
 
 ### Scope gate
 
-`scope` is enforced with the tool runtime's step-time activation condition —
+The tools form two tiers. `unreal_python_tools_list`, `unreal_python_search` and
+`unreal_python_syntax` are general: they register unconditionally and stay
+available in every workspace. `unreal_python_tool_builder` is development: it
+writes code, so it is the tool `scope` gates.
+
+Gating uses the tool runtime's step-time activation condition —
 `ctx.tools.register(definition, { when })`, where `when` receives the preparing
 agent. The plugin reads the session's committed working directory through the
 `workingDirectory` service (`ctx.workingDirectory.get(agent.session)`), so the

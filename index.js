@@ -156,11 +156,14 @@ export function apply(ctx, config) {
       }
     },
   })
-  // A scope condition must never fail step preparation, so only a non-default
-  // scope attaches one; the default registers exactly as before.
-  const register =
+  // Two tiers: the general lookup tools are offered in every workspace, the
+  // development tools (scaffold generation) only inside the configured scope.
+  // A condition must never fail step preparation, so the default scope attaches
+  // none and the general tier never carries one.
+  const registerGeneral = (definition) => ctx.tools.register(definition)
+  const registerDevelopment =
     scope.scope === 'anywhere'
-      ? (definition) => ctx.tools.register(definition)
+      ? registerGeneral
       : (definition) => ctx.tools.register(definition, { when: (context) => gate.admits(context.agent) })
 
   let loaded = null
@@ -185,7 +188,7 @@ export function apply(ctx, config) {
     return loaded
   }
 
-  register(defineTool({
+  registerGeneral(defineTool({
     name: 'unreal_python_tools_list',
     description: 'List Unreal Engine Python API symbols. Without a parent it reports how many symbols the published documentation holds and their kinds; with a parent such as unreal.Actor it lists that namespace or class direct members.',
     parameters: {
@@ -250,7 +253,7 @@ export function apply(ctx, config) {
     },
   }))
 
-  register(defineTool({
+  registerGeneral(defineTool({
     name: 'unreal_python_search',
     description: 'Search Unreal Python API symbol names. Ranks an exact name first, then a member name that starts with the query, then any containing name, and returns each match with its documentation URL.',
     parameters: {
@@ -301,7 +304,7 @@ export function apply(ctx, config) {
     },
   }))
 
-  register(defineTool({
+  registerGeneral(defineTool({
     name: 'unreal_python_syntax',
     description: 'Return the exact documented syntax of Unreal Python symbols: signature, description, parameters, and return value, read from the published documentation page that carries the symbol.',
     parameters: {
@@ -409,7 +412,7 @@ export function apply(ctx, config) {
     },
   }))
 
-  register(defineTool({
+  registerDevelopment(defineTool({
     name: 'unreal_python_tool_builder',
     description: 'Scaffold an Unreal Python tool from a description plus verified API symbols. Styles: toolset (a ToolsetRegistry toolset class with its test module), editor_script (a plain editor script), mcp_tool (MCP tool descriptors in JSON plus the Python handler module that serves them), and dsh_tool (a DSH plugin tool module whose definitions register through defineTool, with a Node test module). Every Unreal API symbol the tool asks for is verified against the published inventory and recorded with its documentation URL; unverified symbols are reported instead of written into the code.',
     parameters: {
@@ -532,7 +535,7 @@ export function apply(ctx, config) {
       text:
         scope.scope === 'anywhere'
           ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, and unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool. Documentation root: ${docBaseUrl}`
-          : `Unreal Python API (published 5.8 documentation). The unreal_python_* tools are admitted only inside ${describeScope(scope)}; in other workspaces they are not offered. Inside one they list documented symbols, search them, return exact signatures and parameters, and scaffold tools from verified symbols in four styles. Documentation root: ${docBaseUrl}`,
+          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search and unreal_python_syntax are available here; unreal_python_tool_builder is admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. Documentation root: ${docBaseUrl}`,
     })
   }
 }
