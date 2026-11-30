@@ -70,6 +70,10 @@ grounded starting point, not finished code.
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`; required by that mode. |
 | `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. Checked before anything else and with no filesystem access. |
 | `projectMarkers` | `['.uproject']` | File names (or `.extension` suffixes) that mark a project root. Replaces, never extends, the default. |
+| `monolithUrl` | `http://127.0.0.1:9316/mcp` | The Monolith MCP endpoint. Only read-only actions are ever sent here. |
+| `engines` | `[]` | Engine roots to resolve a project's `EngineAssociation` against, when the launcher manifest does not list that version. A root that cannot be read is reported, never guessed. |
+| `knowledgeEnabled` | `true` | Whether `unreal_knowledge_note` may write and read. |
+| `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
 ### Scope gate
 
@@ -147,6 +151,24 @@ code visibly does, so a read claim cannot carry a save; R3 and R4 also need
 Success means the code ran **and** the expect returned true — a failing expect is
 reported as `NOT verified`, never as success.
 
+The declaration gate reads **both** halves, and the expect half is never handed
+to Python for evaluation: the envelope parses it and walks it with a small
+interpreter whose whole grammar is literals, the values the code computed,
+`and`/`or`/`not`, comparisons, arithmetic, container literals, indexing, the pure
+builtins (`len`, `sorted`, `any`, `all`, `bool`, `int`, `float`, `str`,
+`isinstance`, `min`, `max`, `sum`) and a short allowlist of read-only Unreal
+queries (`unreal.EditorAssetLibrary.does_asset_exist`,
+`unreal.EditorAssetLibrary.list_assets`). A callable cannot reach the expect at
+all: the evaluator only copies values out of the run, so an alias, a dictionary
+of callables, a `getattr`, a subscript and a computed target are refused before
+anything is called, and a refusal is reported as `NOT verified`.
+
+The trust boundary is honest: the **code** still runs with the editor Python
+environment's full permissions, gated by the R0-R4 declaration, `confirm` and the
+post-condition. The verification grammar keeps the *verification stage* from
+doing unintended work; it is not a sandbox for the code and must not be
+described as one.
+
 ### Reading the project index
 
 `unreal_project_scout` exposes the four actions whose parameter shapes were pinned
@@ -159,52 +181,44 @@ the running editor — a guessed parameter is worse than a missing action.
 Normalisation accepts the shapes the index has used (`assets`, `results`, a bare
 array) and reports an unknown shape instead of inventing a count.
 
-`references` walks `depth` 1-3 in one `direction`, keeps a visited set so a cycle
-or a hub asset cannot be re-expanded, and enforces `MAX_GRAPH_NODES` (200) and
-`MAX_GRAPH_EDGES` (500) *while appending*, so one asset with a thousand references
-returns a truncated graph of at most those caps instead of the full response.
+`references` walks `depth` 1-3 in one `direction` and keeps a visited set, so a
+cycle or a hub asset is never re-expanded. Capacity is enforced atomically:
+`addRelationship` inserts a relationship only when both endpoints already exist or
+can still be added inside `MAX_GRAPH_NODES` (200) and `MAX_GRAPH_EDGES` (500), so
+every returned edge has both endpoints in the returned node set and the walk stops
+at the first relationship that would break a cap. One asset with a thousand
+references returns a truncated graph of at most those caps.
+
+Provenance: actions `search` and `references` were added on 2026-11-30 after
+pinning their schemas against a live index (`describe_query`), and both were
+exercised live — `search "Achievement"` returned
+`/Game/HOPTRENDY/Achievements/DA_Achievement_FirstClaim`, and `references`
+returned `{depends_on: 0, referenced_by: 0}` for an unreferenced data asset.
+`find_by_type` normalisation was corrected in the same pass: the index answers
+`package_path`/`asset_name`/`asset_class`, not `path`.
 
 ### Remembering what was learned
 
-`unreal_knowledge_note` writes append-only Markdown into `knowledgeDir` — set it
-to a folder of an Obsidian vault and the notes are ordinary files Obsidian
-indexes, with no plugin in the middle. The layer is off while the setting is
-empty, the tool never rewrites or deletes existing text, and a name with `..` or
-an absolute path is refused rather than resolved. Each block carries a heading, a
-`recorded:` timestamp and an HTML comment with its tags and source.
-
-Actions `search` and `references` were added on 2026-11-30 after pinning their
-schemas against a live index (`describe_query`), and both were exercised live:
-`search "Achievement"` returned `/Game/HOPTRENDY/Achievements/DA_Achievement_FirstClaim`
-and `references` returned `{depends_on: 0, referenced_by: 0}` for an unreferenced
-data asset. `find_by_type` normalisation was corrected in the same pass: the index
-answers `package_path`/`asset_name`/`asset_class`, not `path`.
-
-### Knowledge storage
-
-`knowledgeDir` is pre-filled with the platform data folder
+`unreal_knowledge_note` writes append-only Markdown into `knowledgeDir` — point it
+at a folder inside an Obsidian vault and the notes are ordinary files Obsidian
+indexes, with no plugin in the middle. It is on by default: `knowledgeEnabled`
+defaults to `true` and `knowledgeDir` is pre-filled with the platform data folder
 (`%LOCALAPPDATA%\dsh-unreal-python-api\knowledge` on Windows,
 `~/Library/Application Support/…` on macOS, `$XDG_DATA_HOME/…` elsewhere), so a
-fresh install can write a note without any configuration. `knowledgeEnabled`
-turns the layer on or off; while it is off both actions refuse with a clear
-message instead of silently doing nothing.
+fresh install can write a note without any configuration. Turning the switch off
+makes both actions refuse with a clear message instead of silently doing nothing.
 
-The folder is created on the first append. `resolveNotePath` checks containment
-twice: the lexical path must stay inside `knowledgeDir`, and the path after
-following symlinks/junctions must stay inside it as well, so a link inside the
-folder cannot become a way out. Existing text is never rewritten or deleted.
+The folder is created on the first append, never before. `resolveNotePath` checks
+containment twice: the lexical path must stay inside `knowledgeDir`, and the path
+after following symlinks/junctions must stay inside it as well, so a link inside
+the folder cannot become a way out. A name with `..` or an absolute path is
+refused rather than resolved. Existing text is never rewritten or deleted, and
+each block carries a heading, a `recorded:` timestamp and an HTML comment with its
+tags and source. Resetting the settings restores the defaults, including this
+folder.
 
-### Reference depth and a shareable expect (1.13.0)
+### A shareable expect (1.13.0)
 
-`unreal_project_scout` with `action: references` now walks the graph instead of
-reporting one asset: `depth` 1-3, `direction` both/depends_on/referenced_by, and
-the result carries `nodes` (with their hop), `edges`, `calls`, `truncated`, all
-capped at 200 nodes and 500 edges. Monolith answers one asset at a time, so the
-walk happens in this plugin; visited paths are never expanded twice, which is
-what stops a cycle or a hub asset from becoming an infinite crawl.
-
-`unreal_python_execute` had a real defect found by the live run: `expect` could
-not see variables the code had defined, because the envelope executed the code
-and evaluated the expect in two different namespaces. It now uses one shared
-namespace, so `code: "result = ..."` with `expect: "result == ..."` works - which
-is the whole point of declaring an expected result.
+`expect` is evaluated after the code, in the same run, so it can refer to
+variables the code created — that is why the two halves share `_upapi_ns`. The
+verification grammar above is applied to that second half only.

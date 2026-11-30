@@ -475,7 +475,89 @@ console.log('settings tool: show + revision-fenced set: OK')
   assert.ok(out.graph.nodes.length <= MAX_GRAPH_NODES, `nodes stayed inside the cap: ${out.graph.nodes.length}`)
   assert.ok(out.graph.edges.length <= MAX_GRAPH_EDGES, `edges stayed inside the cap: ${out.graph.edges.length}`)
   assert.equal(out.graph.nodes.length, MAX_GRAPH_NODES, 'the walk stops exactly at the node cap')
+  const cappedPaths = new Set(out.graph.nodes.map((node) => node.path))
+  for (const edge of out.graph.edges) {
+    assert.ok(cappedPaths.has(edge.from), `an edge leaves a returned node: ${edge.from}`)
+    assert.ok(cappedPaths.has(edge.to), `an edge enters a returned node: ${edge.to}`)
+  }
   console.log('scout: hard caps hold on a 1000-reference asset: OK')
+}
+
+// --- graph endpoints, caps and determinism across the capacity fixtures -------
+{
+  const { projectReferences, MAX_GRAPH_NODES, MAX_GRAPH_EDGES } = await import('../lib/project-intel.js')
+
+  /** A client whose answers come from a `path -> [uses, usedBy]` resolver. */
+  const graphClient = (resolve) => ({
+    calls: 0,
+    async callReadOnly(_category, params) {
+      this.calls += 1
+      const path = params.params.asset_path
+      const [uses, usedBy] = resolve(path)
+      const row = (entry) => ({ package_path: entry })
+      return { success: true, asset_path: path, references: { depends_on: uses.map(row), referenced_by: usedBy.map(row) } }
+    },
+  })
+
+  const checkGraph = (out, label) => {
+    const paths = out.graph.nodes.map((node) => node.path)
+    const nodePaths = new Set(paths)
+    assert.equal(nodePaths.size, paths.length, `${label}: no duplicate nodes`)
+    const keys = out.graph.edges.map((edge) => `${edge.from} -> ${edge.to}`)
+    assert.equal(new Set(keys).size, keys.length, `${label}: no duplicate edges`)
+    assert.ok(out.graph.nodes.length <= MAX_GRAPH_NODES, `${label}: node cap`)
+    assert.ok(out.graph.edges.length <= MAX_GRAPH_EDGES, `${label}: edge cap`)
+    for (const edge of out.graph.edges) {
+      assert.ok(nodePaths.has(edge.from), `${label}: edge from a returned node (${edge.from})`)
+      assert.ok(nodePaths.has(edge.to), `${label}: edge into a returned node (${edge.to})`)
+    }
+    return out.graph
+  }
+
+  const star = (count) => graphClient((path) => (path === '/Root'
+    ? [Array.from({ length: count }, (_, index) => `/N${index}`), []]
+    : [[], []]))
+
+  const nearlyFull = checkGraph(await projectReferences({ client: star(190), assetPath: '/Root', depth: 1 }), 'near the node cap')
+  assert.equal(nearlyFull.nodes.length, 191, 'a star under the cap keeps every node')
+  assert.equal(nearlyFull.truncated, false, 'a graph under the cap is not truncated')
+
+  const overNodes = checkGraph(await projectReferences({ client: star(400), assetPath: '/Root', depth: 1 }), 'past the node cap')
+  assert.equal(overNodes.nodes.length, MAX_GRAPH_NODES, 'the node cap is exact')
+  assert.equal(overNodes.truncated, true, 'a graph past the node cap is truncated')
+
+  // Few nodes, many edges: every node references the same forty targets.
+  const dense = graphClient(() => [Array.from({ length: 40 }, (_, index) => `/D${index + 1}`), []])
+  const overEdges = checkGraph(await projectReferences({ client: dense, assetPath: '/D0', depth: 3 }), 'past the edge cap')
+  assert.equal(overEdges.edges.length, MAX_GRAPH_EDGES, 'the edge cap is exact')
+  assert.ok(overEdges.nodes.length < MAX_GRAPH_NODES, 'the edge cap can arrive before the node cap')
+  assert.equal(overEdges.truncated, true, 'a graph past the edge cap is truncated')
+
+  const hub = graphClient((path) => (path === '/Hub'
+    ? [['/Uses/1', '/Uses/2'], ['/Used/1', '/Used/2']]
+    : [[], []]))
+  const both = checkGraph(await projectReferences({ client: hub, assetPath: '/Hub', depth: 2, direction: 'both' }), 'both directions')
+  assert.deepEqual(
+    both.nodes.map((node) => `${node.path}@${node.depth}`),
+    ['/Hub@0', '/Uses/1@1', '/Uses/2@1', '/Used/1@1', '/Used/2@1'],
+    'both directions visit uses and usedBy in one stable order',
+  )
+
+  const repeats = graphClient((path) => (path === '/Root' ? [['/Target', '/Target', '/Target'], []] : [[], ['/Root']]))
+  const deduped = checkGraph(await projectReferences({ client: repeats, assetPath: '/Root', depth: 2 }), 'duplicate references')
+  assert.equal(deduped.edges.length, 1, 'a repeated reference is one edge')
+  assert.equal(deduped.nodes.length, 2, 'a repeated target is one node')
+
+  const blank = graphClient(() => [['', null], []])
+  const skipped = checkGraph(await projectReferences({ client: blank, assetPath: '/Root', depth: 2 }), 'blank paths')
+  assert.equal(skipped.nodes.length, 1, 'a blank reference never becomes a node')
+  assert.equal(skipped.edges.length, 0, 'a blank reference never becomes an edge')
+
+  const first = await projectReferences({ client: star(120), assetPath: '/Root', depth: 2 })
+  const second = await projectReferences({ client: star(120), assetPath: '/Root', depth: 2 })
+  assert.deepEqual(first.graph, second.graph, 'identical input yields an identical graph')
+
+  console.log('scout: graph endpoints, caps and determinism across the fixtures: OK')
 }
 
 // --- the expect expression cannot smuggle a mutation past the ladder ---
@@ -488,8 +570,11 @@ console.log('settings tool: show + revision-fenced set: OK')
   )
   assert.equal(checkCall({ code: 'result = 41 + 1', risk: 'R2', verify: 'result == 42' }).risk, 'R2')
   const script = buildScript({ code: 'result = 1', verify: 'result == 1' })
-  for (const needle of ['_upapi_check_verify(', 'must not change state', 'and _upapi_result["ok"]', 'mode="eval"']) {
+  for (const needle of ['_upapi_eval(', 'may not call a computed target', 'approved read-only query', 'and _upapi_result["ok"]', 'mode="eval"']) {
     assert.ok(script.includes(needle), `the envelope must carry the expect policy: ${needle}`)
+  }
+  for (const forbidden of ['eval(compile', '_upapi_check_verify', 'getattr(node']) {
+    assert.ok(!script.includes(forbidden), `the envelope must not evaluate the expect as Python: ${forbidden}`)
   }
   console.log('execute: a destructive expect cannot ride in on a low risk class: OK')
 }

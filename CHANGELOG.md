@@ -1,3 +1,32 @@
+## 1.13.2 — 2026-11-30
+
+Verification expressions are now evaluated by a restricted interpreter, and every graph edge has both endpoints.
+
+- The `expect` half of an execution is no longer handed to Python's `eval`. The
+  envelope parses it and walks it with a small interpreter whose grammar is
+  literals, values the run computed, `and`/`or`/`not`, comparisons, arithmetic,
+  container literals, indexing, a fixed set of pure builtins and an allowlist of
+  read-only Unreal queries (`unreal.EditorAssetLibrary.does_asset_exist`,
+  `unreal.EditorAssetLibrary.list_assets`). Aliases, dictionaries of callables,
+  `getattr`, subscripts and computed targets are refused before anything is called,
+  so `mut = unreal.EditorAssetLibrary.delete_asset` then `mut(...)` can no longer
+  ride in behind the risk classifier.
+- The expect only sees values, never callables: the verification context is a copy
+  of the run's non-callable values, so a name created by the code cannot become a
+  callable in verification. A failed run still never evaluates its expect.
+- `unreal_project_scout` reference walks insert relationships atomically: a node or
+  an edge joins the graph only when every endpoint stays inside the 200-node and
+  500-edge caps, so no returned edge can point at a node the result omitted, and
+  `direction: "both"` obeys the same rule.
+- Tests now run the generated envelope through a real Python interpreter against a
+  stub `unreal` module (`test/verify-policy.mjs`, 16 envelopes) and cover the graph
+  capacity fixtures with the endpoint invariant (`test/smoke.mjs`).
+- Documentation: the DETAIL configuration table lists `monolithUrl`, `engines`,
+  `knowledgeEnabled` and `knowledgeDir`; the two overlapping knowledge sections are
+  one accurate section about the on-by-default, pre-filled storage; the execution
+  section states the trust boundary (the code is not sandboxed, the verification
+  stage is). README distinguishes the allowlisted read tools from the controlled
+  execution path instead of claiming there is no write path at all.
 ## 1.13.1 — 2026-11-30
 
 - **Security: the expect expression is no longer a hole in the risk ladder.**
@@ -223,6 +252,8 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
+
 
 
 

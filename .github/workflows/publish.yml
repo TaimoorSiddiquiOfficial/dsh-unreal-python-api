@@ -32,6 +32,7 @@ jobs:
           node --check client.js
           node test/smoke.mjs
           node test/client.mjs
+          node test/verify-policy.mjs
 
       - name: Publish to npm
         env:

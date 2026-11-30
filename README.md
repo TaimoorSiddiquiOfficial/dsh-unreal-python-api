@@ -49,10 +49,18 @@ Do not expect:
 - **Documentation for any engine but the one Epic publishes.** The symbol
   inventory is versioned; a project on another version gets an explicit
   `unavailable_for_version`, never a silently reused inventory.
-- **A write path through the editor.** The Monolith client carries an allowlist,
-  so only read tools are reachable through it; `run_python` is excluded and is
-  called only through two fixed envelopes (the runtime probe and the execution
-  ladder), never with arbitrary text.
+- **Direct, unrestricted `run_python`.** The Monolith client carries an allowlist
+  and only read tools are reachable through it; `run_python` is excluded and is
+  called only through two fixed envelopes — the runtime probe and the execution
+  ladder, never with arbitrary text.
+- **An unguarded execution path.** The plugin does own a controlled one:
+  `unreal_python_execute` (development tier) runs Python in the editor only with
+  an R0–R4 declaration, an `expect` from R2 up, and `confirm: "apply"` for R3/R4 —
+  and its `expect` is evaluated by a restricted interpreter, not by Python's
+  `eval`. The code itself still runs with the editor's permissions, so the
+  declaration and confirmation are the guarantee, not a sandbox.
+- **Read-only project intelligence.** `unreal_project_scout`, `engine_detect`,
+  `project_inspect` and `runtime_capabilities` only read.
 - **Behaviour for free.** The builder emits structure, verified imports and
   signatures; the logic inside each tool body is yours to write and test.
 - **Version independence.** The inventory version follows Epic's published
