@@ -1,3 +1,22 @@
+## 1.13.3 - 2026-11-30
+
+- The execution envelope now drops its namespace (`_upapi_ns.clear()`) in a
+  `finally` before printing its result, so no UObject the code left behind stays
+  reachable from Python after the call returns. A Python-held object that outlives
+  the object it points at is the classic `PythonScriptPlugin` access violation:
+  the editor keeps running and dies a few seconds later inside `python311` frames.
+- `run_python` is now called with `clean_globals: false`. The envelope owns its own
+  namespace, so clearing the shared global namespace bought nothing and could
+  destroy state other editor plugins rely on.
+- The generated toolset notes warn against unregister/re-register cycles for the
+  same UClass in one session (UE 5.8 5.8 crash report
+  `UECC-Windows-6B36342448E788E4759C70A844586372`), and suggest
+  `unreal.ToolsetRegistry.reload_module()` instead.
+- This is a hardening change, not a proven fix for the three editor crashes of
+  2026-11-30: their stacks run through Monolith's `run_python` handler, and one of
+  them logged this envelope completing five seconds before the fault.
+
+
 ## 1.13.2 — 2026-11-30
 
 Verification expressions are now evaluated by a restricted interpreter, and every graph edge has both endpoints.

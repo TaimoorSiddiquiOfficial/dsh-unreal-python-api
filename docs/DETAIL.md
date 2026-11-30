@@ -222,3 +222,21 @@ folder.
 `expect` is evaluated after the code, in the same run, so it can refer to
 variables the code created — that is why the two halves share `_upapi_ns`. The
 verification grammar above is applied to that second half only.
+
+### Editor crashes and object lifetime
+
+Three `UnrealEditor` crashes on 2026-11-30 (`Saved/Crashes/UECC-Windows-*`) all run
+through Monolith's `run_python` handler; the newest one logged this envelope
+completing `{"ok": true, ..., "verify": true}` five seconds before the fault. The
+stacks sit in `python311` frames, which is the signature of a Python reference
+outliving the object it points at. Two mitigations follow from that without
+claiming the cause is proven:
+
+- the envelope clears its namespace in a `finally` before printing, so the
+  references it created die on the game thread instead of at a later GC tick;
+- `run_python` is called with `clean_globals: false`, because the shared global
+  namespace is not this plugin's to clear.
+
+Until a crash is reproduced with and without `unreal_python_execute`, treat the
+tool as a possible trigger, keep the code short, and prefer `risk: R0` with an
+`expect` so a failing call cannot be mistaken for success.
