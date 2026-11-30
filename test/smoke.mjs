@@ -247,6 +247,30 @@ assert.equal(broken.admits(agent), false, 'a failing directory lookup rejects in
 console.log(`scope: ${describeScope(projectScope)}`)
 
 // --- the plugin module itself: exports and configuration defaults -------------
+// The module imports the host-provided '@deepseek-ai/*' packages, which are not
+// present on a bare checkout or in CI, so these checks run only where the harness
+// is installed.
+import { createRequire } from 'node:module'
+
+const requireHost = createRequire(import.meta.url)
+
+/** Whether the host packages this module imports can be resolved. */
+function hostPackagesAvailable() {
+  try {
+    requireHost.resolve('@deepseek-ai/dsh-tools/package.json')
+    requireHost.resolve('@deepseek-ai/schemastery/package.json')
+    return true
+  } catch {
+    return false
+  }
+}
+
+const hostReady = hostPackagesAvailable()
+if (!hostReady) {
+  console.log('host packages (@deepseek-ai/*) are not installed here; export, configuration and apply() checks skipped')
+}
+
+if (hostReady) {
 const plugin = await import('../index.js')
 assert.equal(plugin.name, 'unreal-python-api')
 assert.deepEqual(plugin.inject, ['tools', 'systemPrompt', 'workingDirectory'])
@@ -297,6 +321,7 @@ assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 't
 assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
 assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the tools apply')
 console.log('apply(): default and scoped registration: OK')
+}
 
 // --- every generated artifact must parse in its own language -------------------
 console.log('parse checks:')
