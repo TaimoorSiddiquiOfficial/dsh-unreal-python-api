@@ -131,6 +131,7 @@ locale/, icon.svg   Host display metadata
 | `promptSection` | `true` | Register the system-prompt section. |
 | `scope` | `anywhere` | Where the development tier is offered: `anywhere`, `unreal-project`, or `workspaces`. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`. |
+| `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. |
 | `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
 
 ### Two tiers, and workspace scoping
@@ -149,6 +150,23 @@ One profile install serves every workspace, so the tools come in two tiers:
 | `anywhere` (default) | always — the 1.0/1.1 behaviour, nothing gated |
 | `unreal-project` | the session's working directory, or a parent, holds a `*.uproject` |
 | `workspaces` | the working directory is inside one of the `workspaces` roots |
+
+`exclude` wins over `scope` in every mode, so the usual setup for one Unreal
+project among non-Unreal workspaces is to leave `scope: anywhere` and name the
+worktrees to skip:
+
+```yaml
+- id: unreal-python-api
+  name: 'dsh-unreal-python-api'
+  config:
+    exclude:
+      - D:\HOPRELAY
+      - D:\ShopifyApp
+```
+
+An exclusion is a path check with no filesystem access, so it also settles the
+"this project has no `.uproject` yet" case that `scope: unreal-project` cannot
+judge.
 
 ```yaml
 # the dsh-unreal-python-api row's config (profile cordis.patch.yml, or the

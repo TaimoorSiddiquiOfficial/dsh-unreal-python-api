@@ -155,7 +155,9 @@ for (const note of built.notes) console.log(`  note: ${note}`)
 assert.equal(built.unresolved.length, 1, 'the invented symbol is reported, not written')
 assert.ok(built.unresolved[0].startsWith('unreal.Actor.get_actor_scale3d_nonexistent'), 'the invented symbol is named')
 assert.ok(built.code.includes('class SmokeTestTools(unreal.ToolsetDefinition)'), 'toolset class emitted')
-assert.ok(built.code.includes('@toolset_registry.tool_call'), 'tools are decorated')
+assert.ok(built.code.includes('@tool_call'), 'tools are decorated with the UE 5.8 tool_call decorator')
+assert.ok(built.code.includes('from toolset_registry import tool_call'), 'the generated import matches the shipped module')
+assert.ok(built.code.includes('@tool_call') && !built.code.includes('@toolset_registry.tool_call'), 'no stale registry object decorator')
 assert.ok(built.code.includes('def read_actor_scale(actor: unreal.Actor) -> unreal.Vector:'), 'annotated signature emitted')
 assert.ok(built.code.includes('unreal.Actor.get_actor_scale3d https://'), 'verified symbol recorded with its page')
 assert.ok(built.code.includes('#unreal.Actor.get_actor_scale3d'), 'verified symbol deep-links to its anchor')
@@ -245,6 +247,37 @@ const broken = createScopeGate({
 })
 assert.equal(broken.admits(agent), false, 'a failing directory lookup rejects instead of throwing')
 console.log(`scope: ${describeScope(projectScope)}`)
+
+// --- exclusions: a named workspace is never offered the development tier -----
+const excluded = resolveScope({ scope: 'anywhere', exclude: ['D:\\\\HOPRELAY'] })
+assert.equal(inScope('D:\\\\HOPRELAY', excluded), false, 'an excluded root is not admitted even when scope is anywhere')
+assert.equal(inScope('D:\\\\HOPRELAY\\\\Install', excluded), false, 'an excluded subdirectory is not admitted')
+assert.equal(inScope(TDA, excluded), true, 'other workspaces are still admitted')
+assert.equal(inScope('D:\\\\HOPRELAY2', excluded), true, 'a sibling sharing the prefix stays admitted')
+assert.match(describeScope(excluded), /except D:\\\\HOPRELAY/, 'the prompt text names the exclusion')
+
+const includedThenExcluded = resolveScope({
+  scope: 'workspaces',
+  workspaces: [TDA],
+  exclude: [join(TDA, 'Intermediate')],
+})
+assert.equal(inScope(join(TDA, 'Source'), includedThenExcluded), true, 'included paths stay admitted')
+assert.equal(inScope(join(TDA, 'Intermediate'), includedThenExcluded), false, 'an exclusion inside an included root wins')
+
+const projectExcluded = resolveScope({ scope: 'unreal-project', exclude: [projectRoot] })
+assert.equal(inScope(nested, projectExcluded), false, 'an exclusion beats Unreal project detection')
+
+const noStatGate = createScopeGate({
+  resolved: excluded,
+  directoryOf: () => 'D:\\\\HOPRELAY',
+  fs: {
+    readdirSync: () => {
+      throw new Error('must not list the disk')
+    },
+  },
+})
+assert.equal(noStatGate.admits(agent), false, 'an exclusion rejects without listing the disk')
+assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', 'the exclusion is described plainly')
 
 // --- the plugin module itself: exports and configuration defaults -------------
 // The module imports the host-provided '@deepseek-ai/*' packages, which are not

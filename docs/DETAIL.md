@@ -46,7 +46,7 @@ returned with `resolved: false` and a note instead of a guess.
 **`unreal_python_tool_builder`** — scaffolds an Unreal Python tool from a
 description and a list of API symbols per tool. It emits either a ToolsetRegistry
 toolset class (`@unreal.uclass()` on `unreal.ToolsetDefinition`,
-`@toolset_registry.tool_call` static methods with annotated parameters,
+`@tool_call` static methods with annotated parameters,
 docstring, registration and unregistration functions) or a plain editor script,
 plus a test module skeleton. Each requested symbol is verified against the
 inventory: verified ones are recorded beside the tool body with their
@@ -68,6 +68,7 @@ grounded starting point, not finished code.
 | `promptSection` | `true` | Adds one line to the system prompt naming the tools and the documentation root. |
 | `scope` | `anywhere` | `anywhere`, `unreal-project`, or `workspaces`; where the development tier is admitted. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`; required by that mode. |
+| `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. Checked before anything else and with no filesystem access. |
 | `projectMarkers` | `['.uproject']` | File names (or `.extension` suffixes) that mark a project root. Replaces, never extends, the default. |
 
 ### Scope gate

@@ -45,6 +45,7 @@ export const Config = z.object({
   scope: z.string().default(DEFAULT_SCOPE),
   workspaces: z.array(z.string()).default([]),
   projectMarkers: z.array(z.string()).default(DEFAULT_PROJECT_MARKERS),
+  exclude: z.array(z.string()).default([]),
 })
 
 /** Largest row count any tool returns, whatever a caller asks for. */
@@ -145,6 +146,7 @@ export function apply(ctx, config) {
     scope: config.scope,
     workspaces: config.workspaces,
     projectMarkers: config.projectMarkers,
+    exclude: config.exclude,
   })
   const gate = createScopeGate({
     resolved: scope,

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.3.0 — 2026-11-30
+
+- New `exclude` setting: a list of directories that never get the development
+  tier, in **every** `scope` mode. `scope: anywhere` plus `exclude` now means
+  "everywhere except these roots", which is how a non-Unreal workspace such as a
+  Shopify app stays clean without naming every included project. An exclusion
+  also beats `unreal-project` detection and an inclusion list, and it is checked
+  without touching the filesystem.
+- Fixed the generated registry import. UE 5.8's `toolset_registry` package
+  exports `tool_call`, `tool_raising_exceptions` and `reload_module` — it does
+  **not** export a `toolset_registry` object, so `from toolset_registry import
+  toolset_registry` failed with `ImportError`. The default is now
+  `from toolset_registry import tool_call` with `@tool_call`, and an explicit
+  `registry_import` of a module/object still yields the `@<name>.tool_call` form.
+  Verified against `Engine/Plugins/Experimental/ToolsetRegistry/Content/Python`.
+- The build notes now say a Python-defined toolset registers as
+  `PythonTypes.<ClassName>_<hex>` and how to look the name up.
+- Proven end to end inside a running UE 5.8 editor: the generated toolset
+  registered as `PythonTypes.UnrealPythonApiSmokeTools_0x19CC95C7` and
+  `unreal.ToolsetRegistry.execute_tool(<name>, 'list_assets',
+  '{"folder": "/Game/HOPTRENDY"}')` returned `{"returnValue":[...]}` with 1 370
+  asset paths, with `error == ''`.
+
 ## 1.2.0 — 2026-11-30
 
 - Split the tools into two tiers. **general** — `unreal_python_tools_list`,
