@@ -36,7 +36,7 @@ jobs:
           node test/verify-policy.mjs
           node test/regressions.mjs
           node test/docstring-parse.mjs
-          node test/obsidian.mjs
+          node test/obsidian.mjs && node test/session.mjs
 
   publish:
     needs: test

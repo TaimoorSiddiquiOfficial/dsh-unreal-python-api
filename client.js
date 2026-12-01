@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
     /** Auth header shapes the self-hosted Obsidian server accepts. */
     const AUTH_HEADERS = ['Authorization', 'x-api-key'];
     /** What a knowledge write may do with the vault. */
-    const MIRROR_MODES = ['off', 'append', 'readwrite'];
+    const MIRROR_MODES = ['off'];
     /** Namespace candidates, in order: the bundle row id, then the legacy row id. */
     const FORM_IDS = [NAMESPACE, 'unreal-python-api'];
     /** Shown while the Host serves no form for this plugin yet. */
@@ -422,7 +422,7 @@ window.__ModuleLoader__.load({
           h(
             'p',
             { style: hint },
-            'off = local only (1.19.x writes nothing to the vault). append and readwrite arrive in the next release.',
+            'off = local only. Nothing is written to the vault yet, so this is the only mode the settings accept.',
           ),
           h('label', { style: label, htmlFor: 'upapi-obsidian-timeout' }, 'Request timeout (ms)'),
           h('input', {

@@ -1213,7 +1213,18 @@ function settingsOps(args) {
     ops.push({ op: 'set', path: ['obsidianAuthHeader'], value: args.obsidianAuthHeader })
   }
   if (typeof args.obsidianMirror === 'string') {
-    ops.push({ op: 'set', path: ['obsidianMirror'], value: args.obsidianMirror })
+    const mode = args.obsidianMirror
+    if (!['off', 'append', 'readwrite'].includes(mode)) {
+      throw new Error(`obsidianMirror must be off, append or readwrite; got ${JSON.stringify(mode)}`)
+    }
+    // Only "off" is honest today: nothing writes to the remote vault yet, and a
+    // stored "append" would claim an integration that does not exist.
+    if (mode !== 'off') {
+      throw new Error(
+        `not-implemented: obsidianMirror "${mode}" is not available yet. The connection test works and nothing is written to the vault, so keep it off.`,
+      )
+    }
+    ops.push({ op: 'set', path: ['obsidianMirror'], value: mode })
   }
   if (Number.isFinite(Number(args.obsidianTimeoutMs))) {
     ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(args.obsidianTimeoutMs) })
@@ -1266,7 +1277,7 @@ function renderSettings(value) {
     knowledgeDir: { type: 'string', description: 'Absolute notes directory for set; an empty string restores the platform default.' },
     obsidianUrl: { type: 'string', description: 'MCP endpoint of the self-hosted Obsidian server, for example https://notes-api.example.com/mcp; an empty string clears it.' },
     obsidianApiKey: { type: 'string', description: 'API key for that server. It is stored as a secret, never returned, and an empty value leaves the stored key alone.' },
-    obsidianAuthHeader: { type: 'string', description: 'Authorization or x-api-key. A Local REST API with MCP server wants x-api-key.' },
+    obsidianAuthHeader: { type: 'string', description: 'Authorization or x-api-key. The tested Obsidian bridge wants Authorization with the Bearer scheme and rejects x-api-key; other builds may expect x-api-key.' },
     obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
     obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
     obsidianMirror: { type: 'string', description: 'off, append or readwrite. Only off is implemented today.' },
@@ -1291,6 +1302,11 @@ function renderSettings(value) {
   async execute(args) {
     const service = ctx.settings
     if (service === undefined) throw new Error('the settings service is not available in this profile')
+    // The action is an enum, not a hint: an unknown value must never reach the
+    // write path, where every non-"reset" action used to mean "set".
+    if (!['show', 'set', 'reset'].includes(args.action)) {
+      throw new Error(`action must be show, set or reset; got ${JSON.stringify(args.action)}`)
+    }
     const forms = await service.describe()
     const row = settingsRow(forms)
     if (row === undefined) {

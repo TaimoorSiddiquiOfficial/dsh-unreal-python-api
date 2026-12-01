@@ -1,3 +1,23 @@
+## 1.20.4 - 2026-12-01
+
+Audit follow-up (P1/P2 findings, each reproduced in the source first):
+
+- MCP session lifecycle: the initialized notification now carries `Mcp-Session-Id`;
+  a forgotten session is detected from the server's own wording, the cached
+  handshake is dropped, and only idempotent methods (`initialize`, `tools/list`,
+  `ping`) are replayed. A `tools/call` is never repeated — it reports
+  `session-expired` because the tool may already have run.
+- JSON-RPC response ids are checked; a reply for another id is a protocol error.
+- Redaction covers every non-empty secret, including short ones.
+- `unreal_python_settings` validates `action` against `show|set|reset` before it
+  touches the row; an unknown action can no longer fall through to a write.
+- `obsidianMirror` accepts only `off` and answers `not-implemented` for `append`
+  and `readwrite`, so a stored mode can no longer imply writing that does not exist.
+  The settings UI only offers `off`.
+- The tool description, README and the card agree on the tested auth shape:
+  `Authorization: Bearer`; `x-api-key` is named as the alternative.
+- New `test/session.mjs` (session echo, recovery, no tool replay, id mismatch) and
+  a short-secret redaction assertion.
 ## 1.20.3 - 2026-12-01
 
 - The MCP client keeps the session. A stateful server issues `Mcp-Session-Id` with the
@@ -497,6 +517,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 

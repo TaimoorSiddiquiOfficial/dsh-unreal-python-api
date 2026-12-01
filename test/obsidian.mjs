@@ -137,7 +137,9 @@ console.log('obsidian: capabilities come from the schema, not a guessed name: OK
 
 // --- redaction ----------------------------------------------------------------
 assert.equal(redact(`boom ${KEY} boom`, [KEY]), 'boom *** boom')
-assert.equal(redact('short key x', ['x']), 'short key x', 'a short value is not treated as a secret')
+assert.equal(redact('short key x', ['x']), 'short key ***', 'a short value is a secret too')
+assert.equal(redact('empty stays', ['']), 'empty stays', 'an empty secret is not a secret')
+assert.equal(redact('nothing to hide', []), 'nothing to hide')
 console.log('obsidian: credentials are redacted from messages: OK')
 
 // --- the connection test against a fake server -------------------------------

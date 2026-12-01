@@ -117,7 +117,7 @@ Removing it: `dsh plugin --profile web remove dsh-unreal-python-api`.
 ## Test
 
 ```bash
-node test/smoke.mjs
+npm test
 ```
 
 It downloads (or reuses) the inventory, then asserts the published version and
@@ -168,7 +168,7 @@ with paths relative to the Unreal project root — see `profiling/README.md`.
 | `obsidianAuthHeader` | `Authorization` | `Authorization` (sent as `Bearer <key>`) or `x-api-key` (sent raw). |
 | `obsidianAuthScheme` | `Bearer` | Prefix used with the `Authorization` header; an empty value sends the key raw. |
 | `obsidianVaultPath` | `DSH/Unreal` | Folder inside the vault where mirrored notes go. |
-| `obsidianMirror` | `off` | `off` keeps notes local. `append` and `readwrite` are reserved for 1.19.1 and 1.19.2 and do nothing yet. |
+| `obsidianMirror` | `off` | Only `off` is accepted. Nothing writes to the remote vault yet, so the settings refuse `append` and `readwrite` with `not-implemented` instead of storing a mode that does nothing. |
 | `obsidianTimeoutMs` | `10000` | How long to wait for the vault, 1000–60000 ms. |
 
 This schema is also the GUI. DSH projects a plugin's `Config` into a form on the
