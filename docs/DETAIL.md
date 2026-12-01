@@ -418,3 +418,27 @@ Three totals were ambiguous enough to mislead, so they now have one meaning each
 - **Notes**: appends into the same note are serialised per path inside the process.
   Two concurrent blocks can no longer read the same tail and interleave their
   separators.
+
+### Two-way sync (1.24.0)
+
+`action: "sync"` reconciles one note with its Obsidian twin. Preconditions, all
+enforced: `obsidianMirror: readwrite`; a read capability; and
+`obsidianAppendTool` set to the append tool that the operator has confirmed by
+name. Anything else returns a refusal reason (`mirror-not-readwrite`,
+`no-read-capability`, `capability-unverified`, `remote-read-failed`) rather than
+guessing.
+
+The decision is a pure function over both texts: remote-only blocks are imported
+verbatim, local-only blocks are appended, equal ids with different text become
+`conflicts: [{ blockId, hashes: [local, remote] }]`, and vault text outside a v2
+block is reported as `unimportedVaultContent` (counted, never imported). This
+version does not migrate old notes: their legacy `dsh-block:` markers are counted
+as `legacy` and used only as a dedupe signal.
+
+Pending appends live in one queue per note, `<knowledge dir>/.mirror-queue/`.
+Three attempts in total with 1 and 5 minute delays, then the record is `dead`;
+`replay` resets only dead records. Valid partial records are recovered, invalid
+ones are quarantined into `<name>.quarantine.jsonl`, and a confirmed pair deletes
+its record. The whole read → compare → import → append sequence runs under the
+note lock, and the append helper itself takes no lock, so there is no nested-lock
+deadlock.

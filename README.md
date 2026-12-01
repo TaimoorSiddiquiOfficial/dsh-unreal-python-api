@@ -428,3 +428,23 @@ The plugin still exposes **11 tools** — nine general and two development
 (`tool_builder`, `execute`). `audit` is an *action* of `unreal_project_scout`,
 which now has five (`type`, `stats`, `search`, `references`, `audit`), so adding
 it did not grow the model-facing tool surface.
+
+### Two-way sync with the vault (1.24.0)
+
+`unreal_knowledge_note` accepts `action: "sync"` in addition to `append`, `read`
+and `test`. A sync is refused unless all three are true: `obsidianMirror` is
+`readwrite`, the vault offers a read capability, and `obsidianAppendTool` names
+the one append tool the operator has confirmed. A tool whose name merely looks
+appendable is never trusted.
+
+Under one per-note lock a sync compares `(blockId, hash)` pairs: blocks that only
+exist in the vault are imported verbatim into the note, blocks that only exist
+locally are appended to the vault, and an id present on both sides with different
+text is reported as a conflict entry instead of being resolved silently. Nothing
+is replaced, deleted, moved or renamed, and vault text outside a block is counted
+as `unimportedVaultContent`, not imported.
+
+Local blocks still waiting for their remote append are queued per note under
+`<knowledge dir>/.mirror-queue/`. There are three attempts in total, with delays
+of 1 and 5 minutes; a valid but partial queue record is recovered, an invalid one
+is quarantined, and the record is deleted once the pair is confirmed remotely.
