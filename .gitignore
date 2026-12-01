@@ -4,3 +4,8 @@ node_modules/
 # Smoke-test output
 smoke.log
 *.tmp
+
+# Python bytecode from the verify-policy stub (generated on every run)
+__pycache__/
+*.pyc
+

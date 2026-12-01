@@ -341,6 +341,59 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   writeFileSync(sizeFile, 'x'.repeat(1234))
   assert.equal(auditModule.diskBytes(projectDir, '/Game/Sized'), 1234, 'disk size comes from the package file')
 
+  // A requested page larger than the envelope's clamp must not skip assets, and a
+  // non-positive page must not become a one-asset crawl or a negative step.
+  const clampClient = (total) => {
+    let served = 0
+    return {
+      runAudit: async () => {
+        const all = Array.from({ length: total }, (_, index) => `/Game/P${index}`)
+        const start = served
+        const rows = all.slice(start, start + 200).map((path) => ({ assetPath: path }))
+        served = start + rows.length
+        return { output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: total, offset: start, rows, failed: [], truncated: served < total })}` }] }
+      },
+    }
+  }
+  const clamped = await auditModule.scanScope({ client: clampClient(450), paths: ['/Game'], chunkSize: 500 })
+  assert.equal(clamped.rows.length, 450, 'a chunk larger than the clamp still measures every asset')
+  assert.equal(clamped.coverage.complete, true, 'the clamped scan is complete')
+  const zeroChunk = await auditModule.scanScope({ client: clampClient(450), paths: ['/Game'], chunkSize: 0 })
+  assert.equal(zeroChunk.rows.length, 450, 'a zero page size falls back instead of crawling')
+  const negativeChunk = await auditModule.scanScope({ client: clampClient(450), paths: ['/Game'], chunkSize: -5 })
+  assert.equal(negativeChunk.rows.length, 450, 'a negative page size cannot step backwards')
+  assert.equal(
+    auditModule.buildAuditScript({ paths: ['/Game'], limit: 0 }).includes('\\"limit\\":200'),
+    true,
+    'buildAuditScript clamps a zero limit to the maximum',
+  )
+  const stalled = {
+    runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: 5, offset: 0, rows: [], failed: [], truncated: true })}` }] }),
+  }
+  await assert.rejects(
+    () => auditModule.scanScope({ client: stalled, paths: ['/Game'], chunkSize: 2 }),
+    /made no progress/,
+    'an empty page is an error, not an infinite loop',
+  )
+
+  // The scout is a read-only tool, so its two write options stay in the project.
+  assert.equal(
+    auditModule.resolveWriteTarget({ projectDir, target: 'docs/report.json' }),
+    join(projectDir, 'docs', 'report.json'),
+    'a relative target resolves inside the project',
+  )
+  assert.throws(
+    () => auditModule.resolveWriteTarget({ projectDir, target: join(projectDir, '..', 'outside.json') }),
+    /outside the project directory/,
+    'a target outside the project is refused',
+  )
+  assert.throws(
+    () => auditModule.resolveWriteTarget({ projectDir, target: 'D:/elsewhere/report.json' }),
+    /outside the project directory/,
+    'an absolute outside target is refused',
+  )
+  assert.equal(auditModule.resolveWriteTarget({ projectDir, target: '' }), null, 'no target means no write')
+
   const rows = auditModule.withDiskSizes(projectDir, [
     { assetPath: '/Game/Sized', isLoaded: true, fanIn: 30, fanOut: 2, assetClass: 'Blueprint' },
     { assetPath: '/Game/Missing', isLoaded: false, fanIn: 1, fanOut: 1, assetClass: 'Blueprint' },
@@ -410,6 +463,37 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const guarded = monolithModule.createMonolithClient({ url: 'http://127.0.0.1:9/mcp' })
   await assert.rejects(() => guarded.runAudit('print(1)'), (error) => error.code === 'not-read-only', 'runAudit refuses a foreign script')
   console.log('audit: script, parse, paging, sizes, summary and envelope guard: OK')
+
+  // A failed handshake must not poison the client: the next call has to retry, or
+  // an agent that starts before the editor would report "not reachable" forever.
+  const originalFetch = globalThis.fetch
+  let attempts = 0
+  globalThis.fetch = async (url, options) => {
+    attempts += 1
+    if (attempts === 1) throw new TypeError('fetch failed')
+    const body = JSON.parse(options.body)
+    if (body.method === 'initialize') {
+      return new Response(
+        JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'monolith', version: 'test' } } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    if (body.method === 'notifications/initialized') return new Response('', { status: 202 })
+    return new Response(
+      JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify({ version: '0.25.0', server_running: true }) }] } }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )
+  }
+  try {
+    const retrying = monolithModule.createMonolithClient({ url: 'http://127.0.0.1:9316/mcp', timeoutMs: 2000 })
+    const first = await retrying.status().then(() => 'ok', (error) => error.code)
+    assert.equal(first, 'disconnected', 'the failed handshake reports the connection error')
+    const second = await retrying.status()
+    assert.equal(second.server_running, true, 'the next call retries the handshake instead of caching the failure')
+    console.log('monolith: a failed handshake is retried: OK')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 }
 
 // --- the plugin module itself: exports and configuration defaults -------------
@@ -497,8 +581,8 @@ const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(T
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
 assert.equal(scopedContext.registered.length, 11, 'a scoped install still registers eleven tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
-assert.equal(gated.length, 2, 'only the development tier is gated')
-assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_python_execute', 'unreal_python_tool_builder'], 'both development tools are gated')
+assert.equal(gated.length, 3, 'only the development tier is gated')
+assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'], 'every development tool is gated')
 const general = scopedContext.registered
   .filter((entry) => entry.options.when === undefined)
   .map((entry) => entry.definition.name)
@@ -511,7 +595,6 @@ assert.deepEqual(
     'unreal_project_inspect',
     'unreal_project_scout',
     'unreal_python_search',
-    'unreal_python_settings',
     'unreal_python_syntax',
     'unreal_python_tools_list',
     'unreal_runtime_capabilities',
@@ -523,6 +606,16 @@ assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 't
 assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
 assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the development tool applies')
 console.log('apply(): general tier always on, development tier scoped: OK')
+
+// `exclude` alone (the documented "everywhere except this folder" form) gates too.
+const excludedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\HOPRELAY'))
+plugin.apply(excludedContext, plugin.Config({ scope: 'anywhere', exclude: ['D:\\HOPRELAY'] }))
+const excludedGated = excludedContext.registered.filter((entry) => typeof entry.options.when === 'function')
+assert.equal(excludedGated.length, 3, 'exclude alone gates the development tier')
+const excludedCondition = excludedGated[0].options.when
+assert.equal(await excludedCondition({ agent: { session: { id: 'inside' } } }), true, 'exclude still admits another workspace')
+assert.equal(await excludedCondition({ agent: { session: { id: 'outside' } } }), false, 'exclude rejects the excluded workspace')
+console.log('apply(): exclude alone gates the development tier: OK')
 // --- the settings tool: revision-fenced writes through the settings service ----
 const settingsWrites = []
 const settingsService = {
@@ -693,7 +786,27 @@ console.log('settings tool: show + revision-fenced set: OK')
 
 // --- the expect expression cannot smuggle a mutation past the ladder ---
 {
-  const { buildScript, checkCall } = await import('../lib/execute.js')
+  const { buildScript, checkCall, inferRisk } = await import('../lib/execute.js')
+  // The ordinary APIs an earlier ladder accepted as R0 (external review, 2026-12-01).
+  const destructive = [
+    "unreal.EditorAssetLibrary.delete_directory('/Game/X')",
+    'unreal.EditorAssetLibrary.delete_loaded_asset(asset)',
+    'os.unlink("/tmp/x")',
+    'shutil.move("a", "b")',
+    'subprocess.run(["rm", "-rf", "x"])',
+  ]
+  for (const code of destructive) {
+    assert.equal(inferRisk(code), 'R4', `${code} is destructive, not R0`)
+  }
+  const persisting = [
+    "unreal.EditorAssetLibrary.save_directory('/Game/X', true)",
+    'open("notes.txt", "a").write("x")',
+  ]
+  for (const code of persisting) {
+    assert.equal(inferRisk(code), 'R3', `${code} persists state, not R0`)
+  }
+  assert.equal(inferRisk('unreal.Actor.get_actor_label(actor)'), 'R0', 'a plain read stays R0')
+  console.log('execute: ordinary delete/save/os APIs are classified: OK')
   assert.throws(
     () => checkCall({ code: 'result = 1', risk: 'R2', verify: "unreal.EditorAssetLibrary.delete_asset('/Game/X') or True" }),
     (error) => error.code === 'risk-mismatch',

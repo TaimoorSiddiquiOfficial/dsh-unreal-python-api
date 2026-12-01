@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.15.1 - 2026-12-01
+
+External review fixes. Every item below was reproduced in the source before it was
+changed; the regression tests that would have caught it are in `test/smoke.mjs`.
+
+- `exclude` now gates the development tier even under `scope: anywhere`. The
+  documented "everywhere except these folders" setup registered the tools with no
+  condition at all, so a HopRelay-style workspace still saw the development tools.
+- A failed Monolith handshake no longer poisons the client: the rejected promise is
+  cleared, so an agent that starts before the editor retries instead of reporting
+  "not reachable" for the rest of the session.
+- The audit `outputPath` / `summaryPath` writes are confined to the project
+  directory. A tool documented as read-only could previously create folders and
+  overwrite files anywhere the process could write.
+- The audit pager advances by the page it actually received. A requested chunk
+  larger than the 200-asset clamp skipped assets, a non-positive chunk crawled or
+  stepped backwards, and an empty page now fails loudly instead of looping.
+- `unreal_python_settings` moved to the development tier, so the settings that
+  decide where the tier applies are not reachable from a workspace the tier is
+  absent from. The plugin card still edits the same row with no gate.
+- `callReadOnly` fails closed: `editor_query` without a named action, or with a
+  non-string action, is refused instead of reaching the server.
+- The risk ladder recognises ordinary destructive and persisting APIs it used to
+  accept as R0: any `delete_*` / `destroy_*`, `save_*`, `os.unlink` / `os.system` /
+  `os.popen`, `shutil.move` / `shutil.rmtree`, `subprocess`, stream `.write(` and
+  `open(..., "a")`.
+- `__pycache__/` and `*.pyc` are ignored, and the stray stub `.pyc` is untracked.
+- Docs: the two-tier table lists all eleven tools, the config table is no longer
+  split by a paragraph and gains `knowledgeEnabled` / `knowledgeDir`, the prompt
+  section names every tool in both scope variants, and the layout note no longer
+  says "the four tools".
+
 ## 1.15.0 - 2026-12-01
 
 - `unreal_project_scout` `action: "audit"` now pages through a whole scope

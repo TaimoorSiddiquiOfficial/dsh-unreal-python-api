@@ -130,7 +130,7 @@ compiler (`python -c "ast.parse"`, `node --check`).
 ## Layout
 
 ```
-index.js            plugin entry: Config, the four tools, the prompt section
+index.js            plugin entry: Config, the tools, the prompt section
 lib/inventory.js    inventory download, cache, parse, search, member listing
 lib/docs.js         documentation page reader: signature, description, parameters
 lib/builder.js      the four scaffold styles
@@ -152,14 +152,17 @@ locale/, icon.svg   Host display metadata
 | `scope` | `anywhere` | Where the development tier is offered: `anywhere`, `unreal-project`, or `workspaces`. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`. |
 | `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. |
+| `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The editor bridge these tools read through. Read-only tools only; there is no fallback provider. |
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
+| `knowledgeEnabled` | `true` | Offer `unreal_knowledge_note`; the layer is off while this is false. |
+| `knowledgeDir` | the platform notes folder | Where notes are appended. The path must stay inside this directory, checked twice (plain and after following links). |
 
 This schema is also the GUI. DSH projects a plugin's `Config` into a form on the
 plugin's own page (Web sidebar → **Plugins** → this bundle), with each field's
-`description` as its help text and `scope` as a select. The YAML above stays the
-source of truth for a machine-level install; both edit the same entry.
-| `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
+`description` as its help text and `scope` as a select. The bundle row in the
+profile patch stays the source of truth for a machine-level install; both edit the
+same entry.
 
 ### Two tiers, and workspace scoping
 
@@ -167,14 +170,19 @@ One profile install serves every workspace, so the tools come in two tiers:
 
 | Tier | Tools | Offered |
 |---|---|---|
-| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_runtime_capabilities` | every workspace, always |
-| development | `unreal_python_tool_builder` | only inside `scope` |
+| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note` | every workspace, always |
+| development | `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings` | only where `scope` admits the workspace and `exclude` does not reject it |
+
+`unreal_python_settings` sits in the development tier on purpose: the settings that
+decide where the tier applies must not be changeable from a workspace where the
+tier is absent. The plugin card edits the same row with no gate, so a locked-out
+workspace is never stuck.
 
 `scope` decides where the development tier is admitted:
 
 | `scope` | The development tier is offered when |
 |---|---|
-| `anywhere` (default) | always — the 1.0/1.1 behaviour, nothing gated |
+| `anywhere` (default) | always, except the folders named in `exclude` — nothing else is gated |
 | `unreal-project` | the session's working directory, or a parent, holds a `*.uproject` |
 | `workspaces` | the working directory is inside one of the `workspaces` roots |
 

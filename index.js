@@ -31,7 +31,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
-import { buildAuditScript, checkPaths, parseAuditResult, renderAuditSummary, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
+import { buildAuditScript, checkPaths, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote } from './lib/knowledge.js'
 import {
   DEFAULT_PROJECT_MARKERS,
@@ -272,10 +272,13 @@ export function apply(ctx, config) {
   // A condition must never fail step preparation, so the default scope attaches
   // none and the general tier never carries one.
   const registerGeneral = (definition) => ctx.tools.register(definition)
-  const registerDevelopment =
-    scope.scope === 'anywhere'
-      ? registerGeneral
-      : (definition) => ctx.tools.register(definition, { when: (context) => gate.admits(context.agent) })
+  // `exclude` must gate even under `scope: anywhere`: that is the documented
+  // "everywhere except these folders" form, and without this the development
+  // tier was registered with no condition at all.
+  const gated = scope.scope !== 'anywhere' || scope.exclude.length > 0
+  const registerDevelopment = !gated
+    ? registerGeneral
+    : (definition) => ctx.tools.register(definition, { when: (context) => gate.admits(context.agent) })
 
   // The editor is reached only through Monolith's read-only tools. No second
   // bridge, and no provider fallback: when Monolith is unreachable the caller
@@ -1155,10 +1158,10 @@ function renderSettings(value) {
   return lines.join('\n')
 }
 
-registerGeneral(defineTool({
-  name: 'unreal_python_settings',
-  description:
-    "Read or change this plugin's own profile configuration (scope, workspaces, exclude, knowledge storage) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits.",
+  registerDevelopment(defineTool({
+    name: 'unreal_python_settings',
+    description:
+      "Read or change this plugin's own profile configuration (scope, workspaces, exclude, knowledge storage) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits. The tool is itself gated: settings that decide where the development tier applies cannot be changed from a workspace the tier is absent from. The GUI card edits the same row without any gate.",
   parameters: {
     action: {
       type: 'string',
@@ -1365,9 +1368,16 @@ registerGeneral(defineTool({
     timeoutMs: Math.max(15_000, fetchTimeoutMs * 3),
     async execute(args, exec) {
       if (args.action === 'audit') {
-        const directory = typeof args.directory === 'string' && args.directory !== ''
+        let directory = typeof args.directory === 'string' && args.directory !== ''
           ? args.directory
-          : ctx.workingDirectory.get(exec.agent.session)
+          : undefined
+        if (directory === undefined) {
+          try {
+            directory = ctx.workingDirectory.get(exec.agent.session)
+          } catch {
+            directory = undefined
+          }
+        }
         if (typeof directory !== 'string' || directory === '') {
           throw new Error('audit needs a project directory: pass "directory", or run it inside a workspace')
         }
@@ -1384,19 +1394,21 @@ registerGeneral(defineTool({
         const summary = summarizeAudit(rows, { resolveAnswers: answers })
         const generatedAt = new Date().toISOString()
         const written = []
-        if (typeof args.outputPath === 'string' && args.outputPath !== '') {
-          mkdirSync(dirname(args.outputPath), { recursive: true })
+        const outputTarget = resolveWriteTarget({ projectDir: directory, target: args.outputPath, label: 'audit report' })
+        if (outputTarget !== null) {
+          mkdirSync(dirname(outputTarget), { recursive: true })
           writeFileSync(
-            args.outputPath,
+            outputTarget,
             `${JSON.stringify({ generatedAt, directory, paths, coverage: scan.coverage, failed: scan.failed, skipped: scan.skipped, summary, rows }, null, 2)}\n`,
             'utf8',
           )
-          written.push(args.outputPath)
+          written.push(outputTarget)
         }
-        if (typeof args.summaryPath === 'string' && args.summaryPath !== '') {
-          mkdirSync(dirname(args.summaryPath), { recursive: true })
+        const summaryTarget = resolveWriteTarget({ projectDir: directory, target: args.summaryPath, label: 'summary report' })
+        if (summaryTarget !== null) {
+          mkdirSync(dirname(summaryTarget), { recursive: true })
           writeFileSync(
-            args.summaryPath,
+            summaryTarget,
             renderAuditSummary(summary, {
               projectDir: directory,
               generatedAt,
@@ -1408,7 +1420,7 @@ registerGeneral(defineTool({
             }),
             'utf8',
           )
-          written.push(args.summaryPath)
+          written.push(summaryTarget)
         }
         return {
           action: 'audit',
@@ -1495,13 +1507,13 @@ registerGeneral(defineTool({
   }))
 
 if (config.promptSection) {
-    ctx.systemPrompt.section({
-      name: 'plugin:unreal-python-api',
-      order: 350,
-      text:
-        scope.scope === 'anywhere'
-          ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, and unreal_runtime_capabilities asks the running editor which Python symbols actually exist there — documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
-          : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect and unreal_runtime_capabilities are available here; unreal_python_tool_builder and unreal_python_execute are admitted only inside ${describeScope(scope)}, so it is absent when you work elsewhere. unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
-    })
+  ctx.systemPrompt.section({
+    name: 'plugin:unreal-python-api',
+    order: 350,
+    text:
+      scope.scope === 'anywhere' && scope.exclude.length === 0
+        ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_python_execute runs Python in the editor under a risk class R0-R4 (R3/R4 need an explicit confirm and every class above R1 needs an expect expression), unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, unreal_project_scout reads the live project index (type, stats, search, references to depth 3, audit), unreal_runtime_capabilities asks the running editor which Python symbols actually exist there, unreal_python_settings reads or changes this plugin's own settings row, and unreal_knowledge_note appends a dated block to the configured notes folder. Documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
+        : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect, unreal_project_scout, unreal_runtime_capabilities and unreal_knowledge_note are available here; unreal_python_tool_builder, unreal_python_execute and unreal_python_settings are admitted only inside ${describeScope(scope)}, so they are absent when you work elsewhere (the plugin card edits the settings row with no gate). unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
+  })
   }
 }
