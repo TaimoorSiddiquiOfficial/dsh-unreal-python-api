@@ -1,3 +1,10 @@
+## 1.24.1 - 2026-12-02
+
+- Release repair: the 1.24.0 changelog section was appended at the bottom of the
+  file instead of the top, so `test/consistency.mjs` (package version equals the
+  newest heading) failed on CI after the tag was cut. The section now sits first,
+  the invariant passes, and the release is tagged again.
+
 ## 1.24.0 - two-way reconciliation for the Obsidian mirror
 
 - `lib/blocks.js` gives every knowledge block a stable UUID and a short content
