@@ -1,6 +1,6 @@
 {
   "name": "dsh-unreal-python-api",
-  "version": "1.24.5",
+  "version": "1.24.6",
   "type": "module",
   "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and tool scaffolding in four styles (ToolsetRegistry toolset, editor script, MCP tool descriptors, DSH defineTool module).",
   "license": "MIT",
@@ -61,6 +61,6 @@
     "url": "https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api/issues"
   },
   "scripts": {
-    "test": "node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/mirror-sync.mjs"
+    "test": "node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/mirror-sync.mjs && node test/sync-gate.mjs"
   }
 }

@@ -1,3 +1,36 @@
+## 1.24.6 - 2026-12-02
+
+- `obsidianAppendTool` is trusted by exact name again: `verifyAppendCapability`
+  accepts a name the vault actually offers instead of vetoing it with the
+  append-name heuristic. The heuristic now runs only when the setting is empty
+  (auto-detect), and only over tools whose name promises an append. Live failure
+  this fixes: the vault offers `vault_write`, sync answered 'the configured
+  obsidianAppendTool "vault_write" was not offered by the vault'.
+- The write shape now follows the tool's own description, not the operator's
+  choice of name: `vault_append` ("Append content") receives one block per call,
+  while `vault_write` ("Create or overwrite") receives the whole note in one call,
+  so existing vault text and previously written blocks are preserved. Live probe
+  on 2026-12-02: `vault_write` kept only `BBB` after writing `BBB` over `AAA`;
+  `vault_append` produced `BBB` followed by `CCC`.
+- A read answer is unwrapped before any block parsing: the tested vault returns a
+  JSON document whose `content` field is the markdown, and parsing the envelope made
+  every block look unmirrored (nothing imported, local blocks re-appended each sync,
+  and a replace-mode write would have put the JSON into the note). `noteTextOf`
+  extracts the note text; a plain markdown answer passes through unchanged.
+- The connection `test` report recommends the append-named tool when a vault
+  offers both `vault_append` and `vault_write`, so the setting defaults to the tool
+  that appends.
+- A sync result carries `writer` and `writeMode` alongside `appended`.
+- New `test/sync-gate.mjs` (fake vault): exact-name trust, one-call replace with
+  the whole note, per-block append, not-offered/missing-params refusals, and
+  empty-setting auto-detect refusing an overwrite-only vault.
+- The settings card shows the write-tool field again and offers `append` and
+  `readwrite` mirror modes. The card had drifted from the schema: it had no
+  `obsidianAppendTool` control and `off` was its only mode, so the field stayed
+  invisible on the page even though the tool and the schema accepted it.
+  `test/client.mjs` now asserts the control, its `vault_append` placeholder, and
+  all three modes, so the page cannot silently lag the schema again.
+
 ## 1.24.5 - 2026-12-02
 
 - `action:"sync"` reads `obsidianMirror` and `obsidianAppendTool` from the live settings

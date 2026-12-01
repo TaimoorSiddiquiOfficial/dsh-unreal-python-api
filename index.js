@@ -166,7 +166,7 @@ export const Config = z.object({
   obsidianAppendTool: z
     .string()
     .default('')
-    .description('The one vault tool that may append a note. Empty means sync refuses: a tool that merely looks appendable is not proof it cannot replace a note.')
+    .description('The exact name of the one vault tool sync may write with. A name the vault actually offers is trusted; the tool\u2019s own description decides whether a call appends or replaces (a replace tool receives the whole note in one call). Empty auto-detects only a tool whose name promises an append.')
     .volatile(),
   obsidianTimeoutMs: z
     .number()
@@ -1367,7 +1367,7 @@ function renderSettings(value) {
     obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
     obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
     obsidianMirror: { type: 'string', description: 'off, append or readwrite. append keeps the legacy marker; readwrite lets sync reconcile the note with its vault twin.' },
-    obsidianAppendTool: { type: 'string', description: 'The one vault tool allowed to append a note. Empty means sync refuses with capability-unverified.' },
+    obsidianAppendTool: { type: 'string', description: 'Exact name of the vault tool sync writes with. A name the vault offers is trusted; a tool whose own description says it replaces the note is sent the whole note in one call. Empty auto-detects an append-named tool only.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
   },
   output: {

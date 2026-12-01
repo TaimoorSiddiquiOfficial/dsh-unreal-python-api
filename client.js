@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
     /** Auth header shapes the self-hosted Obsidian server accepts. */
     const AUTH_HEADERS = ['Authorization', 'x-api-key'];
     /** What a knowledge write may do with the vault. */
-    const MIRROR_MODES = ['off'];
+    const MIRROR_MODES = ['off', 'append', 'readwrite'];
     /** Namespace candidates, in order: the bundle row id, then the legacy row id. */
     const FORM_IDS = [NAMESPACE, 'unreal-python-api'];
     /** Shown while the Host serves no form for this plugin yet. */
@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
         obsidianAuthScheme: 'Bearer',
         obsidianVaultPath: 'DSH/Unreal',
         obsidianMirror: 'off',
+        obsidianAppendTool: '',
         obsidianTimeoutMs: 10000,
       },
       revision: -1,
@@ -109,6 +110,9 @@ window.__ModuleLoader__.load({
       if (MIRROR_MODES.includes(draft.obsidianMirror)) {
         ops.push({ op: 'set', path: ['obsidianMirror'], value: draft.obsidianMirror });
       }
+      if (typeof draft.obsidianAppendTool === 'string') {
+        ops.push({ op: 'set', path: ['obsidianAppendTool'], value: draft.obsidianAppendTool.trim() });
+      }
       if (Number.isFinite(Number(draft.obsidianTimeoutMs))) {
         ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(draft.obsidianTimeoutMs) });
       }
@@ -130,6 +134,7 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['obsidianAuthScheme'] },
         { op: 'unset', path: ['obsidianVaultPath'] },
         { op: 'unset', path: ['obsidianMirror'] },
+        { op: 'unset', path: ['obsidianAppendTool'] },
         { op: 'unset', path: ['obsidianTimeoutMs'] },
       ];
     }
@@ -196,6 +201,7 @@ window.__ModuleLoader__.load({
           obsidianVaultPath: values.obsidianVaultPath ?? 'DSH/Unreal',
           workspaceScopedStorage: values.workspaceScopedStorage !== false,
           obsidianMirror: MIRROR_MODES.includes(values.obsidianMirror) ? values.obsidianMirror : 'off',
+          obsidianAppendTool: values.obsidianAppendTool ?? '',
           obsidianTimeoutMs: Number(values.obsidianTimeoutMs ?? 10000),
         });
         const [draft, setDraft] = React.useState(draftOf(values));
@@ -444,7 +450,27 @@ window.__ModuleLoader__.load({
           h(
             'p',
             { style: hint },
-            'off = local only. Nothing is written to the vault yet, so this is the only mode the settings accept.',
+            'off = local only. append = each note append is mirrored once, with a content marker. '
+            + 'readwrite = action "sync" reconciles the note with its vault twin; it needs the exact '
+            + 'write-tool name below.',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-append-tool' }, 'Append tool (exact vault tool name)'),
+          h('input', {
+            id: 'upapi-obsidian-append-tool',
+            type: 'text',
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianAppendTool,
+            placeholder: 'vault_append',
+            disabled: busy || !snapshot.writable,
+            spellCheck: false,
+            onChange: (event) => edit({ obsidianAppendTool: event.target.value }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'The exact name from the vault tool list, for example vault_append. A name the vault offers is '
+            + 'trusted; the tool\u2019s own description decides whether one block is appended or the whole note is '
+            + 'written in one call. Empty auto-detects only a tool whose name promises an append.',
           ),
           h('label', { style: label, htmlFor: 'upapi-obsidian-timeout' }, 'Request timeout (ms)'),
           h('input', {

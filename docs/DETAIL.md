@@ -423,8 +423,10 @@ Three totals were ambiguous enough to mislead, so they now have one meaning each
 
 `action: "sync"` reconciles one note with its Obsidian twin. Preconditions, all
 enforced: `obsidianMirror: readwrite`; a read capability; and
-`obsidianAppendTool` set to the append tool that the operator has confirmed by
-name. Anything else returns a refusal reason (`mirror-not-readwrite`,
+`obsidianAppendTool` set to the exact name of the tool this vault offers (1.24.6
+trusts an exact name and takes the append/replace shape from the tool's own
+description; an empty setting auto-detects an append-named tool only). Anything
+else returns a refusal reason (`mirror-not-readwrite`,
 `no-read-capability`, `capability-unverified`, `remote-read-failed`) rather than
 guessing.
 
@@ -442,3 +444,31 @@ ones are quarantined into `<name>.quarantine.jsonl`, and a confirmed pair delete
 its record. The whole read → compare → import → append sequence runs under the
 note lock, and the append helper itself takes no lock, so there is no nested-lock
 deadlock.
+
+### The sync write tool (1.24.6)
+
+`obsidianAppendTool` is an exact tool name, and an exact name the vault actually
+offers is trusted: `verifyAppendCapability(rows, configured)` accepts it without
+asking whether the name looks appendable. The name heuristics run only when the
+setting is empty, and then only over tools whose name promises an append
+(`append|insert|add`, never `create`) — so an empty setting can auto-detect
+`vault_append` but never an overwrite-only tool.
+
+The write *shape* is still decided by the tool's own description, because trusting
+a name is not the same as knowing what the tool does with the note:
+
+- `writeMode` returns `append` when the description does not mention an overwrite
+  and either the name or the description promises an append; otherwise `replace`.
+- An `append` tool is called once per local-only block with that block's marker and
+  text.
+- A `replace` tool becomes the whole note, so it is called once with the vault's
+  existing text plus every local-only block; one call per block would erase the
+  blocks written before it.
+
+Live evidence for the classification (2026-12-02, `notes-api.hoptrendy.io`):
+`vault_write` ("Create or overwrite a vault file") wrote `BBB` over `AAA` and kept
+only `BBB`; `vault_append` ("Append content to the end of a vault file") turned
+`BBB` into `BBB\nCCC`. Both names are offered by the same 20-tool server, so the
+description is the only reliable signal. The sync result now reports `writer` and
+`writeMode` next to `appended`, so a receipt shows which shape ran.
+

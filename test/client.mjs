@@ -114,6 +114,7 @@ assert.deepEqual(resetOps(), [
   { op: 'unset', path: ['obsidianAuthScheme'] },
   { op: 'unset', path: ['obsidianVaultPath'] },
   { op: 'unset', path: ['obsidianMirror'] },
+  { op: 'unset', path: ['obsidianAppendTool'] },
   { op: 'unset', path: ['obsidianTimeoutMs'] },
 ])
 // A draft that carries the knowledge fields writes them; one that does not must
@@ -141,7 +142,8 @@ const obsidianOps = buildOps({
   obsidianAuthHeader: 'x-api-key',
   obsidianAuthScheme: 'Bearer',
   obsidianVaultPath: ' DSH/Unreal ',
-  obsidianMirror: 'off',
+  obsidianMirror: 'readwrite',
+  obsidianAppendTool: ' vault_append ',
   obsidianTimeoutMs: 15000,
 })
 assert.deepEqual(obsidianOps.slice(3), [
@@ -149,7 +151,8 @@ assert.deepEqual(obsidianOps.slice(3), [
   { op: 'set', path: ['obsidianAuthHeader'], value: 'x-api-key' },
   { op: 'set', path: ['obsidianAuthScheme'], value: 'Bearer' },
   { op: 'set', path: ['obsidianVaultPath'], value: 'DSH/Unreal' },
-  { op: 'set', path: ['obsidianMirror'], value: 'off' },
+  { op: 'set', path: ['obsidianMirror'], value: 'readwrite' },
+  { op: 'set', path: ['obsidianAppendTool'], value: 'vault_append' },
   { op: 'set', path: ['obsidianTimeoutMs'], value: 15000 },
 ])
 const withKey = buildOps({
@@ -254,12 +257,17 @@ assert.deepEqual(
   ['Authorization', 'x-api-key'],
 )
 assert.equal(selects[2].props.value, 'off')
+assert.deepEqual(
+  selects[2].props.children.flat().map((option) => option.props.value),
+  ['off', 'append', 'readwrite'],
+  'the card offers every mode the server accepts, so sync can be turned on here',
+)
 assert.equal(areas.length, 2, 'workspaces and exclude are both editable')
 assert.equal(areas[0].props.value, 'D:/Projects/MyGame')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
 assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
 const inputs = findAll(detail, 'input')
-assert.equal(inputs.length, 8, 'the two switches, the notes folder, and five Obsidian controls')
+assert.equal(inputs.length, 9, 'the two switches, the notes folder, and six Obsidian controls')
 assert.equal(inputs[0].props.type, 'checkbox')
 assert.equal(inputs[0].props.checked, true)
 assert.equal(inputs[1].props.type, 'text')
@@ -272,8 +280,12 @@ assert.equal(inputs[5].props.value, 'DSH/Unreal')
 assert.equal(inputs[6].props.type, 'checkbox', 'the workspace-folder switch')
 assert.equal(inputs[6].props.id, 'upapi-workspace-folders')
 assert.equal(inputs[6].props.checked, true, 'workspace folders are on by default')
-assert.equal(inputs[7].props.type, 'number')
-assert.equal(inputs[7].props.value, 10000)
+assert.equal(inputs[7].props.type, 'text', 'the exact write-tool name')
+assert.equal(inputs[7].props.id, 'upapi-obsidian-append-tool')
+assert.equal(inputs[7].props.value, '')
+assert.equal(inputs[7].props.placeholder, 'vault_append')
+assert.equal(inputs[8].props.type, 'number')
+assert.equal(inputs[8].props.value, 10000)
 console.log('client: page view fields and controls: OK')
 
 // A read-only profile must disable the write controls.

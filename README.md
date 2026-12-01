@@ -308,7 +308,16 @@ shows a **Configure** form (the `plugins.bundle.config` slot) with three fields:
 
 **Save** writes the profile entry's configuration through the same settings
 service the Host validates; **Reset to defaults** clears the fields so each
-falls back to its schema default. `unreal_python_settings action: "metrics"` reads
+falls back to its schema default.
+
+The same page also carries the knowledge layer: the notes folder, the optional
+Obsidian connection (URL, key, auth header and scheme, vault folder), the mirror
+mode (`off`, `append`, `readwrite`), the exact **Append tool** name the vault
+offers, and the request timeout. The write-tool field is the one `action:"sync"`
+uses: leave it empty to auto-detect an append-named tool, or name it exactly
+(`vault_append` is the safer choice on the tested bridge). The card is a bundle
+loaded by the Web page, so a changed form appears on the next page load; restart
+`dsh web` if an old form is still served. `unreal_python_settings action: "metrics"` reads
 the same process's counters without touching the row. A read-only profile disables
 every control. A save
 applies to new sessions — a session that is already running keeps the tool list it
@@ -432,17 +441,22 @@ it did not grow the model-facing tool surface.
 ### Two-way sync with the vault (1.24.0)
 
 `unreal_knowledge_note` accepts `action: "sync"` in addition to `append`, `read`
-and `test`. A sync is refused unless all three are true: `obsidianMirror` is
-`readwrite`, the vault offers a read capability, and `obsidianAppendTool` names
-the one append tool the operator has confirmed. A tool whose name merely looks
-appendable is never trusted.
+and `test`. A sync is refused unless `obsidianMirror` is `readwrite` and the vault
+offers a read capability. The write tool is `obsidianAppendTool` by exact name: a
+name the vault actually offers is trusted, and the tool's own description decides
+the shape — a tool that says it appends gets one block per call, while a tool that
+says it creates or overwrites gets the whole note in one call, so vault text is
+never dropped. With the setting empty, only a tool whose name promises an append
+is auto-detected, and an overwrite-only vault is refused rather than guessed at.
 
 Under one per-note lock a sync compares `(blockId, hash)` pairs: blocks that only
 exist in the vault are imported verbatim into the note, blocks that only exist
 locally are appended to the vault, and an id present on both sides with different
 text is reported as a conflict entry instead of being resolved silently. Nothing
 is replaced, deleted, moved or renamed, and vault text outside a block is counted
-as `unimportedVaultContent`, not imported.
+as `unimportedVaultContent`, not imported. The result reports `writer` and
+`writeMode` (`append` or `replace`) next to `appended`, so the shape that ran is
+visible in a receipt.
 
 Local blocks still waiting for their remote append are queued per note under
 `<knowledge dir>/.mirror-queue/`. There are three attempts in total, with delays
