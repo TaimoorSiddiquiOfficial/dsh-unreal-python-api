@@ -1,3 +1,24 @@
+## 1.21.1 - 2026-12-01
+
+- **Audit pagination**: a page's offset now advances by measured rows *plus* failed
+  entries. A failed asset used to be requested again on the next page, which could
+  duplicate work, burn the page budget and end in `audit-incomplete` on a scan that
+  was making progress.
+- **Coverage drift**: the first discovered count is kept; a later page that reports a
+  different registry size sets `coverage.stable: false` and records
+  `discoveryDrift { first, later, page }` while the scan counts against the larger
+  total.
+- **Listing by kind**: `total` is now the filtered count, so a methods-only listing
+  no longer reports every direct member or a false `truncated`. `counts` still
+  summarises all direct members.
+- **Notes**: appends into one note are serialised per path, so concurrent blocks can
+  no longer interleave their separators.
+- **Release consistency**: new `test/consistency.mjs` (version == changelog, every
+  registered tool documented in README and DETAIL, scout actions == the implemented
+  list, development tier == the registerDevelopment calls, `files[]` ships
+  `lib`/`docs`/`profiling`/`client.js`). CI now runs `npm test` instead of a hand
+  copied list, so a suite cannot be added locally and forgotten there.
+
 ## 1.21.0 - 2026-12-01
 
 - Notes and mirrored Obsidian blocks are **workspace-scoped by default**:

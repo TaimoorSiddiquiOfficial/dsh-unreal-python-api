@@ -1397,6 +1397,87 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   console.log('storage: every workspace gets its own notes and vault folder: OK')
 }
 
+// --- review 2026-12-01: pages that contain failures, filtered listing, appends --
+{
+  const { scanScope } = await import('../lib/audit.js')
+  const { listChildren } = await import('../lib/inventory.js')
+  const { appendNote } = await import('../lib/knowledge.js')
+
+  // A page may carry measured rows AND failures; the offset must advance by both,
+  // or the failed entries are requested again on the next page.
+  const pages = [
+    { mode: 'scan', discovered: 4, offset: 0, rows: [{ assetPath: '/Game/A' }], failed: [{ path: '/Game/BOOM', error: 'boom' }] },
+    { mode: 'scan', discovered: 4, offset: 2, rows: [{ assetPath: '/Game/B' }, { assetPath: '/Game/C' }], failed: [] },
+  ]
+  let call = 0
+  const fakeClient = {
+    async runAudit() {
+      const page = pages[call]
+      call += 1
+      if (page === undefined) throw new Error('the scan asked for a page that should not exist')
+      return JSON.stringify({ output: [{ output: `UPAPI_AUDIT ${JSON.stringify(page)}` }] }).length > 0
+        ? { output: [{ output: `UPAPI_AUDIT ${JSON.stringify(page)}` }] }
+        : {}
+    },
+  }
+  const scanned = await scanScope({ client: fakeClient, paths: ['/Game'], chunkSize: 2 })
+  assert.equal(scanned.rows.length, 3, 'three measured assets')
+  assert.equal(scanned.failed.length, 1, 'the failed asset is kept once')
+  assert.equal(scanned.coverage.complete, true)
+  assert.equal(scanned.coverage.pages, 2, 'a failed entry must not cost an extra page')
+  assert.equal(scanned.coverage.stable, true)
+
+  // A registry that changes size mid-scan is reported, not silently averaged.
+  const drifting = [
+    { mode: 'scan', discovered: 2, offset: 0, rows: [{ assetPath: '/Game/A' }], failed: [] },
+    { mode: 'scan', discovered: 3, offset: 1, rows: [{ assetPath: '/Game/B' }], failed: [] },
+    { mode: 'scan', discovered: 3, offset: 2, rows: [{ assetPath: '/Game/C' }], failed: [] },
+  ]
+  let drift = 0
+  const driftClient = { async runAudit() { const page = drifting[drift]; drift += 1; return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify(page)}` }] } } }
+  const drifted = await scanScope({ client: driftClient, paths: ['/Game'], chunkSize: 2 })
+  assert.equal(drifted.coverage.stable, false, 'a changed registry size is not called stable')
+  assert.equal(drifted.coverage.discoveryDrift.first, 2)
+  assert.equal(drifted.coverage.discoveryDrift.later, 3)
+  assert.equal(drifted.coverage.discoveryDrift.page, 2, 'the drift names the page that reported it')
+
+  // Filtering by kind must not report the unfiltered total or a false truncation.
+  const inventory = {
+    names: ['unreal.Actor', 'unreal.Actor.get_actor_location', 'unreal.Actor.set_actor_location', 'unreal.Actor.RootComponent'],
+    kinds: ['py:class', 'py:method', 'py:method', 'py:property'],
+    uris: ['a', 'b', 'c', 'd'],
+    lower: ['unreal.actor', 'unreal.actor.get_actor_location', 'unreal.actor.set_actor_location', 'unreal.actor.rootcomponent'],
+    docBaseUrl: 'https://docs.example/api/',
+    index: new Map(),
+  }
+  const onlyMethods = listChildren(inventory, { parent: 'unreal.Actor', kind: 'method', limit: 10 })
+  assert.equal(onlyMethods.total, 2, 'the filtered total counts only methods')
+  assert.equal(onlyMethods.rows.length, 2)
+  assert.equal(onlyMethods.truncated, false, 'two of two is not truncated')
+  assert.deepEqual(
+    onlyMethods.counts.map((entry) => entry.kind).sort(),
+    ['method', 'property'],
+    'the per-kind histogram still describes every direct member',
+  )
+  const allMembers = listChildren(inventory, { parent: 'unreal.Actor', limit: 10 })
+  assert.equal(allMembers.total, 3, 'unfiltered listing still counts every direct member')
+
+  // Two concurrent appends into one note must both land, separated by exactly one
+  // blank line: the per-path queue serialises the read-then-append.
+  const root = mkdtempSync(join(tmpdir(), 'upapi-append-'))
+  const [first, second] = await Promise.all([
+    appendNote({ root, name: 'Race', title: 'one', body: 'first block' }),
+    appendNote({ root, name: 'Race', title: 'two', body: 'second block' }),
+  ])
+  assert.equal(first.created, true, 'the first append creates the note')
+  assert.equal(second.created, false, 'the second append finds it')
+  const { readFileSync } = await import('node:fs')
+  const written = readFileSync(join(root, 'Race.md'), 'utf8')
+  assert.ok(written.includes('first block') && written.includes('second block'), 'both blocks are present')
+  assert.equal(written.split('\n\n\n').length - 1, 0, 'no doubled blank line from a stale separator')
+  console.log('review: failed pages, filtered totals and concurrent appends: OK')
+}
+
 console.log('\nSMOKE OK')
 
 

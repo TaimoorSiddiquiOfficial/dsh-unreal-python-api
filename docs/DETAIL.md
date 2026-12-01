@@ -357,3 +357,22 @@ normalised path>`. The digest is what keeps two checkouts that share a folder na
 apart. Nothing is stored per workspace, so there is no registry to keep in sync,
 and `unreal_knowledge_note action: "test"` reports the resolved `vaultPath` it
 would write to. Existing notes in a flat folder are not moved.
+
+### Counting rules after the 1.21.1 review
+
+Three totals were ambiguous enough to mislead, so they now have one meaning each.
+
+- **Audit pages**: a page can carry measured rows *and* explicit failures. The scan
+  advances by both, so a failed asset is attempted once, never requested again, and
+  a failure cannot be mistaken for a stall. If the Asset Registry reports a different
+  size on a later page, the coverage block records it (`stable: false` plus
+  `discoveryDrift { first, later, page }`) and keeps counting against the larger
+  total instead of silently replacing it mid-scan.
+- **Listing a class**: `total` counts the rows the request asked for, so filtering by
+  kind no longer reports the unfiltered number, and `truncated` only says true when
+  the filtered set is longer than the page. The per-kind histogram still describes
+  every direct member, so nothing is hidden — it is just no longer summed into
+  `total`.
+- **Notes**: appends into the same note are serialised per path inside the process.
+  Two concurrent blocks can no longer read the same tail and interleave their
+  separators.
