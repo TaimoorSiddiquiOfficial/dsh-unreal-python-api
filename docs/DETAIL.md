@@ -454,6 +454,22 @@ setting is empty, and then only over tools whose name promises an append
 (`append|insert|add`, never `create`) — so an empty setting can auto-detect
 `vault_append` but never an overwrite-only tool.
 
+### Note blocks and the first sync (1.24.7)
+
+`unreal_knowledge_note` writes every appended block as a v2 block: a
+`<!-- dsh-block:v2 id=<uuid> hash=<content> -->` fence, then the Markdown the user
+reads, then the metadata comment. The UUID is created once and does not change
+when the text does; `hash` changes with the text. A note written before this
+version is plain Markdown with no fence, so sync cannot give its text an identity
+and reports zero local blocks — re-append the content (or edit it in) to get
+identity; otherwise the note stays local.
+
+The first sync of a note the vault has never seen is a real creation path, not an
+error. The live server answers `vault_read` for a missing path with
+`isError: true` and `File not found: <path>`; `syncNote` recognises exactly that
+message (`isMissingNote`) as an empty remote note and writes the local-only
+blocks. Every other read failure stays `remote-read-failed` and writes nothing.
+
 The write *shape* is still decided by the tool's own description, because trusting
 a name is not the same as knowing what the tool does with the note:
 

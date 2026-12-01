@@ -1,3 +1,23 @@
+## 1.24.7 - 2026-12-02
+
+- Fixed: the first sync of a note the vault has never seen no longer fails with
+  `remote-read-failed`. The live vault answers a plain `vault_read` for a missing
+  path with `isError: true` and `File not found: <path>`; sync now treats exactly
+  that answer as an empty remote note and writes the local blocks, while any other
+  read error still refuses. Live-proven: first sync created the note with one
+  block, a second append added exactly one more, both texts survived, and the test
+  note was deleted afterwards.
+- Fixed: `unreal_knowledge_note` now writes blocks with the v2 fence
+  (`<!-- dsh-block:v2 id=... hash=... -->`). Before this, the append tool wrote
+  plain Markdown, so a note the tool created had no block identities at all and
+  sync silently appended nothing (`appended: 0`). The visible note text is
+  unchanged; the fence line sits above each block.
+- Changed: the block format lives in `lib/block-format.js`, shared by the writer
+  (`lib/knowledge.js`) and the reconciler (`lib/blocks.js`) without a module
+  cycle; `lib/blocks.js` re-exports it for existing callers.
+- `test/sync-gate.mjs` covers the missing-note first sync and still proves the
+  exact-name, replace/append and refusal paths.
+
 ## 1.24.6 - 2026-12-02
 
 - `obsidianAppendTool` is trusted by exact name again: `verifyAppendCapability`

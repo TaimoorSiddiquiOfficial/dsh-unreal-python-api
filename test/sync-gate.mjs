@@ -28,7 +28,7 @@ const WRITE_TOOLS = [
 ]
 const BOTH_TOOLS = [...WRITE_TOOLS, APPEND_TOOLS[1]]
 
-async function startServer({ tools, noteText = '', wrapJson = false }) {
+async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false }) {
   const writes = []
   const server = createServer((request, response) => {
     let raw = ''
@@ -49,6 +49,9 @@ async function startServer({ tools, noteText = '', wrapJson = false }) {
         const name = message.params?.name
         const args = message.params?.arguments ?? {}
         if (name === 'vault_read') {
+          if (missingNote) {
+            return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${args.path}` }] })
+          }
           const text = wrapJson ? JSON.stringify({ path: args.path, content: noteText, tags: [], stat: { size: noteText.length } }) : noteText
           return answer({ content: [{ type: 'text', text }] })
         }
@@ -75,9 +78,9 @@ const config = (url, appendTool) => ({
   obsidianTimeoutMs: 5000,
 })
 
-async function run({ tools, noteText, appendTool, localText, wrapJson = false }) {
+async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false }) {
   const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
-  const server = await startServer({ tools, noteText, wrapJson })
+  const server = await startServer({ tools, noteText, wrapJson, missingNote })
   try {
     const result = await syncNote({
       config: config(server.url, appendTool),
@@ -209,5 +212,17 @@ console.log('sync: an empty setting auto-detects an appender and refuses guesswo
   await rm(root, { recursive: true, force: true })
 }
 console.log('sync: a JSON read envelope never becomes note text: OK')
+
+// --- a note the vault does not have yet is a first sync, not a failure ------
+{
+  const local = renderBlockV2({ id: blockId(), title: 'First sync', body: 'this note exists only locally' })
+  const first = await run({ tools: APPEND_TOOLS, appendTool: 'vault_append', localText: local, missingNote: true })
+  assert.equal(first.result.ok, true, 'a missing remote note is a first sync')
+  assert.equal(first.result.appended.length, 1, 'the local block is appended')
+  assert.equal(first.writes.length, 1, 'exactly one write reaches the vault')
+  assert.equal(first.writes[0].name, 'vault_append')
+  await rm(first.root, { recursive: true, force: true })
+}
+console.log('sync: a note the vault does not have yet is created by the first sync: OK')
 
 console.log('SYNC GATE OK')
