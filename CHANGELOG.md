@@ -1,3 +1,16 @@
+## 1.21.0 - 2026-12-01
+
+- Notes and mirrored Obsidian blocks are **workspace-scoped by default**:
+  `knowledgeDir` and `obsidianVaultPath` each resolve to
+  `<configured>/<workspace>-<8 hex digest>`, so two projects that share one notes
+  root or one vault can never append into each other's note. The digest comes from
+  the normalised workspace path, so two folders both named `TDA` stay apart.
+- New setting `workspaceScopedStorage` (default `true`), on the card as "Keep each
+  workspace in its own folder", settable through `unreal_python_settings` and reset
+  with the rest. `action: "test"` now reports the resolved `vaultPath` and the
+  workspace it used.
+- Existing notes stay where they are; nothing is migrated or deleted.
+
 ## 1.20.4 - 2026-12-01
 
 Audit follow-up (P1/P2 findings, each reproduced in the source first):

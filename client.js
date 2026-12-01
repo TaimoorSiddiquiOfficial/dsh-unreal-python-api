@@ -86,6 +86,9 @@ window.__ModuleLoader__.load({
       if (typeof draft.knowledgeDir === 'string') {
         ops.push({ op: 'set', path: ['knowledgeDir'], value: draft.knowledgeDir.trim() });
       }
+      if (typeof draft.workspaceScopedStorage === 'boolean') {
+        ops.push({ op: 'set', path: ['workspaceScopedStorage'], value: draft.workspaceScopedStorage });
+      }
       // Obsidian is optional: write only what the draft carries, and never send an
       // empty key — that would clear a key the user already stored.
       if (typeof draft.obsidianUrl === 'string') {
@@ -120,6 +123,7 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['exclude'] },
         { op: 'unset', path: ['knowledgeEnabled'] },
         { op: 'unset', path: ['knowledgeDir'] },
+        { op: 'unset', path: ['workspaceScopedStorage'] },
         { op: 'unset', path: ['obsidianUrl'] },
         { op: 'unset', path: ['obsidianApiKey'] },
         { op: 'unset', path: ['obsidianAuthHeader'] },
@@ -190,6 +194,7 @@ window.__ModuleLoader__.load({
           obsidianAuthHeader: values.obsidianAuthHeader ?? 'Authorization',
           obsidianAuthScheme: values.obsidianAuthScheme ?? 'Bearer',
           obsidianVaultPath: values.obsidianVaultPath ?? 'DSH/Unreal',
+          workspaceScopedStorage: values.workspaceScopedStorage !== false,
           obsidianMirror: MIRROR_MODES.includes(values.obsidianMirror) ? values.obsidianMirror : 'off',
           obsidianTimeoutMs: Number(values.obsidianTimeoutMs ?? 10000),
         });
@@ -389,7 +394,7 @@ window.__ModuleLoader__.load({
             'p',
             { style: hint },
             'x-api-key sends the key as the raw header value; Authorization sends "<scheme> <key>". '
-            + 'A local Obsidian REST server usually wants x-api-key.',
+            + 'The tested Obsidian bridge wants Authorization with the Bearer scheme and rejects x-api-key.',
           ),
           h('label', { style: label, htmlFor: 'upapi-obsidian-vault' }, 'Vault folder for mirrored notes'),
           h('input', {
@@ -406,6 +411,23 @@ window.__ModuleLoader__.load({
             'p',
             { style: hint },
             'Relative to the vault root; a name with ".." is refused. Nothing is written yet while the mirror mode is off.',
+          ),
+          h(
+            'label',
+            { style: { ...label, display: 'flex', alignItems: 'center', gap: 8 } },
+            h('input', {
+              id: 'upapi-workspace-folders',
+              type: 'checkbox',
+              checked: draft.workspaceScopedStorage,
+              disabled: busy || !snapshot.writable,
+              onChange: (event) => edit({ workspaceScopedStorage: event.target.checked }),
+            }),
+            'Keep each workspace in its own folder',
+          ),
+          h(
+            'p',
+            { style: hint },
+            'On: this workspace appends to <root>/<workspace-name>-<hash>, so two projects sharing one notes folder or one vault never mix notes. Off: one shared folder.',
           ),
           h('label', { style: label, htmlFor: 'upapi-obsidian-mirror' }, 'Mirror mode'),
           h(

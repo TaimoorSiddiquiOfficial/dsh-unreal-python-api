@@ -1360,6 +1360,43 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   console.log('transport: a plain body and an SSE stream both decode: OK')
 }
 
+// --- workspace-scoped storage: two projects must never share one note ---------
+{
+  const { workspaceSlug } = await import('../lib/scope.js')
+  const { resolveKnowledgeDirectory } = await import('../lib/knowledge.js')
+  const { vaultPathFor } = await import('../lib/obsidian.js')
+
+  const alpha = 'D:/Projects/Alpha'
+  const beta = 'D:/Projects/Beta'
+  const twin = 'E:/Backup/Alpha'
+  assert.equal(workspaceSlug(alpha), workspaceSlug('D:/Projects/Alpha'))
+  assert.match(workspaceSlug(alpha), /^alpha-[0-9a-f]{8}$/)
+  assert.match(workspaceSlug(twin), /^alpha-[0-9a-f]{8}$/)
+  assert.notEqual(workspaceSlug(alpha), workspaceSlug(twin), 'same folder name, different path, different folder')
+  assert.notEqual(workspaceSlug(alpha), workspaceSlug(beta))
+  assert.equal(workspaceSlug(''), '')
+
+  const scoped = resolveKnowledgeDirectory({ enabled: true, dir: 'C:/notes', directory: alpha, workspaceFolders: true })
+  assert.equal(scoped.workspace, workspaceSlug(alpha))
+  const { sep } = await import('node:path')
+  assert.equal(scoped.dir, ['C:/notes', workspaceSlug(alpha)].join('/').split('/').join(sep))
+  const flat = resolveKnowledgeDirectory({ enabled: true, dir: 'C:/notes', directory: alpha, workspaceFolders: false })
+  assert.equal(flat.workspace, '')
+  assert.equal(flat.dir, 'C:/notes')
+  const off = resolveKnowledgeDirectory({ enabled: false, dir: 'C:/notes', directory: alpha })
+  assert.equal(off.enabled, false)
+
+  assert.equal(vaultPathFor({ vaultPath: 'DSH/Unreal', directory: alpha }), `DSH/Unreal/${workspaceSlug(alpha)}`)
+  assert.equal(vaultPathFor({ vaultPath: 'DSH/Unreal', directory: alpha, workspaceFolders: false }), 'DSH/Unreal')
+  assert.equal(vaultPathFor({ vaultPath: '', directory: '' }), 'DSH/Unreal')
+  assert.notEqual(
+    vaultPathFor({ vaultPath: 'DSH/Unreal', directory: alpha }),
+    vaultPathFor({ vaultPath: 'DSH/Unreal', directory: twin }),
+    'two workspaces mirrored into one vault stay in separate folders',
+  )
+  console.log('storage: every workspace gets its own notes and vault folder: OK')
+}
+
 console.log('\nSMOKE OK')
 
 

@@ -73,6 +73,7 @@ grounded starting point, not finished code.
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The Monolith MCP endpoint. Only read-only actions are ever sent here. |
 | `engines` | `[]` | Engine roots to resolve a project's `EngineAssociation` against, when the launcher manifest does not list that version. A root that cannot be read is reported, never guessed. |
 | `knowledgeEnabled` | `true` | Whether `unreal_knowledge_note` may write and read. |
+| `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
 ### Scope gate
@@ -347,3 +348,12 @@ part of `unreal_knowledge_note` as `action: "test"`.
 Live evidence for the shape it targets: `https://notes-api.hoptrendy.io/mcp` answers
 HTTP 401 to an unauthenticated call, and the test reports every unauthenticated
 server with `auth: "rejected"` rather than pretending it is offline.
+
+### Per-workspace notes (1.21.0)
+
+The notes folder and the Obsidian vault folder are derived per workspace at call
+time from the session's working directory: `<basename>-<8 hex digest of the
+normalised path>`. The digest is what keeps two checkouts that share a folder name
+apart. Nothing is stored per workspace, so there is no registry to keep in sync,
+and `unreal_knowledge_note action: "test"` reports the resolved `vaultPath` it
+would write to. Existing notes in a flat folder are not moved.

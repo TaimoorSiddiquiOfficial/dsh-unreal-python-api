@@ -32,8 +32,8 @@ import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
-import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote } from './lib/knowledge.js'
-import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection } from './lib/obsidian.js'
+import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
+import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -119,6 +119,13 @@ export const Config = z.object({
     .string()
     .default(defaultKnowledgeDirectory())
     .description(`Directory for append-only Markdown notes, for example a folder inside an Obsidian vault. Defaults to ${defaultKnowledgeDirectory()} and is created on the first append.`)
+    .volatile(),
+  workspaceScopedStorage: z
+    .boolean()
+    .default(true)
+    .description(
+      'Keep every workspace in its own subfolder under knowledgeDir and under the Obsidian vault path, so two projects can share one notes root or one vault without ever appending to the same note. The folder name is readable plus a short digest of the workspace path, so two checkouts with the same folder name still stay apart. Turn it off only to share one flat folder on purpose.',
+    )
     .volatile(),
   obsidianUrl: z
     .string()
@@ -1182,7 +1189,7 @@ function settingsRow(forms) {
 function settingsOps(args) {
   if (args.action === 'reset') {
     return [
-      ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'],
+      ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'], ['workspaceScopedStorage'],
       ['obsidianUrl'], ['obsidianApiKey'], ['obsidianAuthHeader'], ['obsidianAuthScheme'],
       ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianTimeoutMs'],
     ].map((path) => ({ op: 'unset', path }))
@@ -1192,6 +1199,9 @@ function settingsOps(args) {
   if (Array.isArray(args.workspaces)) ops.push({ op: 'set', path: ['workspaces'], value: args.workspaces })
   if (Array.isArray(args.exclude)) ops.push({ op: 'set', path: ['exclude'], value: args.exclude })
   if (typeof args.knowledgeEnabled === 'boolean') ops.push({ op: 'set', path: ['knowledgeEnabled'], value: args.knowledgeEnabled })
+  if (typeof args.workspaceScopedStorage === 'boolean') {
+    ops.push({ op: 'set', path: ['workspaceScopedStorage'], value: args.workspaceScopedStorage })
+  }
   if (typeof args.knowledgeDir === 'string') {
     const dir = args.knowledgeDir.trim()
     ops.push(dir === ''
@@ -1275,6 +1285,7 @@ function renderSettings(value) {
     exclude: { type: 'array', items: { type: 'string' }, description: 'Absolute roots that never get the development tier.' },
     knowledgeEnabled: { type: 'boolean', description: 'Turn the knowledge layer on or off.' },
     knowledgeDir: { type: 'string', description: 'Absolute notes directory for set; an empty string restores the platform default.' },
+    workspaceScopedStorage: { type: 'boolean', description: 'Keep each workspace in its own subfolder under the notes root and the Obsidian vault path (default true) so two projects never append to the same note.' },
     obsidianUrl: { type: 'string', description: 'MCP endpoint of the self-hosted Obsidian server, for example https://notes-api.example.com/mcp; an empty string clears it.' },
     obsidianApiKey: { type: 'string', description: 'API key for that server. It is stored as a secret, never returned, and an empty value leaves the stored key alone.' },
     obsidianAuthHeader: { type: 'string', description: 'Authorization or x-api-key. The tested Obsidian bridge wants Authorization with the Bearer scheme and rejects x-api-key; other builds may expect x-api-key.' },
@@ -1618,9 +1629,25 @@ function renderSettings(value) {
       },
     },
     timeoutMs: 15_000,
-    async execute(args) {
+    async execute(args, exec) {
+      // Which workspace is asking: that decides the notes folder, so a second
+      // project cannot append into the first project's note.
+      let workspaceDirectory = ''
+      try {
+        workspaceDirectory = ctx.workingDirectory.get(exec.agent.session)
+      } catch {
+        workspaceDirectory = ''
+      }
+      const workspaceFolders = config.workspaceScopedStorage !== false
       if (args.action === 'test') {
-        const remote = await testConnection({ config })
+        const scopedVault = vaultPathFor({
+          vaultPath: config.obsidianVaultPath,
+          directory: workspaceDirectory,
+          workspaceFolders,
+        })
+        const remote = await testConnection({
+          config: { ...config, obsidianVaultPath: scopedVault },
+        })
         return {
           action: 'test',
           path: '',
@@ -1629,10 +1656,15 @@ function renderSettings(value) {
           truncated: false,
           content: null,
           note: remote.ok ? 'the remote accepted the key' : 'the remote is not usable yet',
-          remote,
+          remote: { ...remote, workspace: workspaceDirectory, vaultPath: scopedVault },
         }
       }
-      const status = knowledgeStatus(config)
+      const status = resolveKnowledgeDirectory({
+        enabled: config.knowledgeEnabled,
+        dir: config.knowledgeDir,
+        directory: workspaceDirectory,
+        workspaceFolders,
+      })
       if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       if (args.action === 'append') {

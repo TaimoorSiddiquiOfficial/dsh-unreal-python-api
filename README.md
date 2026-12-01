@@ -22,7 +22,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_project_scout` | Read the project index: `type` lists assets of one class, `search` runs full-text search (optional `assetClass`), `references` traces `depends_on`/`referenced_by` and can walk `depth` 1-3 in one `direction`, `audit` pages a read-only dependency/size audit of a whole scope, `stats` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
 | `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), read one note back, or `test` a self-hosted Obsidian MCP server. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
-| `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`) with one revision-fenced write, or report that the profile exposes no form. |
+| `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`, `workspaceScopedStorage`) with one revision-fenced write, or report that the profile exposes no form. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
 the published API instead of guessing names. Symbols that are not in the inventory
@@ -163,6 +163,7 @@ with paths relative to the Unreal project root — see `profiling/README.md`.
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
 | `knowledgeEnabled` | `true` | Offer `unreal_knowledge_note`; the layer is off while this is false. |
 | `knowledgeDir` | the platform notes folder | Where notes are appended. The path must stay inside this directory, checked twice (plain and after following links). |
+| `workspaceScopedStorage` | `true` | Give every workspace its own subfolder (`<name>-<8 hex>`) under `knowledgeDir` and under `obsidianVaultPath`, so two projects sharing one notes root or one vault never append to the same note. `false` shares one flat folder. |
 | `obsidianUrl` | `''` | MCP endpoint of a self-hosted Obsidian server, for example `https://notes-api.hoptrendy.io/mcp`. Empty keeps notes local only. |
 | `obsidianApiKey` | `''` | Key for that server, stored as a secret and never printed. The server answers 401 without it. |
 | `obsidianAuthHeader` | `Authorization` | `Authorization` (sent as `Bearer <key>`) or `x-api-key` (sent raw). |
@@ -324,6 +325,12 @@ folder and writes the note:
 | Windows | `%LOCALAPPDATA%\dsh-unreal-python-api\knowledge` |
 | macOS | `~/Library/Application Support/dsh-unreal-python-api/knowledge` |
 | Linux | `$XDG_DATA_HOME/dsh-unreal-python-api/knowledge` (falls back to `~/.local/share`) |
+
+Every append is workspace-scoped by default: the notes root and the vault path each
+get a `<folder name>-<8 hex digest>` subfolder for the workspace the tool was called
+from, so two checkouts — even two folders both named `TDA` — never append into the
+same note. Existing flat notes are left where they are; turn
+`workspaceScopedStorage` off to keep writing the one flat folder.
 
 Point `knowledgeDir` at a folder inside an Obsidian vault to keep both tools on the
 same Markdown files. The local folder stays authoritative: notes work while Monolith

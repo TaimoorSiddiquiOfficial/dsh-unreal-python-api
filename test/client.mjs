@@ -107,6 +107,7 @@ assert.deepEqual(resetOps(), [
   { op: 'unset', path: ['exclude'] },
   { op: 'unset', path: ['knowledgeEnabled'] },
   { op: 'unset', path: ['knowledgeDir'] },
+  { op: 'unset', path: ['workspaceScopedStorage'] },
   { op: 'unset', path: ['obsidianUrl'] },
   { op: 'unset', path: ['obsidianApiKey'] },
   { op: 'unset', path: ['obsidianAuthHeader'] },
@@ -258,7 +259,7 @@ assert.equal(areas[0].props.value, 'D:/Projects/MyGame')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
 assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
 const inputs = findAll(detail, 'input')
-assert.equal(inputs.length, 7, 'the knowledge switch and folder, then five Obsidian controls')
+assert.equal(inputs.length, 8, 'the two switches, the notes folder, and five Obsidian controls')
 assert.equal(inputs[0].props.type, 'checkbox')
 assert.equal(inputs[0].props.checked, true)
 assert.equal(inputs[1].props.type, 'text')
@@ -268,8 +269,11 @@ assert.equal(inputs[3].props.type, 'password', 'the key is never echoed back')
 assert.equal(inputs[3].props.value, '', 'the stored key does not come back to the page')
 assert.equal(inputs[4].props.value, 'Bearer')
 assert.equal(inputs[5].props.value, 'DSH/Unreal')
-assert.equal(inputs[6].props.type, 'number')
-assert.equal(inputs[6].props.value, 10000)
+assert.equal(inputs[6].props.type, 'checkbox', 'the workspace-folder switch')
+assert.equal(inputs[6].props.id, 'upapi-workspace-folders')
+assert.equal(inputs[6].props.checked, true, 'workspace folders are on by default')
+assert.equal(inputs[7].props.type, 'number')
+assert.equal(inputs[7].props.value, 10000)
 console.log('client: page view fields and controls: OK')
 
 // A read-only profile must disable the write controls.
