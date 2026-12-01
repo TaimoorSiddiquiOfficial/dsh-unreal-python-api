@@ -1,3 +1,12 @@
+## 1.24.3 - 2026-12-02
+
+- `obsidianMirror` accepts `readwrite` again: the "not-implemented" guard was a
+  leftover from before sync existed, and it made the setting impossible to turn on.
+- New `obsidianAppendTool` setting (config, the settings tool and a reset entry): the
+  name of the one vault tool sync may append with. Empty stays a refusal, so an
+  unnamed tool is never guesswork.
+- 1.24.2 was tagged before this manifest bump landed; 1.24.3 carries it.
+
 ## 1.24.1 - 2026-12-02
 
 - Release repair: the 1.24.0 changelog section was appended at the bottom of the
