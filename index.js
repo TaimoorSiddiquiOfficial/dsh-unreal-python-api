@@ -30,6 +30,7 @@ import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
+import { createTelemetry, renderMetrics } from './lib/telemetry.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
@@ -355,10 +356,14 @@ export function apply(ctx, config) {
   // The editor is reached only through Monolith's read-only tools. No second
   // bridge, and no provider fallback: when Monolith is unreachable the caller
   // gets the connection error instead of an empty result.
+  // Process-lifetime counters: bounded names, no timer, never throws.
+  const telemetry = createTelemetry()
+
   const monolith = createMonolithClient({
     url: monolithUrl,
     timeoutMs: Math.min(fetchTimeoutMs, 15_000),
     clientName: 'dsh-unreal-python-api',
+    telemetry,
   })
 
   /**
@@ -391,6 +396,11 @@ export function apply(ctx, config) {
    */
   function inventory(refresh) {
     if (refresh === true) loaded = null
+    if (loaded !== null) {
+      telemetry.bump('inventory.cache_hit')
+      return loaded
+    }
+    telemetry.bump('inventory.cache_miss')
     if (loaded === null) {
       loaded = loadInventory({
         docBaseUrl,
@@ -399,6 +409,8 @@ export function apply(ctx, config) {
         timeoutMs: fetchTimeoutMs,
       }).catch((error) => {
         loaded = null
+        telemetry.bump('inventory.download_error')
+        telemetry.fail('inventory.download_error', { code: error?.code ?? 'unknown' })
         throw error
       })
     }
@@ -1291,6 +1303,7 @@ function renderSettings(value) {
   if (value.revision >= 0) lines.push(`revision: ${value.revision}`)
   if (value.changed) lines.push('written: yes')
   if (value.value !== null) lines.push(`value: ${JSON.stringify(maskSettingsValue(value.value))}`)
+  if (value.metrics) lines.push(renderMetrics(value.metrics))
   if (value.note) lines.push(value.note)
   return lines.join('\n')
 }
@@ -1329,6 +1342,7 @@ function renderSettings(value) {
         revision: { type: 'number' },
         value: { type: 'json' },
         changed: { type: 'boolean' },
+        metrics: { type: 'json' },
         note: { type: 'string' },
       },
     },
@@ -1340,8 +1354,13 @@ function renderSettings(value) {
     if (service === undefined) throw new Error('the settings service is not available in this profile')
     // The action is an enum, not a hint: an unknown value must never reach the
     // write path, where every non-"reset" action used to mean "set".
-    if (!['show', 'set', 'reset'].includes(args.action)) {
-      throw new Error(`action must be show, set or reset; got ${JSON.stringify(args.action)}`)
+    if (!['show', 'set', 'reset', 'metrics'].includes(args.action)) {
+      throw new Error(`action must be show, metrics, set or reset; got ${JSON.stringify(args.action)}`)
+    }
+    // Counters answer even when this profile exposes no row for the plugin.
+    if (args.action === 'metrics') {
+      const metrics = telemetry.snapshot()
+      return { exposed: false, namespaces: [], revision: -1, value: null, changed: false, metrics, note: 'process-lifetime counters; nothing is sent anywhere' }
     }
     const forms = await service.describe()
     const row = settingsRow(forms)
@@ -1423,6 +1442,10 @@ function renderSettings(value) {
         verify: args.expect,
         confirm: args.confirm,
       })
+      if (result.verified === false) {
+        telemetry.bump('execute.unverified')
+        telemetry.fail('execute.unverified', { code: result.ok ? 'expect-false' : 'raised' })
+      }
       return {
         risk: result.risk,
         inferred: result.inferred,
@@ -1549,6 +1572,9 @@ function renderSettings(value) {
           checkpointDir,
           resume: args.resume !== false,
         })
+        telemetry.bump('audit.scans')
+        telemetry.bump('audit.pages', scan.coverage?.pages ?? 0)
+        if (scan.manifest?.resumedFrom || scan.coverage?.checkpoint?.resumed === true) telemetry.bump('audit.resumes')
         const baseline = readBaselineReport(directory, args.baseline)
         const compare = baseline === null
           ? null

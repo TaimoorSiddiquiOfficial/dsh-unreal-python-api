@@ -307,8 +307,10 @@ shows a **Configure** form (the `plugins.bundle.config` slot) with three fields:
 | Excluded workspaces | Roots that never admit it, whatever the mode says |
 
 **Save** writes the profile entry's configuration through the same settings
-service the Host validates; **Reset to defaults** clears the three fields so each
-inherits its schema default. A read-only profile disables every control. A save
+service the Host validates; **Reset to defaults** clears the fields so each
+falls back to its schema default. `unreal_python_settings action: "metrics"` reads
+the same process's counters without touching the row. A read-only profile disables
+every control. A save
 applies to new sessions — a session that is already running keeps the tool list it
 started with.
 

@@ -137,6 +137,16 @@ through the shared client `configForms` service: a single `mutate()` call writes
 refusal instead of silently dropping an edit. When the Host's settings service does
 not serve the row, the page renders read-only and says so instead of disappearing.
 
+### Reading the counters (1.22.1)
+
+`unreal_python_settings` with `action: "metrics"` answers from the plugin process:
+inventory cache hits and misses, Monolith RPC calls, timeouts and expired
+sessions, audit scans/pages/resumes, and execute calls whose expectation did not
+verify. The names are a closed vocabulary and the map is capped; anything past the
+cap is reported as `overflow` instead of being dropped silently. These are
+process-lifetime numbers — a reload starts them again — and they are never
+uploaded anywhere.
+
 ### Changing the configuration without the GUI
 
 `unreal_python_settings` reads the same settings row the card's form edits and

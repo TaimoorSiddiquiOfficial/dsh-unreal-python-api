@@ -803,6 +803,12 @@ assert.deepEqual(settingsWrites[0].ops, [
   { op: 'set', path: ['scope'], value: 'anywhere' },
   { op: 'set', path: ['exclude'], value: ['D:/HOPRELAY'] },
 ], 'set writes exactly the fields it was given')
+
+// The counters answer through the same tool, without touching the settings row.
+const metricsAnswer = await settingsTool.definition.execute({ action: 'metrics' }, { agent: { session: {} } })
+assert.equal(typeof metricsAnswer.metrics.counters, 'object', 'the counters come back as data')
+assert.match(metricsAnswer.note, /process-lifetime counters/, 'the answer says what the numbers are')
+assert.equal(metricsAnswer.changed, false, 'reading metrics writes nothing')
 console.log('settings tool: show + revision-fenced set: OK')
 // --- the execution ladder: the class is enforced, and success is verified ------
 // --- references: the walk is ours, so its depth, caps and cycles are testable ---

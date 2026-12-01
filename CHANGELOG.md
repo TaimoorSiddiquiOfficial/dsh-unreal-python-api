@@ -1,3 +1,15 @@
+## 1.22.1 - 2026-12-01
+
+- **Counters for the things a user can act on.** A new process-lifetime counter
+  set records inventory cache hits and misses, Monolith timeouts and expired
+  sessions, audit pages and resumes, and execute calls whose expectation was not
+  verified. Names are a fixed vocabulary, the map is capped (surplus names are
+  counted as overflow rather than lost), and every method swallows its own
+  failure — telemetry can never break the call it measures.
+- The counters are read with `unreal_python_settings action: "metrics"`, so the
+  model-facing tool count stays at eleven. Nothing is sent anywhere: the values
+  live in the plugin process and reset when it reloads.
+
 ## 1.22.0 - 2026-12-01
 
 - **The audit enumerates once, not 451 times.** `unreal_project_scout` with
