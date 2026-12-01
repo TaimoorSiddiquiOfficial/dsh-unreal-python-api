@@ -27,3 +27,6 @@ jobs:
           node test/smoke.mjs
           node test/client.mjs
           node test/verify-policy.mjs
+          node test/regressions.mjs
+          node test/docstring-parse.mjs
+

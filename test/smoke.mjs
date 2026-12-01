@@ -1167,7 +1167,8 @@ console.log('--- generated test code ---')
 console.log(built.testCode)
 
 // A description can contain the docstring delimiter or a trailing backslash; the
-// generated module must still be one well-formed docstring.
+// generated module must still be one well-formed docstring. The full ast.parse
+// matrix lives in test/docstring-parse.mjs; this is the cheap shape check.
 const escaped = buildToolset({
   toolsetName: 'EscapedDocTools',
   description: 'Toolset with """ inside and a trailing backslash \\',
@@ -1181,8 +1182,9 @@ const escaped = buildToolset({
     },
   ],
 }, new Map())
-assert.ok(escaped.code.includes("'''"), 'hand-written triple quotes are neutralised')
+assert.ok(escaped.code.includes('\\"'), 'every quote is escaped, so no raw delimiter can close the docstring')
 assert.ok(!escaped.code.includes('Does nothing """ badly'), 'the tool docstring keeps no raw delimiter')
+assert.ok(escaped.code.includes('backslash \\\\'), 'a trailing backslash is escaped too')
 console.log('builder: a docstring delimiter in the text cannot break the module: OK')
 console.log('\nSMOKE OK')
 

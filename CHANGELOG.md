@@ -1,6 +1,24 @@
 # Changelog
 
-## 1.16.0 - 2026-12-01
+## 1.16.2 - 2026-12-01
+
+- Every docstring is escaped, not just three of them: the toolset class, the
+  editor-script module and `main()`, the MCP handler summaries and their `Args:`
+  blocks, and the generated test class. `docstringText()` now escapes backslashes
+  and every double quote, so a `"""`, a trailing `\` or a trailing `"` in a
+  description cannot end the string early. `test/docstring-parse.mjs` proves it
+  by running three styles over three awkward strings through CPython's `ast.parse`.
+- The MCP handler module no longer embeds its descriptor JSON in a raw
+  triple-quoted string; it uses a JSON string literal, which is also a valid
+  Python literal and cannot be closed by the descriptor text.
+- `resolveWriteTarget` follows links: a symlink inside the project that points
+  outside it is refused, so an audit report cannot be written outside the project
+  directory. `test/regressions.mjs` creates a junction and proves the refusal.
+- The risk ladder reads the plain destructive forms too: `Path('x').unlink()`,
+  `os.rmdir()`, `shutil.move()`, `__import__('os')…`, `eval`/`exec`/`importlib`,
+  and `getattr(obj, 'delete_asset')(…)` are inferred as R4 instead of R0.
+- `publish.yml` runs a `test` job first (`needs: test`) and both jobs are limited
+  to tag refs, so a manual dispatch from a branch can no longer publish.## 1.16.0 - 2026-12-01
 
 - Aborted calls are their own outcome. A caller signal now cancels the HTTP
   request (`AbortSignal.any`), and the failure is reported as `aborted`, not as
@@ -361,6 +379,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
