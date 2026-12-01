@@ -1,3 +1,23 @@
+## 1.19.0 — 2026-12-01
+
+- `unreal_knowledge_note` gained `action: "test"`: it performs the MCP handshake with a
+  self-hosted Obsidian server, reports whether the key was accepted, lists the exposed
+  tools and says which one it would use to append and to read a note. The mapping comes
+  from each tool's input schema, so a renamed tool is reported instead of guessed.
+- Seven settings: `obsidianUrl`, `obsidianApiKey` (`role('secret')`),
+  `obsidianAuthHeader`, `obsidianAuthScheme`, `obsidianVaultPath`, `obsidianMirror`,
+  `obsidianTimeoutMs`. `obsidianMirror` stays `off`: 1.19.0 writes nothing to the vault.
+- New `lib/mcp-client.js`: the MCP transport, handshake and error vocabulary, now shared
+  with Monolith instead of duplicated; a rejected handshake is retried, never cached, and
+  every message passes through a redactor for registered secrets.
+- `lib/obsidian.js`: settings normalisation, both auth header shapes, an https-only URL
+  policy (localhost excepted), capability discovery and the connection test.
+- A `401` is reported as `auth: "rejected"`, a refused connection as
+  `reachable: false`; the two never collapse into one "not available".
+- New suite `test/obsidian.mjs` (fake MCP server) covers defaults, the vault-path
+  containment, both header shapes, schema-based mapping, a rejected key (with the key
+  absent from the report), an unreachable server and the handshake retry.
+
 ## 1.18.0 - 2026-12-01
 
 - The package now ships the memory-measurement toolkit under `profiling/`, so an

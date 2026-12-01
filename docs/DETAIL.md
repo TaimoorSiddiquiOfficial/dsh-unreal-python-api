@@ -319,3 +319,31 @@ measured, 451 pages, `truncated: false`, 0 failed, 0 duplicates, 4,046 loaded an
 checks (the `BFL_TerritoryLibraries` self-reference, the derived fan-in
 threshold, and where cycle-safety is actually tested) are rendered into the
 report from the same rows by `phaseChecks()`, so they cannot drift from the data.
+
+### The Obsidian connection (1.19.0)
+
+The notes folder on disk stays authoritative; a self-hosted Obsidian MCP server is an
+optional second copy. Nothing in this release writes to the vault: the connection is
+part of `unreal_knowledge_note` as `action: "test"`.
+
+- `obsidianUrl` must be `https` unless the host is localhost. The key is sent as
+  `Authorization: Bearer <key>` or raw in `x-api-key`, chosen by
+  `obsidianAuthHeader`/`obsidianAuthScheme`.
+- The test performs the MCP handshake, calls `tools/list` and maps two capabilities
+  from each tool's input schema: an append tool (a path-like and a content-like
+  parameter, name matching append/add/create/write/save/insert/update) and a read tool
+  (a path-like parameter, name matching read/get/fetch/view/open/show/load). A server
+  that renames its tools still works; one that exposes nothing usable is reported as
+  `append: none` rather than guessed.
+- A `401`/`403` becomes `auth: "rejected"` with the server's own message; a refused
+  connection or a timeout becomes `reason: "disconnected"`/`"timeout"` with
+  `reachable: false`. The two are never conflated.
+- The key is a `role('secret')` setting: the settings service redacts it from values
+  and schema defaults, and every error string this plugin produces passes through
+  `redact()`, so a server that echoes the key cannot print it.
+- The transport is the same `lib/mcp-client.js` client Monolith uses, including the
+  rule that a rejected handshake is retried instead of cached.
+
+Live evidence for the shape it targets: `https://notes-api.hoptrendy.io/mcp` answers
+HTTP 401 to an unauthenticated call, and the test reports every unauthenticated
+server with `auth: "rejected"` rather than pretending it is offline.

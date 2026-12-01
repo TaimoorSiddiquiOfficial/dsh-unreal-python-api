@@ -20,7 +20,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_engine_detect` | Three separate answers — the `.uproject` association, the installation's `Build.version`, the running editor — plus documentation coverage and every conflict between them. |
 | `unreal_project_inspect` | Read-only module, plugin and source inventory, plus the asset/symbol/tag counts the running editor indexed through Monolith, each labelled with its provenance. |
 | `unreal_project_scout` | Read the project index: `type` lists assets of one class, `search` runs full-text search (optional `assetClass`), `references` traces `depends_on`/`referenced_by` and can walk `depth` 1-3 in one `direction`, `audit` pages a read-only dependency/size audit of a whole scope, `stats` returns counts and index health. Read-only; a stopped editor is an outage, not an empty project. |
-| `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), or read one note back. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
+| `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), read one note back, or `test` a self-hosted Obsidian MCP server. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 | `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`) with one revision-fenced write, or report that the profile exposes no form. |
 
@@ -163,6 +163,13 @@ with paths relative to the Unreal project root — see `profiling/README.md`.
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
 | `knowledgeEnabled` | `true` | Offer `unreal_knowledge_note`; the layer is off while this is false. |
 | `knowledgeDir` | the platform notes folder | Where notes are appended. The path must stay inside this directory, checked twice (plain and after following links). |
+| `obsidianUrl` | `''` | MCP endpoint of a self-hosted Obsidian server, for example `https://notes-api.hoptrendy.io/mcp`. Empty keeps notes local only. |
+| `obsidianApiKey` | `''` | Key for that server, stored as a secret and never printed. The server answers 401 without it. |
+| `obsidianAuthHeader` | `Authorization` | `Authorization` (sent as `Bearer <key>`) or `x-api-key` (sent raw). |
+| `obsidianAuthScheme` | `Bearer` | Prefix used with the `Authorization` header; an empty value sends the key raw. |
+| `obsidianVaultPath` | `DSH/Unreal` | Folder inside the vault where mirrored notes go. |
+| `obsidianMirror` | `off` | `off` keeps notes local. `append` and `readwrite` are reserved for 1.19.1 and 1.19.2 and do nothing yet. |
+| `obsidianTimeoutMs` | `10000` | How long to wait for the vault, 1000–60000 ms. |
 
 This schema is also the GUI. DSH projects a plugin's `Config` into a form on the
 plugin's own page (Web sidebar → **Plugins** → this bundle), with each field's
@@ -319,9 +326,22 @@ folder and writes the note:
 | Linux | `$XDG_DATA_HOME/dsh-unreal-python-api/knowledge` (falls back to `~/.local/share`) |
 
 Point `knowledgeDir` at a folder inside an Obsidian vault to keep both tools on the
-same Markdown files; nothing here talks to Obsidian or scans the vault. The layer
-is independent of the editor: notes work while Monolith is unreachable. Set
-`knowledgeEnabled: false` (or use **Plugins → dsh-unreal-python-api →
+same Markdown files. The local folder stays authoritative: notes work while Monolith
+is unreachable, and nothing scans the vault.
+
+**Optional remote mirror.** Set `obsidianUrl` and `obsidianApiKey` to reach a
+self-hosted Obsidian MCP server (for example
+`https://notes-api.hoptrendy.io/mcp`), then call `unreal_knowledge_note` with
+`action: "test"`. It reports whether the key was accepted, which tools the server
+exposes and which one it would use to append and to read a note — the mapping comes
+from each tool's input schema, so a renamed tool is reported instead of guessed. The
+key is a secret field: the settings service keeps it out of values and schema
+defaults, and every error this plugin prints is scrubbed. In 1.19.0 the mirror writes
+nothing; `obsidianMirror` stays `off`, so installing this release changes no
+behaviour. A `401` is reported as an auth problem, never as "unreachable", and a
+cleartext `http://` URL is refused unless the host is localhost.
+
+Set `knowledgeEnabled: false` (or use **Plugins → dsh-unreal-python-api →
 Configuration → Knowledge storage**) to make every read and write refuse.
 Containment is checked twice — lexically and after following links — so neither a
 `..` note name nor a junction/symlink inside the folder can write outside it.

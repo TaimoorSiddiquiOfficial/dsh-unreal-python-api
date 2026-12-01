@@ -151,3 +151,9 @@ to tell "wrong header" from "wrong key" from "route missing" without such a repo
    plugin appends, because that is the only content it can hash and de-duplicate.)
 4. Is the "default folder if it exists" rule meant as *always keep local*, or should the remote
    become the primary store once configured? (Plan assumes local stays primary.)
+
+## Status
+
+- **1.19.0 shipped** (2026-12-01): `lib/mcp-client.js`, `lib/obsidian.js`, the seven
+  settings, `action: "test"`, and `test/obsidian.mjs`. Nothing writes to the vault yet.
+- Next: 1.19.1 mirrors an append (`append`), 1.19.2 adds read-through (`readwrite`).

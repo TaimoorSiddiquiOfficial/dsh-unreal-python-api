@@ -33,6 +33,7 @@ import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote } from './lib/knowledge.js'
+import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection } from './lib/obsidian.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -118,6 +119,42 @@ export const Config = z.object({
     .string()
     .default(defaultKnowledgeDirectory())
     .description(`Directory for append-only Markdown notes, for example a folder inside an Obsidian vault. Defaults to ${defaultKnowledgeDirectory()} and is created on the first append.`)
+    .volatile(),
+  obsidianUrl: z
+    .string()
+    .default('')
+    .description('MCP endpoint of a self-hosted Obsidian server, for example https://notes-api.hoptrendy.io/mcp. Empty keeps notes local only.')
+    .volatile(),
+  obsidianApiKey: z
+    .string()
+    .default('')
+    .role('secret')
+    .description('API key for that server. The settings service stores it out of sight and it is never printed; the server answers 401 without it.')
+    .volatile(),
+  obsidianAuthHeader: z
+    .string()
+    .default('Authorization')
+    .description('Header the server expects the key in: Authorization (sent as "Bearer <key>") or x-api-key (sent raw).')
+    .volatile(),
+  obsidianAuthScheme: z
+    .string()
+    .default('Bearer')
+    .description('Scheme prefixed to the key when obsidianAuthHeader is Authorization. An empty value sends the key raw.')
+    .volatile(),
+  obsidianVaultPath: z
+    .string()
+    .default(DEFAULT_OBSIDIAN_VAULT_PATH)
+    .description('Folder inside the vault where mirrored notes go. Empty means the vault root.')
+    .volatile(),
+  obsidianMirror: z
+    .union(MIRROR_MODES.map((mode) => z.const(mode)))
+    .default('off')
+    .description('off keeps notes local; append will mirror each append to the vault in the next release; readwrite is reserved.')
+    .volatile(),
+  obsidianTimeoutMs: z
+    .number()
+    .default(DEFAULT_OBSIDIAN_TIMEOUT_MS)
+    .description('Milliseconds to wait for the vault, from 1000 to 60000.')
     .volatile(),
   monolithUrl: z
     .string()
@@ -1475,7 +1512,7 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append or read.' },
+      action: { type: 'string', required: true, description: 'append, read or test. "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
@@ -1494,29 +1531,55 @@ function renderSettings(value) {
           truncated: { type: 'boolean' },
           content: nullableString(),
           note: nullableString(),
+          remote: { type: 'json' },
         },
       },
       render: (_args, value) => {
         const lines = [`${value.action} ${value.path} (${value.bytes} bytes${value.created ? ', created' : ''}${value.truncated ? ', truncated' : ''})`]
         if (value.content) lines.push(value.content.slice(0, 2000))
         if (value.note) lines.push(value.note)
+        if (value.remote !== null && typeof value.remote === 'object') {
+          const remote = value.remote
+          if (remote.ok === true) {
+            const server = remote.server ?? {}
+            const append = remote.mapped?.append?.tool ?? 'none'
+            const read = remote.mapped?.read?.tool ?? 'none'
+            lines.push(`remote: ${server.name ?? 'server'} ${server.version ?? ''} — ${remote.tools?.length ?? 0} tool(s), append: ${append}, read: ${read}`)
+            if (append === 'none' || read === 'none') lines.push('remote: one capability is missing, so a mirror would refuse to guess a tool name')
+          } else {
+            lines.push(`remote: ${remote.reason ?? 'failed'}${remote.auth === 'rejected' ? ' (the key was rejected)' : ''} — ${remote.note ?? ''}`)
+          }
+        }
         return [{ type: 'text', text: lines.join('\n') }]
       },
     },
     timeoutMs: 15_000,
     async execute(args) {
+      if (args.action === 'test') {
+        const remote = await testConnection({ config })
+        return {
+          action: 'test',
+          path: '',
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          note: remote.ok ? 'the remote accepted the key' : 'the remote is not usable yet',
+          remote,
+        }
+      }
       const status = knowledgeStatus(config)
       if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       if (args.action === 'append') {
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
-        return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended' }
+        return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: null }
       }
       if (args.action === 'read') {
         const result = await readNote({ root, name: args.name })
-        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, note: null }
+        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, note: null, remote: null }
       }
-      throw new Error('action must be append or read')
+      throw new Error('action must be append, read or test')
     },
   }))
 
