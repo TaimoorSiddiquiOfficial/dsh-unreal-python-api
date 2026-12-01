@@ -22,11 +22,28 @@ window.__ModuleLoader__.load({
     /** The bundle package name used as the `plugins.bundle.config` key. */
     const PACKAGE_NAME = 'dsh-unreal-python-api';
     const SCOPES = ['anywhere', 'unreal-project', 'workspaces'];
+    /** Auth header shapes the self-hosted Obsidian server accepts. */
+    const AUTH_HEADERS = ['Authorization', 'x-api-key'];
+    /** What a knowledge write may do with the vault. */
+    const MIRROR_MODES = ['off', 'append', 'readwrite'];
     /** Namespace candidates, in order: the bundle row id, then the legacy row id. */
     const FORM_IDS = [NAMESPACE, 'unreal-python-api'];
     /** Shown while the Host serves no form for this plugin yet. */
     const UNSERVED_SNAPSHOT = {
-      value: { scope: 'anywhere', workspaces: [], exclude: [], knowledgeEnabled: true, knowledgeDir: '' },
+      value: {
+        scope: 'anywhere',
+        workspaces: [],
+        exclude: [],
+        knowledgeEnabled: true,
+        knowledgeDir: '',
+        obsidianUrl: '',
+        obsidianApiKey: '',
+        obsidianAuthHeader: 'Authorization',
+        obsidianAuthScheme: 'Bearer',
+        obsidianVaultPath: 'DSH/Unreal',
+        obsidianMirror: 'off',
+        obsidianTimeoutMs: 10000,
+      },
       revision: -1,
       writable: false,
     };
@@ -69,6 +86,29 @@ window.__ModuleLoader__.load({
       if (typeof draft.knowledgeDir === 'string') {
         ops.push({ op: 'set', path: ['knowledgeDir'], value: draft.knowledgeDir.trim() });
       }
+      // Obsidian is optional: write only what the draft carries, and never send an
+      // empty key — that would clear a key the user already stored.
+      if (typeof draft.obsidianUrl === 'string') {
+        ops.push({ op: 'set', path: ['obsidianUrl'], value: draft.obsidianUrl.trim() });
+      }
+      if (typeof draft.obsidianApiKey === 'string' && draft.obsidianApiKey.trim().length > 0) {
+        ops.push({ op: 'set', path: ['obsidianApiKey'], value: draft.obsidianApiKey.trim() });
+      }
+      if (typeof draft.obsidianAuthHeader === 'string') {
+        ops.push({ op: 'set', path: ['obsidianAuthHeader'], value: draft.obsidianAuthHeader });
+      }
+      if (typeof draft.obsidianAuthScheme === 'string') {
+        ops.push({ op: 'set', path: ['obsidianAuthScheme'], value: draft.obsidianAuthScheme.trim() });
+      }
+      if (typeof draft.obsidianVaultPath === 'string') {
+        ops.push({ op: 'set', path: ['obsidianVaultPath'], value: draft.obsidianVaultPath.trim() });
+      }
+      if (MIRROR_MODES.includes(draft.obsidianMirror)) {
+        ops.push({ op: 'set', path: ['obsidianMirror'], value: draft.obsidianMirror });
+      }
+      if (Number.isFinite(Number(draft.obsidianTimeoutMs))) {
+        ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(draft.obsidianTimeoutMs) });
+      }
       return ops;
     }
 
@@ -80,6 +120,13 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['exclude'] },
         { op: 'unset', path: ['knowledgeEnabled'] },
         { op: 'unset', path: ['knowledgeDir'] },
+        { op: 'unset', path: ['obsidianUrl'] },
+        { op: 'unset', path: ['obsidianApiKey'] },
+        { op: 'unset', path: ['obsidianAuthHeader'] },
+        { op: 'unset', path: ['obsidianAuthScheme'] },
+        { op: 'unset', path: ['obsidianVaultPath'] },
+        { op: 'unset', path: ['obsidianMirror'] },
+        { op: 'unset', path: ['obsidianTimeoutMs'] },
       ];
     }
 
@@ -132,13 +179,21 @@ window.__ModuleLoader__.load({
         );
 
         const values = snapshot.value ?? {};
-        const [draft, setDraft] = React.useState({
+        const draftOf = (values) => ({
           scope: values.scope ?? 'anywhere',
           workspaces: formatLines(values.workspaces),
           exclude: formatLines(values.exclude),
           knowledgeEnabled: values.knowledgeEnabled !== false,
           knowledgeDir: values.knowledgeDir ?? '',
+          obsidianUrl: values.obsidianUrl ?? '',
+          obsidianApiKey: '',
+          obsidianAuthHeader: values.obsidianAuthHeader ?? 'Authorization',
+          obsidianAuthScheme: values.obsidianAuthScheme ?? 'Bearer',
+          obsidianVaultPath: values.obsidianVaultPath ?? 'DSH/Unreal',
+          obsidianMirror: MIRROR_MODES.includes(values.obsidianMirror) ? values.obsidianMirror : 'off',
+          obsidianTimeoutMs: Number(values.obsidianTimeoutMs ?? 10000),
         });
+        const [draft, setDraft] = React.useState(draftOf(values));
         const [dirty, setDirty] = React.useState(false);
         const [busy, setBusy] = React.useState(false);
         const [message, setMessage] = React.useState('');
@@ -146,14 +201,7 @@ window.__ModuleLoader__.load({
         // Adopt Host values again after a save, a reset, or an outside edit.
         React.useEffect(() => {
           if (dirty) return;
-          const next = snapshot.value ?? {};
-          setDraft({
-            scope: next.scope ?? 'anywhere',
-            workspaces: formatLines(next.workspaces),
-            exclude: formatLines(next.exclude),
-            knowledgeEnabled: next.knowledgeEnabled !== false,
-            knowledgeDir: next.knowledgeDir ?? '',
-          });
+          setDraft(draftOf(snapshot.value ?? {}));
         }, [snapshot.revision, dirty]);
 
         if (props.view === 'summary') {
@@ -275,6 +323,115 @@ window.__ModuleLoader__.load({
               'Use default location',
             ),
           ),
+          h('h3', { style: { margin: '18px 0 6px', fontSize: 13 } }, 'Obsidian connection (optional)'),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-url' }, 'MCP endpoint URL'),
+          h('input', {
+            id: 'upapi-obsidian-url',
+            type: 'text',
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianUrl,
+            placeholder: 'https://notes-api.example.com/mcp',
+            disabled: busy || !snapshot.writable,
+            spellCheck: false,
+            onChange: (event) => edit({ obsidianUrl: event.target.value }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'Your self-hosted Obsidian MCP server. Leave it empty to keep the integration off. '
+            + 'The local knowledge folder above stays the authority; this endpoint is an optional mirror.',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-key' }, 'API key'),
+          h('input', {
+            id: 'upapi-obsidian-key',
+            type: 'password',
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianApiKey,
+            placeholder: values.obsidianApiKey === undefined ? 'not stored' : 'stored — type a new key to replace it',
+            autoComplete: 'off',
+            disabled: busy || !snapshot.writable,
+            onChange: (event) => edit({ obsidianApiKey: event.target.value }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'Stored as a secret: it is never sent back to this page, so an empty field keeps the saved key. '
+            + 'Use action "test" on the knowledge tool to check it against the server.',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-header' }, 'Auth header'),
+          h(
+            'select',
+            {
+              id: 'upapi-obsidian-header',
+              style: { ...field, marginBottom: 6 },
+              value: draft.obsidianAuthHeader,
+              disabled: busy || !snapshot.writable,
+              onChange: (event) => edit({ obsidianAuthHeader: event.target.value }),
+            },
+            AUTH_HEADERS.map((header) => h('option', { key: header, value: header }, header)),
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-scheme' }, 'Auth scheme (Authorization only)'),
+          h('input', {
+            id: 'upapi-obsidian-scheme',
+            type: 'text',
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianAuthScheme,
+            placeholder: 'Bearer',
+            disabled: busy || !snapshot.writable,
+            spellCheck: false,
+            onChange: (event) => edit({ obsidianAuthScheme: event.target.value }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'x-api-key sends the key as the raw header value; Authorization sends "<scheme> <key>". '
+            + 'A local Obsidian REST server usually wants x-api-key.',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-vault' }, 'Vault folder for mirrored notes'),
+          h('input', {
+            id: 'upapi-obsidian-vault',
+            type: 'text',
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianVaultPath,
+            placeholder: 'DSH/Unreal',
+            disabled: busy || !snapshot.writable,
+            spellCheck: false,
+            onChange: (event) => edit({ obsidianVaultPath: event.target.value }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'Relative to the vault root; a name with ".." is refused. Nothing is written yet while the mirror mode is off.',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-mirror' }, 'Mirror mode'),
+          h(
+            'select',
+            {
+              id: 'upapi-obsidian-mirror',
+              style: { ...field, marginBottom: 6 },
+              value: draft.obsidianMirror,
+              disabled: busy || !snapshot.writable,
+              onChange: (event) => edit({ obsidianMirror: event.target.value }),
+            },
+            MIRROR_MODES.map((mode) => h('option', { key: mode, value: mode }, mode)),
+          ),
+          h(
+            'p',
+            { style: hint },
+            'off = local only (1.19.x writes nothing to the vault). append and readwrite arrive in the next release.',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-timeout' }, 'Request timeout (ms)'),
+          h('input', {
+            id: 'upapi-obsidian-timeout',
+            type: 'number',
+            min: 1000,
+            max: 60000,
+            step: 500,
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianTimeoutMs,
+            disabled: busy || !snapshot.writable,
+            onChange: (event) => edit({ obsidianTimeoutMs: Number(event.target.value) }),
+          }),
           h(
             'div',
             { style: row },
@@ -319,7 +476,7 @@ window.__ModuleLoader__.load({
         }, page));
       },
       /** Test seam: the pure helpers and slot identity, asserted by test/client.mjs. */
-      internals: { NAMESPACE, PACKAGE_NAME, FORM_IDS, SCOPES, parseLines, formatLines, buildOps, resetOps },
+      internals: { NAMESPACE, PACKAGE_NAME, FORM_IDS, SCOPES, AUTH_HEADERS, MIRROR_MODES, parseLines, formatLines, buildOps, resetOps },
     };
   },
 });

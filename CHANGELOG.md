@@ -1,3 +1,13 @@
+## 1.20.0 — 2026-12-01
+
+- The plugin card finally renders the Obsidian fields. The Configuration section is
+  this plugin's own form, not a page generated from the schema, so the seven settings
+  added in 1.19.1 were reachable only through `unreal_python_settings` until now.
+  The page gained an "Obsidian connection (optional)" section: endpoint URL, API key
+  (a password field that starts empty and never receives the stored value), auth header
+  and scheme, vault folder, mirror mode and request timeout.
+- An empty key field never overwrites a stored key; the mirror mode only accepts the
+  three documented values; `Reset to defaults` now clears the Obsidian fields too.
 ## 1.19.1 — 2026-12-01
 
 - `unreal_knowledge_note` gained `action: "test"`: it performs the MCP handshake with a

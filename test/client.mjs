@@ -107,6 +107,13 @@ assert.deepEqual(resetOps(), [
   { op: 'unset', path: ['exclude'] },
   { op: 'unset', path: ['knowledgeEnabled'] },
   { op: 'unset', path: ['knowledgeDir'] },
+  { op: 'unset', path: ['obsidianUrl'] },
+  { op: 'unset', path: ['obsidianApiKey'] },
+  { op: 'unset', path: ['obsidianAuthHeader'] },
+  { op: 'unset', path: ['obsidianAuthScheme'] },
+  { op: 'unset', path: ['obsidianVaultPath'] },
+  { op: 'unset', path: ['obsidianMirror'] },
+  { op: 'unset', path: ['obsidianTimeoutMs'] },
 ])
 // A draft that carries the knowledge fields writes them; one that does not must
 // never switch the layer off by omission.
@@ -122,6 +129,36 @@ assert.deepEqual(knowledgeOps.slice(3), [
   { op: 'set', path: ['knowledgeDir'], value: 'D:/Notes/Unreal' },
 ])
 assert.equal(buildOps({ scope: 'anywhere', workspaces: '', exclude: '' }).length, 3)
+// The Obsidian fields are written only when the draft carries them, and an empty
+// key must never clear a stored one.
+const obsidianOps = buildOps({
+  scope: 'anywhere',
+  workspaces: '',
+  exclude: '',
+  obsidianUrl: ' https://notes-api.example.com/mcp ',
+  obsidianApiKey: '',
+  obsidianAuthHeader: 'x-api-key',
+  obsidianAuthScheme: 'Bearer',
+  obsidianVaultPath: ' DSH/Unreal ',
+  obsidianMirror: 'off',
+  obsidianTimeoutMs: 15000,
+})
+assert.deepEqual(obsidianOps.slice(3), [
+  { op: 'set', path: ['obsidianUrl'], value: 'https://notes-api.example.com/mcp' },
+  { op: 'set', path: ['obsidianAuthHeader'], value: 'x-api-key' },
+  { op: 'set', path: ['obsidianAuthScheme'], value: 'Bearer' },
+  { op: 'set', path: ['obsidianVaultPath'], value: 'DSH/Unreal' },
+  { op: 'set', path: ['obsidianMirror'], value: 'off' },
+  { op: 'set', path: ['obsidianTimeoutMs'], value: 15000 },
+])
+const withKey = buildOps({
+  scope: 'anywhere',
+  workspaces: '',
+  exclude: '',
+  obsidianApiKey: '  secret-value  ',
+})
+assert.deepEqual(withKey.slice(3), [{ op: 'set', path: ['obsidianApiKey'], value: 'secret-value' }])
+assert.equal(buildOps({ scope: 'anywhere', workspaces: '', exclude: '', obsidianMirror: 'sideways' }).length, 3)
 console.log('client: draft to atomic write ops: OK')
 
 // --- slot registration -----------------------------------------------------
@@ -205,22 +242,34 @@ const selects = findAll(detail, 'select')
 const areas = findAll(detail, 'textarea')
 const buttons = findAll(detail, 'button')
 
-assert.equal(selects.length, 1)
+assert.equal(selects.length, 3, 'scope, the auth header and the mirror mode')
 assert.equal(selects[0].props.value, 'workspaces')
 assert.deepEqual(
   selects[0].props.children.flat().map((option) => option.props.value),
   ['anywhere', 'unreal-project', 'workspaces'],
 )
+assert.deepEqual(
+  selects[1].props.children.flat().map((option) => option.props.value),
+  ['Authorization', 'x-api-key'],
+)
+assert.equal(selects[2].props.value, 'off')
 assert.equal(areas.length, 2, 'workspaces and exclude are both editable')
 assert.equal(areas[0].props.value, 'D:/Projects/MyGame')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
 assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
 const inputs = findAll(detail, 'input')
-assert.equal(inputs.length, 2, 'the knowledge switch and the folder field')
+assert.equal(inputs.length, 7, 'the knowledge switch and folder, then five Obsidian controls')
 assert.equal(inputs[0].props.type, 'checkbox')
 assert.equal(inputs[0].props.checked, true)
 assert.equal(inputs[1].props.type, 'text')
 assert.equal(inputs[1].props.value, 'C:/Users/Example/AppData/Local/dsh-unreal-python-api/knowledge')
+assert.equal(inputs[2].props.type, 'text', 'the endpoint URL')
+assert.equal(inputs[3].props.type, 'password', 'the key is never echoed back')
+assert.equal(inputs[3].props.value, '', 'the stored key does not come back to the page')
+assert.equal(inputs[4].props.value, 'Bearer')
+assert.equal(inputs[5].props.value, 'DSH/Unreal')
+assert.equal(inputs[6].props.type, 'number')
+assert.equal(inputs[6].props.value, 10000)
 console.log('client: page view fields and controls: OK')
 
 // A read-only profile must disable the write controls.
