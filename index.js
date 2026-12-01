@@ -134,6 +134,9 @@ export const Config = z.object({
 /** Largest row count any tool returns, whatever a caller asks for. */
 const ROW_CEILING = 200
 
+/** How many symbols one `unreal_python_syntax` call reads (each one is a page fetch). */
+const MAX_SYNTAX_SYMBOLS = 25
+
 /**
  * Resolve a requested row cap.
  * @param {number | undefined} requested Caller value.
@@ -536,21 +539,31 @@ export function apply(ctx, config) {
       const { inventory: api } = current
       const requested = [...new Set((args.symbols ?? []).map((symbol) => String(symbol).trim()).filter((symbol) => symbol !== ''))]
       if (requested.length === 0) throw new Error('symbols must contain at least one symbol name')
+      const capped = requested.slice(0, MAX_SYNTAX_SYMBOLS)
       const entries = []
       const unresolved = []
-      const reads = requested.map(async (symbol) => {
+      for (const symbol of requested.slice(MAX_SYNTAX_SYMBOLS)) {
+        unresolved.push({ symbol, reason: `only the first ${MAX_SYNTAX_SYMBOLS} symbols are read in one call; pass this one in a second call` })
+      }
+      const reads = capped.map(async (symbol) => {
         const position = api.index.get(symbol)
         if (position === undefined) {
           unresolved.push({ symbol, reason: `not in the Unreal Python ${current.version} inventory` })
           return null
         }
-        return readSymbolDoc({
-          docBaseUrl,
-          symbol,
-          uri: api.uris[position],
-          kind: friendlyKind(api.kinds[position]),
-          timeoutMs: fetchTimeoutMs,
-        })
+        try {
+          return await readSymbolDoc({
+            docBaseUrl,
+            symbol,
+            uri: api.uris[position],
+            kind: friendlyKind(api.kinds[position]),
+            timeoutMs: fetchTimeoutMs,
+          })
+        } catch (error) {
+          // One slow or broken page must not lose the symbols that did answer.
+          unresolved.push({ symbol, reason: error?.message ?? String(error) })
+          return null
+        }
       })
       for (const read of await Promise.all(reads)) if (read !== null) entries.push(read)
       return { apiVersion: current.version, entries, unresolved }

@@ -1,0 +1,29 @@
+# Runs the three local suites on every push and pull request, so a change cannot
+# land on a green tag while its tests are red on another platform.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Prove the suites still pass
+        run: |
+          node --check index.js
+          node --check client.js
+          node test/smoke.mjs
+          node test/client.mjs
+          node test/verify-policy.mjs

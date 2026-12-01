@@ -1,6 +1,25 @@
 # Changelog
 
-## 1.15.2 - 2026-12-01
+## 1.16.0 - 2026-12-01
+
+- Aborted calls are their own outcome. A caller signal now cancels the HTTP
+  request (`AbortSignal.any`), and the failure is reported as `aborted`, not as
+  "the editor is not answering".
+- Path matching folds `..` segments and keeps its case on Linux, so a workspace
+  root is not silently admitted or refused by spelling.
+- `findProjectFile` walks up to the project root instead of looking only at the
+  directory it was given.
+- Text that goes inside a Python docstring cannot close it any more: triple
+  quotes become single ones and backslashes are escaped.
+- A note is cut by bytes, not characters, when it exceeds the read cap.
+- One documentation page is fetched once even when several symbols are read from it.
+- `unreal_python_syntax` reads at most 25 symbols per call and reports every
+  skipped or failed symbol individually instead of failing the whole call.
+- The npm package no longer ships `test/`, and `engines.node` is `>=20.3` because
+  `AbortSignal.any` needs it.
+- New: `npm test` runs all three suites; a CI workflow runs them on every push
+  and pull request for Node 20 and 22 on Linux and Windows; `SECURITY.md` names
+  the trust boundary.## 1.15.2 - 2026-12-01
 
 - The 1.15.1 CI run failed on one assertion that assumed Windows path syntax: `D:/elsewhere` is not absolute on Linux, so the outside-target case now uses the platform temp directory with `path.join`. No shipped behaviour changed; 1.15.1 was never published.
 
@@ -342,6 +361,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 

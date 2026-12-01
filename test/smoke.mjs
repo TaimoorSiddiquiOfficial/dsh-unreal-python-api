@@ -1165,6 +1165,27 @@ console.log('\n--- generated toolset code ---')
 console.log(built.code)
 console.log('--- generated test code ---')
 console.log(built.testCode)
+
+// A description can contain the docstring delimiter or a trailing backslash; the
+// generated module must still be one well-formed docstring.
+const escaped = buildToolset({
+  toolsetName: 'EscapedDocTools',
+  description: 'Toolset with """ inside and a trailing backslash \\',
+  tools: [
+    {
+      name: 'noop_tool',
+      description: 'Does nothing """ badly \\',
+      parameters: [],
+      returns: 'None',
+      symbols: [],
+    },
+  ],
+}, new Map())
+assert.ok(escaped.code.includes("'''"), 'hand-written triple quotes are neutralised')
+assert.ok(!escaped.code.includes('Does nothing """ badly'), 'the tool docstring keeps no raw delimiter')
+console.log('builder: a docstring delimiter in the text cannot break the module: OK')
 console.log('\nSMOKE OK')
+
+
 
 

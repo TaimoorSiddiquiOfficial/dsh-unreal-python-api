@@ -1,6 +1,6 @@
 {
   "name": "dsh-unreal-python-api",
-  "version": "1.15.2",
+  "version": "1.16.0",
   "type": "module",
   "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and tool scaffolding in four styles (ToolsetRegistry toolset, editor script, MCP tool descriptors, DSH defineTool module).",
   "license": "MIT",
@@ -17,7 +17,7 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.3"
   },
   "exports": {
     ".": "./index.js",
@@ -32,7 +32,6 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
-    "test",
     "icon.svg",
     "README.md",
     "LICENSE",
@@ -59,5 +58,8 @@
   "homepage": "https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api#readme",
   "bugs": {
     "url": "https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api/issues"
+  },
+  "scripts": {
+    "test": "node test/smoke.mjs && node test/client.mjs && node test/verify-policy.mjs"
   }
 }
