@@ -1221,13 +1221,30 @@ function settingsOps(args) {
   return ops
 }
 
+/**
+ * The row value with every secret field replaced by a presence marker.
+ *
+ * `describe()` hands the stored value back verbatim in this build, so printing
+ * it would put the Obsidian key into the transcript. A boolean is enough for a
+ * reader to know the key is set.
+ */
+function maskSettingsValue(value) {
+  if (value === null || typeof value !== 'object') return value
+  const masked = { ...value }
+  if (typeof masked.obsidianApiKey === 'string') {
+    masked.obsidianApiKeySet = masked.obsidianApiKey !== ''
+    masked.obsidianApiKey = masked.obsidianApiKey === '' ? '' : '***'
+  }
+  return masked
+}
+
 /** Renderer for the settings tool. */
 function renderSettings(value) {
   const lines = [value.exposed ? 'settings: the profile exposes this row' : 'settings: the profile does not expose this row']
   if (value.namespaces.length > 0) lines.push(`namespaces: ${value.namespaces.join(', ')}`)
   if (value.revision >= 0) lines.push(`revision: ${value.revision}`)
   if (value.changed) lines.push('written: yes')
-  if (value.value !== null) lines.push(`value: ${JSON.stringify(value.value)}`)
+  if (value.value !== null) lines.push(`value: ${JSON.stringify(maskSettingsValue(value.value))}`)
   if (value.note) lines.push(value.note)
   return lines.join('\n')
 }
@@ -1291,7 +1308,7 @@ function renderSettings(value) {
         exposed: true,
         namespaces: [row.ns],
         revision: row.revision,
-        value: row.value,
+        value: maskSettingsValue(row.value),
         changed: false,
         note: `auto-generated page: ${row.autoGenerate}`,
       }

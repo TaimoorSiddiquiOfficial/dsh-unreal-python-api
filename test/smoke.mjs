@@ -1345,6 +1345,21 @@ assert.ok(escaped.code.includes('\\"'), 'every quote is escaped, so no raw delim
 assert.ok(!escaped.code.includes('Does nothing """ badly'), 'the tool docstring keeps no raw delimiter')
 assert.ok(escaped.code.includes('backslash \\\\'), 'a trailing backslash is escaped too')
 console.log('builder: a docstring delimiter in the text cannot break the module: OK')
+// --- the MCP transport must read both a JSON body and an SSE stream ----------
+{
+  const { decodeMessage } = await import('../lib/mcp-client.js')
+  const plain = decodeMessage('{"jsonrpc":"2.0","id":7,"result":{"ok":true}}')
+  assert.equal(plain.id, 7)
+  assert.equal(plain.result.ok, true)
+
+  const streamed = decodeMessage('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/x"}\n\ndata: {"jsonrpc":"2.0","id":9,"result":{"protocolVersion":"2025-06-18"}}\n\n')
+  assert.equal(streamed.id, 9, 'the reply with an id wins over a notification')
+  assert.equal(streamed.result.protocolVersion, '2025-06-18')
+  assert.throws(() => decodeMessage('event: ping\n\n'), /no data: line/)
+  assert.throws(() => decodeMessage('   '), /empty body/)
+  console.log('transport: a plain body and an SSE stream both decode: OK')
+}
+
 console.log('\nSMOKE OK')
 
 

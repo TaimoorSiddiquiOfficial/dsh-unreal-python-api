@@ -1,3 +1,15 @@
+## 1.20.2 - 2026-12-01
+
+- The MCP client now reads server-sent-events replies. The Obsidian bridge answers a
+  plain initialize with an `event: message` / `data: {...}` stream, and the old
+  `JSON.parse` on the whole body reported a working server as
+  "answered something that is not JSON-RPC". `decodeMessage` accepts both shapes and
+  prefers the message that carries an id.
+- `unreal_python_settings show` masks the Obsidian key. `describe()` returns the
+  stored value verbatim in this build, so the tool now prints `obsidianApiKey: "***"`
+  plus `obsidianApiKeySet: true` instead of the secret.
+- A stored 401 is explained: this Obsidian build wants `Authorization: Bearer <key>`
+  and rejects `x-api-key`; README, DETAIL and the card hint say so.
 ## 1.20.1 — 2026-12-01
 
 - `unreal_python_settings` can now write the seven Obsidian fields too, so the
@@ -480,6 +492,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
