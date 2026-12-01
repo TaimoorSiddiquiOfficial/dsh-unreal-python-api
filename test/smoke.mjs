@@ -320,6 +320,36 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   assert.equal(scanned.coverage.complete, true, 'complete means measured + failed covers discovered')
   assert.equal(scanned.coverage.truncated, false, 'a full scan is not truncated')
 
+  // A3: coverage is counted from the envelope (registered → deduped → measured), and
+  // a page that does not report it makes the metric unknown instead of a guess.
+  const coveredPages = [
+    { mode: 'scan', discovered: 3, offset: 0, rows: [{ assetPath: '/Game/A' }, { assetPath: '/Game/B' }], failed: [], truncated: true, coverage: { scopePaths: 1, registered: 4, deduped: 3, measured: 2, failed: 0 } },
+    { mode: 'scan', discovered: 3, offset: 2, rows: [{ assetPath: '/Game/C' }], failed: [], truncated: false, coverage: { scopePaths: 1, registered: 3, deduped: 3, measured: 1, failed: 0 } },
+  ]
+  const coveredClient = {
+    runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify(coveredPages.shift())}` }] }),
+  }
+  const covered = await auditModule.scanScope({ client: coveredClient, paths: ['/Game'], chunkSize: 2 })
+  assert.equal(covered.coverage.registered, 7, 'registry entries are summed across pages, not taken from one page')
+  assert.equal(covered.coverage.scopePaths, 1, 'the scope path count is recorded')
+  assert.equal(covered.coverage.duplicates, 0, 'duplicates come from the rejected-path list')
+  const uncoveredClient = {
+    runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: 1, offset: 0, rows: [{ assetPath: '/Game/A' }], failed: [], truncated: false })}` }] }),
+  }
+  const uncovered = await auditModule.scanScope({ client: uncoveredClient, paths: ['/Game'], chunkSize: 2 })
+  assert.equal(uncovered.coverage.registered, null, 'a missing registry count is unknown, never zero')
+  console.log('audit: coverage is counted from the envelope: OK')
+
+  const coverageMarkdown = auditModule.renderAuditSummary(
+    auditModule.summarizeAudit([{ assetPath: '/Game/A', assetClass: 'Blueprint', hardDependencies: [], softDependencies: [], referencers: [], fanIn: 0, fanOut: 0, isLoaded: false }], {
+      coverage: { scopePaths: 1, registered: null, deduped: 1, measured: 1, failed: 0, duplicates: 0, pages: 1, complete: true, truncated: false },
+    }),
+    { projectDir: 'D:/Proj', generatedAt: 'now', coverage: { scopePaths: 1, registered: null, deduped: 1, measured: 1, failed: 0, duplicates: 0, pages: 1, complete: true, truncated: false } },
+  )
+  assert.match(coverageMarkdown, /registry entries returned: unknown \(not reported by the envelope\)/, 'an unreported metric is printed as unknown')
+  assert.match(coverageMarkdown, /de-duplicated asset packages: 1/, 'counted values are printed')
+  console.log('audit: an unreported coverage metric prints as unknown: OK')
+
   const resolveClient = {
     runAudit: async () => ({
       output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'resolve', answers: [{ path: '/Game/X', exists: true }, { path: '/Game/Y', exists: false }] })}` }],
@@ -460,6 +490,50 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   assert.equal(truncatedOverlap.bothEdges, 300 + 40 - 12, 'combined edges use the uncapped overlap')
   assert.match(truncatedOverlap.overlapSource, /envelope counters/)
   console.log('audit: overlap comes from the uncapped counters, not the capped lists: OK')
+
+  // A2: self-references are decided per row inside the envelope, before the lists
+  // are capped, so a row whose lists cannot show the self-reference still counts.
+  const selfCounters = auditModule.summarizeAudit(
+    [
+      {
+        assetPath: '/Game/SelfBig',
+        assetClass: 'Blueprint',
+        hardDependencies: ['/Game/A'],
+        hardDependencyCount: 300,
+        softDependencies: [],
+        softDependencyCount: 0,
+        softHardOverlapCount: 0,
+        selfReferenceInDependencies: false,
+        selfReferenceInReferencers: true,
+        fanIn: 1,
+        fanOut: 300,
+        isLoaded: false,
+      },
+      {
+        assetPath: '/Game/SelfHidden',
+        assetClass: 'Blueprint',
+        hardDependencies: [],
+        hardDependencyCount: 0,
+        softDependencies: [],
+        softDependencyCount: 0,
+        softHardOverlapCount: 0,
+        selfReferenceInDependencies: true,
+        selfReferenceInReferencers: false,
+        fanIn: 0,
+        fanOut: 0,
+        isLoaded: false,
+      },
+    ],
+    { fanInThreshold: 25 },
+  )
+  assert.equal(selfCounters.selfReferences.length, 2, 'a self-reference hidden by the cap is still counted')
+  assert.equal(selfCounters.selfReferences.every((row) => row.measuredBy === 'counters'), true, 'the counter path is used, not the lists')
+  assert.equal(
+    selfCounters.selfReferences.some((row) => row.assetPath === '/Game/SelfHidden' && row.inDependencies === true),
+    true,
+    'the dependency-side flag survives an empty list',
+  )
+  console.log('audit: self-references are counted before the lists are capped: OK')
 
   const withResolve = auditModule.summarizeAudit(rows, {
     fanInThreshold: 25,

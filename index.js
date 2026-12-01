@@ -1338,6 +1338,7 @@ function renderSettings(value) {
           counts: { type: 'json' },
           graph: { type: 'json' },
           audit: { type: 'json' },
+        coverage: { type: 'json' },
           summary: { type: 'json' },
           note: nullableString(),
         },
@@ -1404,7 +1405,7 @@ function renderSettings(value) {
         }
         const toCheck = [...dependencyPaths].filter((path) => path.startsWith('/Game/')).sort().slice(0, 3000)
         const answers = toCheck.length > 0 ? await checkPaths({ client: monolith, paths: toCheck }) : new Map()
-        const summary = summarizeAudit(rows, { resolveAnswers: answers })
+        const summary = summarizeAudit(rows, { resolveAnswers: answers, coverage: scan.coverage })
         const generatedAt = new Date().toISOString()
         const written = []
         const outputTarget = resolveWriteTarget({ projectDir: directory, target: args.outputPath, label: 'audit report' })
@@ -1441,7 +1442,7 @@ function renderSettings(value) {
           items: [],
           audit: rows.slice(0, 25),
           summary,
-          note: `${scan.coverage.discovered} discovered, ${rows.length} measured, ${scan.failed.length} failed, ${scan.skipped.length} duplicate(s); complete: ${scan.coverage.complete === true ? 'yes' : 'no'}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
+          note: `${scan.coverage.deduped} discovered, ${rows.length} measured, ${scan.failed.length} failed, ${scan.skipped.length} duplicate(s); complete: ${scan.coverage.complete === true ? 'yes' : 'no'}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
         }
       }
       const assetClass = typeof args.assetClass === 'string'
