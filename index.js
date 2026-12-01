@@ -163,6 +163,11 @@ export const Config = z.object({
     .default('off')
     .description('off keeps notes local; append will mirror each append to the vault in the next release; readwrite is reserved.')
     .volatile(),
+  obsidianAppendTool: z
+    .string()
+    .default('')
+    .description('The one vault tool that may append a note. Empty means sync refuses: a tool that merely looks appendable is not proof it cannot replace a note.')
+    .volatile(),
   obsidianTimeoutMs: z
     .number()
     .default(DEFAULT_OBSIDIAN_TIMEOUT_MS)
@@ -1241,7 +1246,7 @@ function settingsOps(args) {
     return [
       ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'], ['workspaceScopedStorage'],
       ['obsidianUrl'], ['obsidianApiKey'], ['obsidianAuthHeader'], ['obsidianAuthScheme'],
-      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianTimeoutMs'],
+      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianAppendTool'], ['obsidianTimeoutMs'],
     ].map((path) => ({ op: 'unset', path }))
   }
   const ops = []
@@ -1277,14 +1282,12 @@ function settingsOps(args) {
     if (!['off', 'append', 'readwrite'].includes(mode)) {
       throw new Error(`obsidianMirror must be off, append or readwrite; got ${JSON.stringify(mode)}`)
     }
-    // Only "off" is honest today: nothing writes to the remote vault yet, and a
-    // stored "append" would claim an integration that does not exist.
-    if (mode !== 'off') {
-      throw new Error(
-        `not-implemented: obsidianMirror "${mode}" is not available yet. The connection test works and nothing is written to the vault, so keep it off.`,
-      )
-    }
+    // "append" keeps the legacy marker inside the note; "readwrite" arms action:"sync".
     ops.push({ op: 'set', path: ['obsidianMirror'], value: mode })
+  }
+  if (typeof args.obsidianAppendTool === 'string') {
+    const tool = args.obsidianAppendTool.trim()
+    ops.push(tool === '' ? { op: 'unset', path: ['obsidianAppendTool'] } : { op: 'set', path: ['obsidianAppendTool'], value: tool })
   }
   if (Number.isFinite(Number(args.obsidianTimeoutMs))) {
     ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(args.obsidianTimeoutMs) })
@@ -1342,7 +1345,8 @@ function renderSettings(value) {
     obsidianAuthHeader: { type: 'string', description: 'Authorization or x-api-key. The tested Obsidian bridge wants Authorization with the Bearer scheme and rejects x-api-key; other builds may expect x-api-key.' },
     obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
     obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
-    obsidianMirror: { type: 'string', description: 'off, append or readwrite. Only off is implemented today.' },
+    obsidianMirror: { type: 'string', description: 'off, append or readwrite. append keeps the legacy marker; readwrite lets sync reconcile the note with its vault twin.' },
+    obsidianAppendTool: { type: 'string', description: 'The one vault tool allowed to append a note. Empty means sync refuses with capability-unverified.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
   },
   output: {
