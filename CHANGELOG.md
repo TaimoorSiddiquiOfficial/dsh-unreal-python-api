@@ -1,3 +1,8 @@
+## 1.20.3 - 2026-12-01
+
+- The MCP client keeps the session. A stateful server issues `Mcp-Session-Id` with the
+  initialize reply and answers "Bad Request: Server not initialized" to every later
+  call that does not echo it, which is exactly how the Obsidian bridge behaved.
 ## 1.20.2 - 2026-12-01
 
 - The MCP client now reads server-sent-events replies. The Obsidian bridge answers a
@@ -492,6 +497,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
