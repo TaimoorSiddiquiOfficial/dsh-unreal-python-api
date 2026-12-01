@@ -388,7 +388,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
     'a target outside the project is refused',
   )
   assert.throws(
-    () => auditModule.resolveWriteTarget({ projectDir, target: 'D:/elsewhere/report.json' }),
+    () => auditModule.resolveWriteTarget({ projectDir, target: join(tmpdir(), 'upapi-outside-report.json') }),
     /outside the project directory/,
     'an absolute outside target is refused',
   )

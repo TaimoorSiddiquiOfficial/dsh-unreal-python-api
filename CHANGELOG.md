@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.2 - 2026-12-01
+
+- The 1.15.1 CI run failed on one assertion that assumed Windows path syntax: `D:/elsewhere` is not absolute on Linux, so the outside-target case now uses the platform temp directory with `path.join`. No shipped behaviour changed; 1.15.1 was never published.
+
 ## 1.15.1 - 2026-12-01
 
 External review fixes. Every item below was reproduced in the source before it was
@@ -338,6 +342,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
