@@ -431,9 +431,35 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const selfRow = auditModule.summarizeAudit([
     { assetPath: '/Game/Self', isLoaded: true, fanIn: 1, fanOut: 1, hardDependencies: ['/Game/Self'], softDependencies: [], referencers: ['/Game/Self'] },
   ])
-  assert.deepEqual(selfRow.selfReferences, [{ assetPath: '/Game/Self', inDependencies: true, inReferencers: true }], 'a self-reference is listed for review')
+  assert.deepEqual(selfRow.selfReferences, [{ assetPath: '/Game/Self', inDependencies: true, inReferencers: true, measuredBy: 'lists' }], 'a self-reference is listed for review')
   assert.equal(selfRow.notes.some((note) => note.includes('reference themselves')), true, 'a self-reference is explained in the notes')
   console.log('audit: self-references are reported, not silently counted: OK')
+
+  // A1: the overlap is summed from the uncapped counters; the published lists are
+  // for display only, so a truncated list must never silently shrink the overlap.
+  const truncatedOverlap = auditModule.summarizeAudit(
+    [
+      {
+        assetPath: '/Game/Big',
+        assetClass: 'Blueprint',
+        hardDependencies: ['/Game/H1'],
+        hardDependencyCount: 300,
+        softDependencies: ['/Game/S1'],
+        softDependencyCount: 40,
+        softHardOverlapCount: 12,
+        fanIn: 1,
+        fanOut: 340,
+        isLoaded: false,
+      },
+    ],
+    { fanInThreshold: 25 },
+  )
+  assert.equal(truncatedOverlap.hardEdges, 300, 'the hard count comes from the counter, not the one listed path')
+  assert.equal(truncatedOverlap.softEdges, 40, 'the soft count comes from the counter, not the one listed path')
+  assert.equal(truncatedOverlap.overlap, 12, 'the overlap comes from the counter even when the lists cannot show it')
+  assert.equal(truncatedOverlap.bothEdges, 300 + 40 - 12, 'combined edges use the uncapped overlap')
+  assert.match(truncatedOverlap.overlapSource, /envelope counters/)
+  console.log('audit: overlap comes from the uncapped counters, not the capped lists: OK')
 
   const withResolve = auditModule.summarizeAudit(rows, {
     fanInThreshold: 25,
