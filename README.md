@@ -401,6 +401,27 @@ rows without an editor.
 unload anything: candidates are only listed when an asset is loaded *and* has a
 high fan-in, and they carry the evidence, not a verdict.
 
+#### One enumeration, explicit names, and a resume
+
+UE 5.8's Asset Registry has no revision token, and `get_assets_by_path` hands back
+a hash-set order, so an offset is not a stable position. Since 1.22.0 a scan
+first asks for a **manifest** (every package path in scope, sorted and
+de-duplicated, plus a SHA-256 of that list), then measures explicit name batches
+in that order. One enumeration replaces the old per-page re-enumeration — the
+returned `coverage.measures.enumerations` says how many the envelope actually
+performed.
+
+Three parameters follow from that:
+
+| Parameter | Effect |
+|---|---|
+| `checkpoint` | `true` (default) appends each page to `<project>/Saved/UnrealPythonApi/audit/…ndjson` and only then advances the pointer, so a crash costs one page. `false` keeps the scan in memory. The directory is fixed by the plugin, never passed in. |
+| `resume` | `true` continues after the last committed page when the manifest digest matches the checkpoint. Each state reports `resumedFrom.index` and `wasCheckpointResumed`, so nobody has to guess whether a run was partial. |
+| `baseline` | path to an earlier `ASSET_MEMORY_AUDIT.json` **inside the project**. The answer then carries `compare`: added/removed packages, class changes, dependency-growth proxies, disk-byte delta over packages present in both runs. Two different manifest digests are never diffed into one misleading number. |
+
+A scan whose page budget runs out reports `complete: false, truncated: true` —
+a partial report is never dressed up as a finished one.
+
 The plugin still exposes **11 tools** — nine general and two development
 (`tool_builder`, `execute`). `audit` is an *action* of `unreal_project_scout`,
 which now has five (`type`, `stats`, `search`, `references`, `audit`), so adding

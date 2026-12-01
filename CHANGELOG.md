@@ -1,3 +1,31 @@
+## 1.22.0 - 2026-12-01
+
+- **The audit enumerates once, not 451 times.** `unreal_project_scout` with
+  `action: "audit"` now asks for a manifest of the scope (sorted, de-duplicated
+  package paths plus a SHA-256 of that list), then measures explicit name
+  batches in that order. On TDA the same scope went from 451 re-enumerations
+  (40,681,553 registered-asset enumerations for 90,197 rows, 254 s) to a single
+  enumeration; `coverage.measures.enumerations` reports the number instead of
+  leaving it implicit.
+- **An interrupted scan can be resumed.** The envelope appends each page to
+  `<project>/Saved/UnrealPythonApi/audit/…ndjson` and advances its pointer only
+  after the rows are on disk, so a crash costs one page. `checkpoint: false`
+  keeps a scan in memory, `resume: true` continues after the last committed
+  page when the manifest digest matches, and the answer says
+  `resumedFrom.index` plus `wasCheckpointResumed`. A checkpoint whose schema or
+  digest does not match is refused by name, never merged.
+- **A partial scan says so.** Running out of page budget reports
+  `complete: false, truncated: true` with the reason, instead of returning a
+  shorter report that looks finished.
+- **Two runs can be compared.** `baseline` takes an earlier report from inside
+  the project and returns `compare` — added, removed, class changes,
+  dependency-growth proxies and a disk-byte delta over packages present in both
+  runs. Two different manifest digests answer `comparable: false` instead of a
+  misleading diff.
+- New `checkpoint`, `resume` and `baseline` parameters on the scout tool; the
+  checkpoint directory is fixed by the plugin and never accepted from a caller,
+  so a report cannot be pushed outside the project.
+
 ## 1.21.2 - 2026-12-01
 
 - **Empty audit scope**: a scope with zero assets used to hit the "made no progress"

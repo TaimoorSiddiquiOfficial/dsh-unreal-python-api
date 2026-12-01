@@ -312,7 +312,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const pagingClient = {
     runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify(pages.shift())}` }] }),
   }
-  const scanned = await auditModule.scanScope({ client: pagingClient, paths: ['/Game'], chunkSize: 2 })
+  const scanned = await auditModule.scanScope({ useManifest: false, client: pagingClient, paths: ['/Game'], chunkSize: 2 })
   assert.deepEqual(scanned.rows.map((row) => row.assetPath), ['/Game/A', '/Game/B', '/Game/C'], 'pages are merged without duplicates')
   assert.equal(scanned.skipped.length, 1, 'a duplicate path is rejected and counted')
   assert.equal(scanned.failed.length, 1, 'a failed asset is listed, never dropped silently')
@@ -329,7 +329,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const coveredClient = {
     runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify(coveredPages.shift())}` }] }),
   }
-  const covered = await auditModule.scanScope({ client: coveredClient, paths: ['/Game'], chunkSize: 2 })
+  const covered = await auditModule.scanScope({ useManifest: false, client: coveredClient, paths: ['/Game'], chunkSize: 2 })
   assert.equal(covered.coverage.registered, 4, 'registered is the scope size from one page, not a sum')
   assert.equal(covered.coverage.enumerated, 7, 'enumerated is the cost: every page re-reads the same scope')
   assert.equal(covered.coverage.scopePaths, 1, 'the scope path count is recorded')
@@ -337,7 +337,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const uncoveredClient = {
     runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: 1, offset: 0, rows: [{ assetPath: '/Game/A' }], failed: [], truncated: false })}` }] }),
   }
-  const uncovered = await auditModule.scanScope({ client: uncoveredClient, paths: ['/Game'], chunkSize: 2 })
+  const uncovered = await auditModule.scanScope({ useManifest: false, client: uncoveredClient, paths: ['/Game'], chunkSize: 2 })
   assert.equal(uncovered.coverage.registered, null, 'a missing registry count is unknown, never zero')
   console.log('audit: coverage is counted from the envelope: OK')
 
@@ -406,7 +406,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const stalledClient = {
     runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: 5, offset: 0, rows: [], failed: [], truncated: true })}` }] }),
   }
-  await assert.rejects(auditModule.scanScope({ client: stalledClient, paths: ['/Game'] }), (error) => error.code === 'audit-incomplete')
+  await assert.rejects(auditModule.scanScope({ useManifest: false, client: stalledClient, paths: ['/Game'] }), (error) => error.code === 'audit-incomplete')
   console.log('audit: incomplete scans fail with a named code: OK')
 
   const resolveClient = {
@@ -444,12 +444,12 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
       },
     }
   }
-  const clamped = await auditModule.scanScope({ client: clampClient(450), paths: ['/Game'], chunkSize: 500 })
+  const clamped = await auditModule.scanScope({ useManifest: false, client: clampClient(450), paths: ['/Game'], chunkSize: 500 })
   assert.equal(clamped.rows.length, 450, 'a chunk larger than the clamp still measures every asset')
   assert.equal(clamped.coverage.complete, true, 'the clamped scan is complete')
-  const zeroChunk = await auditModule.scanScope({ client: clampClient(450), paths: ['/Game'], chunkSize: 0 })
+  const zeroChunk = await auditModule.scanScope({ useManifest: false, client: clampClient(450), paths: ['/Game'], chunkSize: 0 })
   assert.equal(zeroChunk.rows.length, 450, 'a zero page size falls back instead of crawling')
-  const negativeChunk = await auditModule.scanScope({ client: clampClient(450), paths: ['/Game'], chunkSize: -5 })
+  const negativeChunk = await auditModule.scanScope({ useManifest: false, client: clampClient(450), paths: ['/Game'], chunkSize: -5 })
   assert.equal(negativeChunk.rows.length, 450, 'a negative page size cannot step backwards')
   assert.equal(
     auditModule.buildAuditScript({ paths: ['/Game'], limit: 0 }).includes('\\"limit\\":200'),
@@ -460,7 +460,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
     runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: 5, offset: 0, rows: [], failed: [], truncated: true })}` }] }),
   }
   await assert.rejects(
-    () => auditModule.scanScope({ client: stalled, paths: ['/Game'], chunkSize: 2 }),
+    () => auditModule.scanScope({ useManifest: false, client: stalled, paths: ['/Game'], chunkSize: 2 }),
     /made no progress/,
     'an empty page is an error, not an infinite loop',
   )
@@ -1420,7 +1420,7 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
         : {}
     },
   }
-  const scanned = await scanScope({ client: fakeClient, paths: ['/Game'], chunkSize: 2 })
+  const scanned = await scanScope({ useManifest: false, client: fakeClient, paths: ['/Game'], chunkSize: 2 })
   assert.equal(scanned.rows.length, 3, 'three measured assets')
   assert.equal(scanned.failed.length, 1, 'the failed asset is kept once')
   assert.equal(scanned.coverage.complete, true)
@@ -1435,7 +1435,7 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   ]
   let drift = 0
   const driftClient = { async runAudit() { const page = drifting[drift]; drift += 1; return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify(page)}` }] } } }
-  const drifted = await scanScope({ client: driftClient, paths: ['/Game'], chunkSize: 2 })
+  const drifted = await scanScope({ useManifest: false, client: driftClient, paths: ['/Game'], chunkSize: 2 })
   assert.equal(drifted.coverage.stable, false, 'a changed registry size is not called stable')
   assert.equal(drifted.coverage.discoveryDrift.first, 2)
   assert.equal(drifted.coverage.discoveryDrift.later, 3)
@@ -1447,7 +1447,7 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
       return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify({ mode: 'scan', discovered: 0, offset: 0, rows: [], failed: [] })}` }] }
     },
   }
-  const empty = await scanScope({ client: emptyClient, paths: ['/Game/Empty'], chunkSize: 200 })
+  const empty = await scanScope({ useManifest: false, client: emptyClient, paths: ['/Game/Empty'], chunkSize: 200 })
   assert.equal(empty.rows.length, 0, 'no assets is a valid answer')
   assert.equal(empty.coverage.complete, true, 'zero of zero is complete')
   assert.equal(empty.coverage.truncated, false)
@@ -1488,6 +1488,119 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   assert.ok(written.includes('first block') && written.includes('second block'), 'both blocks are present')
   assert.equal(written.split('\n\n\n').length - 1, 0, 'no doubled blank line from a stale separator')
   console.log('review: failed pages, filtered totals and concurrent appends: OK')
+}
+
+// --- manifest scan: one enumeration, explicit name batches, resumable ----------
+{
+  const { tmpdir } = await import('node:os')
+  const { join: joinPath } = await import('node:path')
+  const audit = await import('../lib/audit.js')
+  const packages = Array.from({ length: 5 }, (_, index) => `/Game/M${index}`)
+  const modes = []
+  const requestOf = (script) => {
+    const match = /_upapi_json\.loads\("((?:[^"\\]|\\.)*)"\)/.exec(script)
+    return JSON.parse(JSON.parse('"' + match[1] + '"'))
+  }
+  const fakeRows = (list) => list.map((path) => ({
+    assetPath: path,
+    assetClass: 'Texture2D',
+    assetClassKnown: true,
+    hardDependencyCount: 1,
+    softDependencyCount: 0,
+    fanIn: 0,
+    isLoaded: true,
+  }))
+  const manifestPayload = () => ({
+    output: [{
+      output: `UPAPI_AUDIT ${JSON.stringify({
+        mode: 'manifest',
+        discovered: packages.length,
+        sha256: 'manifest-digest-abcdef',
+        packages,
+        coverage: { scopePaths: 1, registered: 7, deduped: packages.length },
+      })}`,
+    }],
+  })
+  const manifestClient = {
+    async runAudit(script) {
+      const mode = requestOf(script).mode
+      modes.push(mode)
+      if (mode === 'manifest') return manifestPayload()
+      const slice = requestOf(script).packages
+      return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify({ mode: 'rows', delivered: slice.length, rows: fakeRows(slice), failed: [] })}` }] }
+    },
+  }
+  const scanned = await audit.scanScope({ client: manifestClient, paths: ['/Game'], chunkSize: 2 })
+  assert.equal(scanned.rows.length, packages.length, 'every package is measured through the manifest path')
+  assert.equal(scanned.coverage.measures.enumerations, 1, 'one enumeration for the whole scan, not one per page')
+  assert.equal(scanned.coverage.enumerated, packages.length, 'enumeration cost equals the package count')
+  assert.equal(scanned.coverage.pages, 3, 'five names in pages of two is three pages')
+  assert.equal(modes.filter((mode) => mode === 'rows').length, 3, 'the package list was sent three times, the registry was read once')
+  assert.equal(scanned.manifest.sha256, 'manifest-digest-abcdef')
+
+  // A crash mid-scan must leave a checkpoint that resumes after the committed page.
+  const checkpointDir = mkdtempSync(joinPath(tmpdir(), 'upapi-ck-'))
+  let rowsCalls = 0
+  const flakyClient = {
+    async runAudit(script) {
+      const mode = requestOf(script).mode
+      if (mode === 'manifest') return manifestPayload()
+      rowsCalls += 1
+      if (rowsCalls === 2) throw new Error('the editor went away mid-scan')
+      const slice = requestOf(script).packages
+      return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify({ mode: 'rows', delivered: slice.length, rows: fakeRows(slice), failed: [] })}` }] }
+    },
+  }
+  await assert.rejects(
+    audit.scanScope({ client: flakyClient, paths: ['/Game'], chunkSize: 2, checkpointDir }),
+    /the editor went away/,
+    'a mid-scan failure is reported, not silently completed',
+  )
+  const resumed = await audit.scanScope({ client: flakyClient, paths: ['/Game'], chunkSize: 2, checkpointDir, resume: true })
+  assert.equal(resumed.rows.length, packages.length, 'the resumed scan measures every package exactly once')
+  assert.equal(resumed.manifest.resumedFrom.index, 2, 'it resumed after the last committed page')
+  assert.equal(resumed.coverage.checkpoint.rejected, null, 'the checkpoint was accepted, not refused')
+
+  // A checkpoint from another scope is refused, never merged.
+  const otherScope = {
+    async runAudit(script) {
+      const mode = requestOf(script).mode
+      if (mode === 'manifest') {
+        return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify({ mode: 'manifest', discovered: 1, sha256: 'a-different-scope', packages: ['/Game/Only'], coverage: { scopePaths: 1, registered: 1, deduped: 1 } })}` }] }
+      }
+      return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify({ mode: 'rows', delivered: 1, rows: fakeRows(['/Game/Only']), failed: [] })}` }] }
+    },
+  }
+  const refused = await audit.scanScope({ client: otherScope, paths: ['/Game/Other'], chunkSize: 2, checkpointDir, resume: true })
+  assert.equal(refused.rows.length, 1, 'the scan still runs fresh instead of merging a foreign checkpoint')
+  assert.equal(refused.coverage.checkpoint.rejected, null, 'a different digest simply maps to a different checkpoint file')
+
+  // An unreadable checkpoint for the current scope is refused out loud.
+  const brokenPaths = audit.checkpointPaths(checkpointDir, 'a-different-scope')
+  writeFileSync(brokenPaths.meta, `${JSON.stringify({ schema: 2, index: 1 })}\n`)
+  const broken = await audit.scanScope({ client: otherScope, paths: ['/Game/Other'], chunkSize: 2, checkpointDir, resume: true })
+  assert.match(broken.coverage.checkpoint.rejected, /unknown schema/, 'a checkpoint this plugin cannot read is refused, not trusted')
+  assert.equal(broken.rows.length, 1, 'and the scan still completes from a fresh start')
+
+  // Comparison is by package path and refuses two different scopes.
+  const baselineRows = [
+    { assetPath: '/Game/A', assetClass: 'Texture2D', assetClassKnown: true, hardDependencyCount: 1, softDependencyCount: 0, fanIn: 2, diskBytes: 10 },
+    { assetPath: '/Game/B', assetClass: 'Material', assetClassKnown: true, hardDependencyCount: 0, softDependencyCount: 0, fanIn: 1, diskBytes: 5 },
+  ]
+  const currentRows = [
+    { assetPath: '/Game/A', assetClass: 'Material', assetClassKnown: true, hardDependencyCount: 3, softDependencyCount: 0, fanIn: 4, diskBytes: 20 },
+    { assetPath: '/Game/C', assetClass: 'StaticMesh', assetClassKnown: true, hardDependencyCount: 0, softDependencyCount: 0, fanIn: 0, diskBytes: 7 },
+  ]
+  const comparison = audit.compareAuditRuns({ rows: baselineRows, manifestSha256: 'same' }, { rows: currentRows, manifestSha256: 'same' })
+  assert.equal(comparison.comparable, true, 'the same scope is comparable')
+  assert.deepEqual(comparison.added, ['/Game/C'], 'a new package is an addition')
+  assert.deepEqual(comparison.removed, ['/Game/B'], 'a missing package is a removal')
+  assert.deepEqual(comparison.classChanged.map((entry) => entry.after), ['Material'], 'a class change is reported')
+  assert.equal(comparison.diskBytes.delta, 10, 'disk bytes are compared only where both runs have the package')
+  const mismatch = audit.compareAuditRuns({ rows: baselineRows, manifestSha256: 'one' }, { rows: currentRows, manifestSha256: 'two' })
+  assert.equal(mismatch.comparable, false, 'two scopes are never diffed into one misleading result')
+  assert.match(mismatch.reason, /different scopes/)
+  console.log('audit: manifest scan, checkpoint resume and run comparison: OK')
 }
 
 console.log('\nSMOKE OK')

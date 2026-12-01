@@ -11,8 +11,8 @@
 
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   DEFAULT_DOC_BASE_URL,
   friendlyKind,
@@ -31,7 +31,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
-import { buildAuditScript, checkPaths, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
+import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import {
@@ -39,6 +39,7 @@ import {
   DEFAULT_SCOPE,
   createScopeGate,
   describeScope,
+  isInside,
   resolveScope,
 } from './lib/scope.js'
 
@@ -266,6 +267,30 @@ function renderRows(header, rows, footer) {
  * @param {object} config Resolved plugin configuration.
  * @returns {void}
  */
+/**
+ * Read an earlier audit report for comparison.
+ *
+ * Only files inside the project are accepted, and a report without rows is
+ * refused rather than compared as an empty baseline (which would report every
+ * asset as "added").
+ */
+function readBaselineReport(projectDir, target) {
+  if (typeof target !== 'string' || target.trim() === '') return null
+  const root = resolve(projectDir)
+  const absolute = isAbsolute(target) ? resolve(target) : resolve(root, target)
+  if (!isInside(absolute, root)) {
+    throw new Error(`refusing to read the baseline outside the project directory: ${target}`)
+  }
+  if (!existsSync(absolute)) throw new Error(`the baseline report does not exist: ${target}`)
+  const parsed = JSON.parse(readFileSync(absolute, 'utf8'))
+  if (!Array.isArray(parsed?.rows)) throw new Error(`the baseline report carries no rows: ${target}`)
+  return {
+    rows: parsed.rows,
+    manifestSha256: parsed?.manifest?.sha256 ?? null,
+    generatedAt: parsed?.generatedAt ?? null,
+  }
+}
+
 export function apply(ctx, config) {
   config = unwrapConfig(config)
   const docBaseUrl = String(config.docBaseUrl ?? DEFAULT_DOC_BASE_URL)
@@ -1431,6 +1456,9 @@ function renderSettings(value) {
       directory: { type: 'string', description: 'For "audit": project directory used to read each package file size; defaults to the current workspace directory.' },
       outputPath: { type: 'string', description: 'For "audit": write the complete machine-readable report to this path (JSON) and return only a preview.' },
       summaryPath: { type: 'string', description: 'For "audit": write the Markdown summary to this path.' },
+      checkpoint: { type: 'boolean', description: 'For "audit": write a per-page checkpoint under the project\'s Saved/UnrealPythonApi/audit folder so a crashed scan can resume (default true).' },
+      resume: { type: 'boolean', description: 'For "audit": continue from this scope\'s checkpoint when one exists (default true). A checkpoint from a different scope is refused, never merged.' },
+      baseline: { type: 'string', description: 'For "audit": path to an earlier report JSON inside the project; the result then carries a package-level comparison (added, removed, class and dependency changes).' },
     },
     output: {
       schema: {
@@ -1450,6 +1478,8 @@ function renderSettings(value) {
           counts: { type: 'json' },
           graph: { type: 'json' },
           audit: { type: 'json' },
+          manifest: { type: 'json' },
+          compare: { type: 'json' },
         coverage: { type: 'json' },
           summary: { type: 'json' },
           note: nullableString(),
@@ -1508,7 +1538,21 @@ function renderSettings(value) {
           throw new Error('audit needs a project directory: pass "directory", or run it inside a workspace')
         }
         const paths = Array.isArray(args.paths) && args.paths.length > 0 ? args.paths : ['/Game']
-        const scan = await scanScope({ client: monolith, paths, chunkSize: args.limit ?? 200, listed: 250 })
+        // Checkpoints live under the project, never in the plugin's package, so a
+        // 90k-row working file can never be committed by accident.
+        const checkpointDir = args.checkpoint === false ? null : join(directory, 'Saved', 'UnrealPythonApi', 'audit')
+        const scan = await scanScope({
+          client: monolith,
+          paths,
+          chunkSize: args.limit ?? 200,
+          listed: 250,
+          checkpointDir,
+          resume: args.resume !== false,
+        })
+        const baseline = readBaselineReport(directory, args.baseline)
+        const compare = baseline === null
+          ? null
+          : compareAuditRuns(baseline, { rows: scan.rows, manifestSha256: scan.manifest?.sha256 ?? null })
         const rows = withDiskSizes(directory, scan.rows)
         const dependencyPaths = new Set()
         for (const row of rows) {
@@ -1525,7 +1569,7 @@ function renderSettings(value) {
           mkdirSync(dirname(outputTarget), { recursive: true })
           writeFileSync(
             outputTarget,
-            `${JSON.stringify({ generatedAt, directory, paths, coverage: scan.coverage, failed: scan.failed, skipped: scan.skipped, summary, rows }, null, 2)}\n`,
+            `${JSON.stringify({ generatedAt, directory, paths, manifest: scan.manifest, coverage: scan.coverage, failed: scan.failed, skipped: scan.skipped, compare, summary, rows }, null, 2)}\n`,
             'utf8',
           )
           written.push(outputTarget)
@@ -1553,8 +1597,11 @@ function renderSettings(value) {
           total: rows.length,
           items: [],
           audit: rows.slice(0, 25),
+          manifest: scan.manifest ?? null,
+          compare,
+          coverage: scan.coverage,
           summary,
-          note: `${scan.coverage.deduped} discovered, ${rows.length} measured, ${scan.failed.length} failed, ${scan.skipped.length} duplicate(s); complete: ${scan.coverage.complete === true ? 'yes' : 'no'}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
+          note: `${scan.coverage.deduped} discovered, ${rows.length} measured, ${scan.failed.length} failed, ${scan.skipped.length} duplicate(s); ${scan.coverage.measures?.enumerations ?? scan.coverage.pages} enumeration(s), ${scan.coverage.pages} page(s)${scan.manifest?.resumedFrom ? `, resumed at index ${scan.manifest.resumedFrom.index}` : ''}; complete: ${scan.coverage.complete === true ? 'yes' : 'no'}${compare === null ? '' : compare.comparable === true ? `; compared with the baseline: ${compare.counts.added} added, ${compare.counts.removed} removed` : `; baseline not comparable: ${compare.reason}`}${written.length > 0 ? `; written to ${written.join(' and ')}` : ''}`,
         }
       }
       const assetClass = typeof args.assetClass === 'string'

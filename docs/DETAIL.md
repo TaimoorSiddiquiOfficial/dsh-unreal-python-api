@@ -266,6 +266,34 @@ never reports disk bytes as memory. `isLoaded` is the Asset Registry's own
 `is_asset_loaded`; a second, independent check would require loading the asset,
 which Phase A forbids.
 
+### One enumeration instead of 451 (1.22.0)
+
+The old pager re-read the whole scope on every page: 451 pages over 90,203
+registered assets meant 40,681,553 enumerations of path work for 90,197 rows.
+The Registry exposes no revision token — a resumed offset would skip or repeat
+assets silently — so the only honest order is one this plugin computes itself.
+
+A scan now runs in two modes the same envelope serves:
+
+- `manifest` — enumerate the scope once, sort, de-duplicate, and return the
+  package list with a SHA-256 of it.
+- `rows` — measure an explicit list of names, in the order given. No enumeration
+  happens in this mode at all.
+
+`coverage` reports what was counted rather than what was requested:
+`scopePaths`, `registered`, `enumerated` (the whole list), `deduped`,
+`discovered`, `measured`, `failed`, `duplicates`, `pages`, `stable`, `complete`,
+`truncated`, and `measures.enumerations`. A partial scan sets `complete: false`
+and names the reason; it never looks finished.
+
+Checkpoints are keyed by the manifest digest, so a different scope can never
+merge into an earlier run: rows are appended to NDJSON first, then the pointer
+file is replaced atomically, and a checkpoint whose schema or digest does not
+match is refused by name (`coverage.checkpoint.rejected`) instead of trusted.
+`baseline` takes an earlier report from inside the project and returns a
+`compare` block — added, removed, class changes, dependency shift and disk-byte
+delta — with `comparable: false` whenever the two runs measured different scopes.
+
 ### A complete scan, not a sample (1.15.0)
 
 A capped sample cannot answer "what does this project depend on". The `audit`
