@@ -293,6 +293,15 @@ function readBaselineReport(projectDir, target) {
   }
 }
 
+/** The workspace this call runs in, or '' when the directory is unknown. */
+function workspaceDirectoryOf(exec) {
+  try {
+    return ctx.workingDirectory.get(exec.agent.session)
+  } catch {
+    return ''
+  }
+}
+
 export function apply(ctx, config) {
   config = unwrapConfig(config)
   const docBaseUrl = String(config.docBaseUrl ?? DEFAULT_DOC_BASE_URL)
@@ -1745,7 +1754,14 @@ function renderSettings(value) {
       if (args.action === 'append') {
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
         const mirrored = config.obsidianMirror === 'append'
-          ? await mirrorNote({ config, noteName: args.name, blockText: result.block, signal: exec.signal, fetchImpl: config.fetchImpl })
+          ? await mirrorNote({
+              config,
+              noteName: args.name,
+              blockText: result.block,
+              vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectoryOf(exec), workspaceFolders: config.workspaceScopedStorage !== false }),
+              signal: exec.signal,
+              fetchImpl: config.fetchImpl,
+            })
           : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
         return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: mirrored }
       }

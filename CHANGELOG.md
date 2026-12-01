@@ -1,3 +1,10 @@
+## 1.23.3 - 2026-12-01
+
+- The Obsidian mirror now writes to the SAME workspace-scoped vault path that
+  the connection test reports (DSH/Unreal/<workspace slug>). Before this it used
+  the raw configured path, so a scoped workspace could mirror into the shared
+  folder while the test claimed otherwise.
+
 ## 1.23.2 - 2026-12-01
 
 - Docstring: the mirror uses an append-only tool. The live server also offers
@@ -647,6 +654,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
