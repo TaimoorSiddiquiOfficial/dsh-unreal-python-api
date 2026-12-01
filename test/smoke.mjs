@@ -1544,6 +1544,15 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   assert.equal(modes.filter((mode) => mode === 'rows').length, 3, 'the package list was sent three times, the registry was read once')
   assert.equal(scanned.manifest.sha256, 'manifest-digest-abcdef')
 
+  // Running out of page budget is a partial answer with a reason, never a lie.
+  const budgetDir = mkdtempSync(joinPath(tmpdir(), 'upapi-budget-'))
+  const partial = await audit.scanScope({ client: manifestClient, paths: ['/Game'], chunkSize: 2, checkpointDir: budgetDir, maxPages: 2 })
+  assert.equal(partial.coverage.complete, false, 'a budget stop is not complete')
+  assert.equal(partial.coverage.truncated, true, 'a budget stop is truncated')
+  assert.match(partial.reason, /stopped after 2 page\(s\).*resume/, 'the answer says how far it got and how to continue')
+  assert.equal(partial.rows.length, 4, 'the pages that ran are returned')
+  assert.equal(partial.coverage.checkpoint.enabled, true, 'the checkpoint was written before the stop')
+
   // A crash mid-scan must leave a checkpoint that resumes after the committed page.
   const checkpointDir = mkdtempSync(joinPath(tmpdir(), 'upapi-ck-'))
   let rowsCalls = 0

@@ -1,3 +1,15 @@
+## 1.22.3 - 2026-12-01
+
+- **A page-budget stop returns a partial answer instead of throwing.** 1.22.0
+  documented `complete: false, truncated: true` for a scan that ran out of budget,
+  but the code still threw `audit-incomplete` and hid the checkpoint it had just
+  written. It now returns the rows it measured, sets `complete: false`,
+  `truncated: true` and a `reason` naming how far it got and that a resume
+  continues from the checkpoint. Proven live on TDA over
+  `/Game/HOPTRENDY/Achievements`: run 1 measured 2 of 5 packages in 2 pages with
+  one enumeration; run 2 resumed from index 2 and finished 5 of 5, again with one
+  enumeration.
+
 ## 1.22.2 - 2026-12-01
 
 - **The documentation cache is keyed by engine version.** The plugin documents
