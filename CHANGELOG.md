@@ -6,7 +6,7 @@
   from each tool's input schema, so a renamed tool is reported instead of guessed.
 - Seven settings: `obsidianUrl`, `obsidianApiKey` (`role('secret')`),
   `obsidianAuthHeader`, `obsidianAuthScheme`, `obsidianVaultPath`, `obsidianMirror`,
-  `obsidianTimeoutMs`. `obsidianMirror` stays `off`: 1.19.0 writes nothing to the vault.
+  `obsidianTimeoutMs`. `obsidianMirror` stays `off`: 1.19.1 writes nothing to the vault.
 - New `lib/mcp-client.js`: the MCP transport, handshake and error vocabulary, now shared
   with Monolith instead of duplicated; a rejected handshake is retried, never cached, and
   every message passes through a redactor for registered secrets.
