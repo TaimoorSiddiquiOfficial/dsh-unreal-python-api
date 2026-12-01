@@ -1,4 +1,4 @@
-## 1.19.0 — 2026-12-01
+## 1.19.1 — 2026-12-01
 
 - `unreal_knowledge_note` gained `action: "test"`: it performs the MCP handshake with a
   self-hosted Obsidian server, reports whether the key was accepted, lists the exposed
@@ -14,6 +14,9 @@
   policy (localhost excepted), capability discovery and the connection test.
 - A `401` is reported as `auth: "rejected"`, a refused connection as
   `reachable: false`; the two never collapse into one "not available".
+- The 1.19.0 tag never published: the extra suite line in both workflow files was
+  inserted without its indentation, so GitHub could not parse the workflow. Fixed
+  here, and the release is 1.19.1.
 - New suite `test/obsidian.mjs` (fake MCP server) covers defaults, the vault-path
   containment, both header shapes, schema-based mapping, a rejected key (with the key
   absent from the report), an unreachable server and the handshake retry.

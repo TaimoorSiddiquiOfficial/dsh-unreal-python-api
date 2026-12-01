@@ -154,6 +154,7 @@ to tell "wrong header" from "wrong key" from "route missing" without such a repo
 
 ## Status
 
-- **1.19.0 shipped** (2026-12-01): `lib/mcp-client.js`, `lib/obsidian.js`, the seven
+- **1.19.1 shipped** (2026-12-01; the 1.19.0 tag never published because a workflow line
+  lost its indentation): `lib/mcp-client.js`, `lib/obsidian.js`, the seven
   settings, `action: "test"`, and `test/obsidian.mjs`. Nothing writes to the vault yet.
 - Next: 1.19.1 mirrors an append (`append`), 1.19.2 adds read-through (`readwrite`).
