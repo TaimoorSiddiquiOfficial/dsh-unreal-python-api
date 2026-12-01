@@ -118,4 +118,40 @@ assert.notEqual(blockMarker('x'), blockMarker('y'), 'different content gets a di
   assert.equal(contacted, false, 'no request left the process')
 }
 
+
+// 5. End to end against a STORING vault: the second append must skip, which only
+//    works when the marker travels with the block (the 1.23.3 defect).
+{
+  const notes = new Map()
+  const server = createServer((request, response) => {
+    let raw = ''
+    request.on('data', (chunk) => (raw += chunk))
+    request.on('end', () => {
+      const message = JSON.parse(raw || '{}')
+      const send = (result) => {
+        response.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's1' })
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
+      }
+      if (message.method === 'initialize') return send({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'store', version: '1' } })
+      if (message.method === 'notifications/initialized') { response.writeHead(202); return response.end() }
+      if (message.method === 'tools/list') return send({ tools: readWriteTools })
+      const { name, arguments: args } = message.params ?? {}
+      if (name === 'vault_append') { notes.set(args.path, (notes.get(args.path) ?? '') + String(args.content ?? '')); return send({ content: [{ type: 'text', text: 'ok' }] }) }
+      return send({ content: [{ type: 'text', text: notes.get(args.path) ?? '' }] })
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${server.address().port}/mcp`
+  const cfg = config(url)
+  const one = await mirrorNote({ config: cfg, noteName: 'gotcha-test', blockText: block })
+  const two = await mirrorNote({ config: cfg, noteName: 'gotcha-test', blockText: block })
+  const stored = notes.get('DSH/Unreal/alpha-12345678/gotcha-test.md') ?? ''
+  assert.equal(one.ok, true, 'the first storing append succeeds')
+  assert.equal(two.skipped, true, 'the repeat is skipped against real stored content')
+  assert.equal(notes.size, 1, 'one remote note')
+  assert.equal((stored.match(/dsh-block:/g) ?? []).length, 1, 'the marker travelled and was written once')
+  assert.ok(stored.includes(block), 'the block body travelled')
+  await new Promise((r) => server.close(r))
+}
+
 console.log('MIRROR SMOKE OK')

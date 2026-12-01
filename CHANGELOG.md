@@ -1,3 +1,14 @@
+## 1.23.4 - 2026-12-01
+
+- Truth repair on the mirror, found by an external review of the shipped 1.23.3:
+  the append path called mirrorNote without importing it (ReferenceError after the
+  local write), the marker was computed and compared but never sent, the remote
+  path dropped the .md suffix appendNote adds, and the append capability came
+  from a row object whose field is name, not tool, so the write went nowhere.
+- The test suite could not see any of this because its fake vault never stored
+  content; test/mirror.mjs now includes a storing vault where the second append
+  of the same block must be skipped.
+
 ## 1.23.3 - 2026-12-01
 
 - The Obsidian mirror now writes to the SAME workspace-scoped vault path that
@@ -654,6 +665,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 

@@ -35,6 +35,7 @@ import { createTelemetry, renderMetrics } from './lib/telemetry.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
+import { mirrorNote } from './lib/mirror.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import {
   DEFAULT_PROJECT_MARKERS,
