@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.16.2 - 2026-12-01
+## 1.16.3 - 2026-12-01
+
+- `readNote` no longer buffers the whole note: it opens the file, stats it, and
+  reads at most the 1 MB it returns. A 5 MB note used to be read into memory to
+  keep 1 MB of it; a live check now returns exactly 1,000,000 bytes with
+  `truncated: true`.## 1.16.2 - 2026-12-01
 
 - Every docstring is escaped, not just three of them: the toolset class, the
   editor-script module and `main()`, the MCP handler summaries and their `Args:`
@@ -379,6 +384,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
