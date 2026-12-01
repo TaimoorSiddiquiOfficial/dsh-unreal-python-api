@@ -139,6 +139,12 @@ cordis.patch.yml    bundle patch row
 locale/, icon.svg   Host display metadata
 ```
 
+### Memory measurement toolkit
+
+`profiling/` ships the scripts this plugin was validated with: registry + OS
+memory snapshots per state, the B0→B4 teardown sequence, the residency join, the
+Insights growth merge, and the `memreport` helpers. They are plain Node scripts
+with paths relative to the Unreal project root — see `profiling/README.md`.
 ## Configuration
 
 | Key | Default | Meaning |

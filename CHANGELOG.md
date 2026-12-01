@@ -1,3 +1,17 @@
+## 1.18.0 - 2026-12-01
+
+- The package now ships the memory-measurement toolkit under `profiling/`, so an
+  agent working in any Unreal project has the scripts ready instead of rewriting
+  them: per-state asset-registry + OS-memory snapshots, the B0→B4 teardown
+  sequence (`run-sequence.mjs`), the traced variant with `Trace.Bookmark` markers,
+  the residency join against an audit (`join-residency.mjs`), the Insights
+  growth-merge (`merge-insights.mjs`), and the `memreport` / LLM / comparison
+  helpers. Paths are relative to the project root; nothing is written outside
+  `<project>/Saved/` unless you pass an output path.
+- The scripts were validated on one UE 5.8.4 project: 497 packages still reported
+  loaded after world teardown, +503.7 MB working set and +891.1 MB commit versus
+  the floor, 100 % audit match. Those numbers stay with that project; the package
+  ships the code only.
 ## 1.17.1 - 2026-12-01
 
 - The package no longer ships measurement reports from a real project. `docs/`
