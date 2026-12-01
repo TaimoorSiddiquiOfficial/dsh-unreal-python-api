@@ -1795,8 +1795,11 @@ function renderSettings(value) {
       if (args.action === 'sync') {
         // A note that does not exist yet is a normal first sync, not an error.
         let localText = ''
+        let localTruncated = false
         try {
-          localText = (await readNote({ root, name: args.name })).content
+          const localNote = await readNote({ root, name: args.name })
+          localText = localNote.content
+          localTruncated = localNote.truncated
         } catch (error) {
           if (error?.code !== 'ENOENT') throw error
         }
@@ -1806,6 +1809,7 @@ function renderSettings(value) {
           root,
           noteName: args.name,
           localText,
+          localTruncated,
           vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }),
           signal: exec.signal,
           fetchImpl: config.fetchImpl,
@@ -1816,7 +1820,7 @@ function renderSettings(value) {
           path: `${root}/${noteName}`,
           created: false,
           bytes: 0,
-          truncated: false,
+          truncated: result.truncated === true,
           content: null,
           note: result.ok
             ? `imported ${result.imported.length}, appended ${result.appended.length}, ${result.conflicts.length} conflict(s), ${result.queued} queued`

@@ -1,3 +1,30 @@
+## 1.24.8 - 2026-12-02
+
+- Fixed: a tool refusal is a failed write, not a success. The vault reports a
+  refused write as `isError: true` in a normal MCP result, and the client never
+  throws for that; sync counted the block as appended and then deleted its queue
+  record, and mirror reported `ok: true`. Both now answer `ok: false` with reason
+  `append-refused`, keep the queue record, and never report the block as
+  appended. A failed read also stops the operation instead of writing blind.
+- Fixed: repeated failures advance one queue record instead of appending a
+  duplicate every sync (`attempts` 1 → 2 → 3 → dead), and records that are not
+  confirmed remotely are written back, including dead ones, so a refused block
+  leaves evidence instead of disappearing.
+- Fixed: a local note larger than the 1 MB read limit is refused with
+  `local-note-truncated` before any write, and the tool result reports
+  `truncated: true`. Before this the tail of a truncated note looked local-only
+  on every sync, so a write could duplicate it repeatedly.
+- Fixed: the client was given `settings.apiKey`, which is always `undefined`
+  (`obsidianSettings` exposes `key`), so the API key was never redacted from
+  transport errors. Both sync and mirror now pass `settings.key`; the existing
+  short-secret policy is unchanged (any non-empty secret is redacted).
+- Fixed: `parseBlocks` recomputes the block hash from the text the note actually
+  holds instead of trusting the marker. A block edited by hand now reports a
+  conflict and `stale: true` instead of matching silently; the sync result also
+  carries `staleMarkers`.
+- `test/sync-gate.mjs` and `test/mirror.mjs` cover every refusal path above
+  (isError write, failed read, truncation, queue dedupe, edited block, redaction).
+
 ## 1.24.7 - 2026-12-02
 
 - Fixed: the first sync of a note the vault has never seen no longer fails with

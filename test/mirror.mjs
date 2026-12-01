@@ -12,7 +12,7 @@ import { blockMarker, mirrorNote } from '../lib/mirror.js'
 const NOTE_PATH = 'DSH/Unreal/alpha-12345678/DSH Knowledge Layer.md'
 
 /** One scripted MCP server; `tools` decides what the mirror may do. */
-async function startServer({ tools, noteText = '', failWrites = false, calls = [] }) {
+async function startServer({ tools, noteText = '', failWrites = false, refuseWrites = false, readError = false, missingNote = false, calls = [] }) {
   const server = createServer((request, response) => {
     let raw = ''
     request.on('data', (chunk) => (raw += chunk))
@@ -36,7 +36,12 @@ async function startServer({ tools, noteText = '', failWrites = false, calls = [
           response.writeHead(500, { 'content-type': 'application/json' })
           return response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'write refused' } }))
         }
-        if (name === 'vault_read') return answer({ content: [{ type: 'text', text: noteText }] })
+        if (name === 'vault_read') {
+          if (readError) return answer({ isError: true, content: [{ type: 'text', text: 'EACCES: permission denied' }] })
+          if (missingNote) return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${path}` }] })
+          return answer({ content: [{ type: 'text', text: noteText }] })
+        }
+        if (refuseWrites) return answer({ isError: true, content: [{ type: 'text', text: 'Permission denied: the note is read-only' }] })
         return answer({ content: [{ type: 'text', text: `wrote ${path}` }] })
       }
       response.writeHead(404)
@@ -152,6 +157,36 @@ assert.notEqual(blockMarker('x'), blockMarker('y'), 'different content gets a di
   assert.equal((stored.match(/dsh-block:/g) ?? []).length, 1, 'the marker travelled and was written once')
   assert.ok(stored.includes(block), 'the block body travelled')
   await new Promise((r) => server.close(r))
+}
+
+
+// 5. A tool refusal (isError) is a failed mirror, not a finished one.
+{
+  const server = await startServer({ tools: readWriteTools, refuseWrites: true })
+  const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false, 'an isError write is not success')
+  assert.equal(answer.reason, 'append-refused', 'the refusal has its own reason')
+  assert.ok(answer.note.includes('Permission denied'), 'the vault message reaches the caller')
+  await server.close()
+}
+
+// 6. A failed read refuses instead of appending blind.
+{
+  const server = await startServer({ tools: readWriteTools, readError: true })
+  const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false)
+  assert.equal(answer.reason, 'remote-read-failed')
+  assert.equal(server.calls.filter((call) => call.method === 'tools/call' && call.params?.name !== 'vault_read').length, 0, 'no write after a failed read')
+  await server.close()
+}
+
+// 7. A note the vault does not have yet is still a first mirror.
+{
+  const server = await startServer({ tools: readWriteTools, missingNote: true })
+  const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, true, 'a missing note is created by the first append')
+  assert.equal(server.calls.filter((call) => call.method === 'tools/call' && call.params?.name !== 'vault_read').length, 1, 'exactly one write')
+  await server.close()
 }
 
 console.log('MIRROR SMOKE OK')

@@ -438,11 +438,14 @@ version does not migrate old notes: their legacy `dsh-block:` markers are counte
 as `legacy` and used only as a dedupe signal.
 
 Pending appends live in one queue per note, `<knowledge dir>/.mirror-queue/`.
-Three attempts in total with 1 and 5 minute delays, then the record is `dead`;
-`replay` resets only dead records. Valid partial records are recovered, invalid
-ones are quarantined into `<name>.quarantine.jsonl`, and a confirmed pair deletes
-its record. The whole read → compare → import → append sequence runs under the
-note lock, and the append helper itself takes no lock, so there is no nested-lock
+A failed write records one row per block; the next sync retries the block and
+advances that row's attempt count (1 → 2 → 3), and the next failure marks it
+`dead`. There is no background retry timer and no replay action in this version:
+retries happen on the next sync, and dead rows are written back as evidence
+rather than dropped. Valid partial records are recovered, invalid ones are
+quarantined into `<name>.quarantine.jsonl`, and a confirmed pair deletes its
+record. The whole read → compare → import → append sequence runs under the note
+lock, and the append helper itself takes no lock, so there is no nested-lock
 deadlock.
 
 ### The sync write tool (1.24.6)
@@ -487,4 +490,31 @@ only `BBB`; `vault_append` ("Append content to the end of a vault file") turned
 `BBB` into `BBB\nCCC`. Both names are offered by the same 20-tool server, so the
 description is the only reliable signal. The sync result now reports `writer` and
 `writeMode` next to `appended`, so a receipt shows which shape ran.
+
+### Refused writes, truncation and edited blocks (1.24.8)
+
+A tool refusal arrives as `isError: true` inside a successful MCP result, not as a
+JSON-RPC error, so the client never throws for it. Before 1.24.8 sync counted the
+block as appended and then deleted its queue row, and mirror answered `ok: true`
+for a write the vault had refused. Both now check the result: the sync answer is
+`ok: false`, `reason: "append-refused"`, the block is absent from `appended`, and
+its queue row is kept. A read that fails (anything other than the documented
+`File not found:` answer) stops the operation with `remote-read-failed` before any
+write. `test/sync-gate.mjs` and `test/mirror.mjs` lock this down.
+
+A local note bigger than `MAX_NOTE_BYTES` (1 MB) is refused with
+`local-note-truncated` before the network call. Otherwise the tail of the note
+would look local-only on every sync and be appended again, which grows the vault
+note without bound; the tool result reports `truncated: true`.
+
+`parseBlocks` recomputes each block's hash from the Markdown the note actually
+holds (`contentHash(heading + text)`) and compares it with the marker. A hand edit
+therefore changes the hash: the same id with two hashes is a `conflict`, and the
+block carries `stale: true`. The sync result counts them as `staleMarkers`.
+Trusting the marker's value would make every edit invisible.
+
+The client's `secrets` list is built from `settings.key`; `settings.apiKey` does
+not exist (`obsidianSettings` exposes `key`), so before this version the key was
+never redacted from a transport error. Every non-empty secret is still redacted,
+however short: a short key must be replaced, not exempted.
 

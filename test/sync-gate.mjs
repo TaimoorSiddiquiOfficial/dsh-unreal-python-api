@@ -13,8 +13,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 
-import { blockId, renderBlockV2 } from '../lib/blocks.js'
-import { syncNote } from '../lib/sync.js'
+import { blockId, parseBlocks, queuePath, readQueue, renderBlockV2 } from '../lib/blocks.js'
+import { redact } from '../lib/mcp-client.js'
+import { reconcile, syncNote } from '../lib/sync.js'
 import { noteTextOf, pickCapabilities, verifyAppendCapability, writeMode } from '../lib/obsidian.js'
 
 /** Tools shaped like the live obsidian-local-rest-api server. */
@@ -28,7 +29,7 @@ const WRITE_TOOLS = [
 ]
 const BOTH_TOOLS = [...WRITE_TOOLS, APPEND_TOOLS[1]]
 
-async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false }) {
+async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, readError = false }) {
   const writes = []
   const server = createServer((request, response) => {
     let raw = ''
@@ -49,6 +50,9 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
         const name = message.params?.name
         const args = message.params?.arguments ?? {}
         if (name === 'vault_read') {
+          if (readError) {
+            return answer({ isError: true, content: [{ type: 'text', text: 'EACCES: permission denied' }] })
+          }
           if (missingNote) {
             return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${args.path}` }] })
           }
@@ -56,6 +60,9 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
           return answer({ content: [{ type: 'text', text }] })
         }
         writes.push({ name, args })
+        if (failWrite) {
+          return answer({ isError: true, content: [{ type: 'text', text: 'Permission denied: the note is read-only' }] })
+        }
         return answer({ content: [{ type: 'text', text: 'OK' }] })
       }
       response.writeHead(404)
@@ -78,9 +85,9 @@ const config = (url, appendTool) => ({
   obsidianTimeoutMs: 5000,
 })
 
-async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false }) {
+async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, readError = false, localTruncated = false }) {
   const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
-  const server = await startServer({ tools, noteText, wrapJson, missingNote })
+  const server = await startServer({ tools, noteText, wrapJson, missingNote, failWrite, readError })
   try {
     const result = await syncNote({
       config: config(server.url, appendTool),
@@ -88,6 +95,7 @@ async function run({ tools, noteText, appendTool, localText, wrapJson = false, m
       noteName: 'DSH Knowledge Layer.md',
       vaultPath: 'DSH/Unreal/alpha-12345678',
       localText,
+      localTruncated,
       now: Date.UTC(2026, 11, 2),
     })
     return { result, writes: server.writes, root }
@@ -224,5 +232,99 @@ console.log('sync: a JSON read envelope never becomes note text: OK')
   await rm(first.root, { recursive: true, force: true })
 }
 console.log('sync: a note the vault does not have yet is created by the first sync: OK')
+
+// --- a tool refusal (isError) is a failed write, not a success ---------------
+{
+  const { result, writes, root } = await run({ tools: APPEND_TOOLS, noteText: '', appendTool: 'vault_append', localText, failWrite: true })
+  assert.equal(result.ok, false, 'a refused write is not a successful sync')
+  assert.equal(result.reason, 'append-refused', 'the refusal has its own reason')
+  assert.equal(result.appended.length, 0, 'a refused block is not reported as appended')
+  assert.equal(writes.length, 1, 'the write was attempted once')
+  const queue = await readQueue(queuePath(root, path.join(root, 'DSH Knowledge Layer.md')))
+  assert.equal(queue.records.length, 1, 'the refused block keeps its queue record for retry')
+  assert.equal(queue.records[0].blockId, localId, 'the record names the block that did not land')
+  assert.equal(queue.records[0].state, 'dead', 'a refusal that cannot be retried is kept as dead, not dropped')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: an isError write is reported as failed and retains its queue record: OK')
+
+// --- the same refusal twice advances one record instead of duplicating it ---
+{
+  const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-retry-'))
+  const server = await startServer({ tools: APPEND_TOOLS, failWrite: true })
+  const options = {
+    config: config(server.url, 'vault_append'),
+    root,
+    noteName: 'DSH Knowledge Layer.md',
+    vaultPath: 'DSH/Unreal/alpha-12345678',
+    localText,
+    now: Date.UTC(2026, 11, 2),
+  }
+  const first = await syncNote(options)
+  const second = await syncNote(options)
+  assert.equal(first.ok, false)
+  assert.equal(second.ok, false)
+  const queue = await readQueue(queuePath(root, path.join(root, 'DSH Knowledge Layer.md')))
+  assert.equal(queue.records.length, 1, 'the second failure does not add a second record')
+  assert.equal(queue.records[0].attempts, 2, 'the attempt count advanced')
+  await server.close()
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: repeated failures advance one queue record, never duplicate it: OK')
+
+// --- a failed replace write is also a failed sync ---------------------------
+{
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, failWrite: true })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'append-refused')
+  const content = writes[0].args.content
+  assert.ok(content.includes(localId), 'the whole-note write was attempted')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: a refused replace write is a refused sync: OK')
+
+// --- a truncated local note is refused before any write ---------------------
+{
+  const { result, writes, root } = await run({ tools: APPEND_TOOLS, noteText: '', appendTool: 'vault_append', localText, localTruncated: true })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'local-note-truncated')
+  assert.equal(result.truncated, true, 'the result tells the caller the note was truncated')
+  assert.equal(writes.length, 0, 'nothing is written from a partial note')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: a truncated local note is refused instead of re-importing its tail: OK')
+
+// --- a remote read error is never treated as an empty note ------------------
+{
+  const { result, writes, root } = await run({ tools: APPEND_TOOLS, noteText: '', appendTool: 'vault_append', localText, readError: true })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'remote-read-failed')
+  assert.equal(writes.length, 0, 'no write happens after a failed read')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: a failed read stops the sync instead of writing blind: OK')
+
+// --- an edited block is detected from the text, not the marker --------------
+{
+  const original = renderBlockV2({ id: blockId(), title: 'Edited', body: 'one fact' })
+  const before = parseBlocks(original).blocks[0]
+  assert.equal(before.stale, false, 'a freshly rendered block is not stale')
+  const edited = original.replace('one fact', 'a different fact')
+  const after = parseBlocks(edited).blocks[0]
+  assert.equal(after.id, before.id, 'the id survives an edit')
+  assert.notEqual(after.hash, before.hash, 'the hash is recomputed from the edited text')
+  assert.equal(after.stale, true, 'the marker no longer matches the text')
+  const conflicts = reconcile(edited, original).conflicts
+  assert.equal(conflicts.length, 1, 'an edited block is a conflict, not a silent match')
+  assert.equal(conflicts[0].blockId, before.id)
+}
+console.log('sync: a hand-edited block is detected as a conflict: OK')
+
+// --- redaction is given the real key ---------------------------------------
+{
+  assert.equal(redact('the server said sk-live-abcdef is wrong', ['sk-live-abcdef']), 'the server said *** is wrong', 'a real key echoed by the server is redacted')
+  assert.equal(redact('short key x', ['x']), 'short key ***', 'even a short key is not printed')
+}
+console.log('redact: an echoed key never reaches the message: OK')
 
 console.log('SYNC GATE OK')

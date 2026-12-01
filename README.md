@@ -459,6 +459,18 @@ as `unimportedVaultContent`, not imported. The result reports `writer` and
 visible in a receipt.
 
 Local blocks still waiting for their remote append are queued per note under
-`<knowledge dir>/.mirror-queue/`. There are three attempts in total, with delays
-of 1 and 5 minutes; a valid but partial queue record is recovered, an invalid one
-is quarantined, and the record is deleted once the pair is confirmed remotely.
+`<knowledge dir>/.mirror-queue/`. A failed write leaves one row per block; the
+next sync retries it and advances the attempt count (1 → 2 → 3), and a further
+failure marks it `dead`. There is no background retry timer in this version, so
+retries happen on the next sync; dead rows are kept as evidence. A valid but
+partial queue record is recovered, an invalid one is quarantined, and the record
+is deleted once the pair is confirmed remotely.
+
+A write the vault refuses with `isError` is a failed sync (`ok: false`,
+`reason: "append-refused"`), not a success with a note on the side; its queue row
+stays. A local note larger than the 1 MB read limit is refused with
+`local-note-truncated` before anything is written, and the result reports
+`truncated: true`, because writing the visible prefix of a truncated note would
+append its tail again on every sync. Blocks are matched by a hash recomputed from
+the text, not by the number written in the marker, so a hand-edited block is
+reported as a conflict and counted in `staleMarkers`.
