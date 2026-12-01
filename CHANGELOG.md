@@ -1,3 +1,406 @@
+## 1.24.0 - two-way reconciliation for the Obsidian mirror
+
+- `lib/blocks.js` gives every knowledge block a stable UUID and a short content
+  hash, so "the same block" no longer means "the same whole-note text". Old notes
+  are never migrated; their legacy `dsh-block:` markers are counted and used only
+  as a dedupe signal, never as proof of a v2 pair.
+- `lib/sync.js` reconciles a note in both directions under one per-note lock:
+  remote-only blocks are imported verbatim, local-only blocks are appended to the
+  vault, and an id that exists on both sides with different text is reported as a
+  conflict entry instead of being silently resolved.
+- Fail closed: a sync without a read capability, without an operator-confirmed
+  append tool, or with a failed read is refused. Nothing is trusted because its
+  name looks appendable.
+- A per-note queue under `<knowledge dir>/.mirror-queue/` holds only local blocks
+  still waiting for their remote append. Three attempts in total with 1 and 5
+  minute delays, a valid partial record is recovered, an invalid one is
+  quarantined, and the record is deleted once the pair is confirmed remotely.
+- `unreal_knowledge_note` gained `action: "sync"`; the tool count is unchanged.
+
+## 1.16.3 - 2026-12-01
+
+- `readNote` no longer buffers the whole note: it opens the file, stats it, and
+  reads at most the 1 MB it returns. A 5 MB note used to be read into memory to
+  keep 1 MB of it; a live check now returns exactly 1,000,000 bytes with
+  `truncated: true`.## 1.16.2 - 2026-12-01
+
+- Every docstring is escaped, not just three of them: the toolset class, the
+  editor-script module and `main()`, the MCP handler summaries and their `Args:`
+  blocks, and the generated test class. `docstringText()` now escapes backslashes
+  and every double quote, so a `"""`, a trailing `\` or a trailing `"` in a
+  description cannot end the string early. `test/docstring-parse.mjs` proves it
+  by running three styles over three awkward strings through CPython's `ast.parse`.
+- The MCP handler module no longer embeds its descriptor JSON in a raw
+  triple-quoted string; it uses a JSON string literal, which is also a valid
+  Python literal and cannot be closed by the descriptor text.
+- `resolveWriteTarget` follows links: a symlink inside the project that points
+  outside it is refused, so an audit report cannot be written outside the project
+  directory. `test/regressions.mjs` creates a junction and proves the refusal.
+- The risk ladder reads the plain destructive forms too: `Path('x').unlink()`,
+  `os.rmdir()`, `shutil.move()`, `__import__('os')…`, `eval`/`exec`/`importlib`,
+  and `getattr(obj, 'delete_asset')(…)` are inferred as R4 instead of R0.
+- `publish.yml` runs a `test` job first (`needs: test`) and both jobs are limited
+  to tag refs, so a manual dispatch from a branch can no longer publish.## 1.16.0 - 2026-12-01
+
+- Aborted calls are their own outcome. A caller signal now cancels the HTTP
+  request (`AbortSignal.any`), and the failure is reported as `aborted`, not as
+  "the editor is not answering".
+- Path matching folds `..` segments and keeps its case on Linux, so a workspace
+  root is not silently admitted or refused by spelling.
+- `findProjectFile` walks up to the project root instead of looking only at the
+  directory it was given.
+- Text that goes inside a Python docstring cannot close it any more: triple
+  quotes become single ones and backslashes are escaped.
+- A note is cut by bytes, not characters, when it exceeds the read cap.
+- One documentation page is fetched once even when several symbols are read from it.
+- `unreal_python_syntax` reads at most 25 symbols per call and reports every
+  skipped or failed symbol individually instead of failing the whole call.
+- The npm package no longer ships `test/`, and `engines.node` is `>=20.3` because
+  `AbortSignal.any` needs it.
+- New: `npm test` runs all three suites; a CI workflow runs them on every push
+  and pull request for Node 20 and 22 on Linux and Windows; `SECURITY.md` names
+  the trust boundary.## 1.15.2 - 2026-12-01
+
+- The 1.15.1 CI run failed on one assertion that assumed Windows path syntax: `D:/elsewhere` is not absolute on Linux, so the outside-target case now uses the platform temp directory with `path.join`. No shipped behaviour changed; 1.15.1 was never published.
+
+## 1.15.1 - 2026-12-01
+
+External review fixes. Every item below was reproduced in the source before it was
+changed; the regression tests that would have caught it are in `test/smoke.mjs`.
+
+- `exclude` now gates the development tier even under `scope: anywhere`. The
+  documented "everywhere except these folders" setup registered the tools with no
+  condition at all, so a non-Unreal workspace still saw the development tools.
+- A failed Monolith handshake no longer poisons the client: the rejected promise is
+  cleared, so an agent that starts before the editor retries instead of reporting
+  "not reachable" for the rest of the session.
+- The audit `outputPath` / `summaryPath` writes are confined to the project
+  directory. A tool documented as read-only could previously create folders and
+  overwrite files anywhere the process could write.
+- The audit pager advances by the page it actually received. A requested chunk
+  larger than the 200-asset clamp skipped assets, a non-positive chunk crawled or
+  stepped backwards, and an empty page now fails loudly instead of looping.
+- `unreal_python_settings` moved to the development tier, so the settings that
+  decide where the tier applies are not reachable from a workspace the tier is
+  absent from. The plugin card still edits the same row with no gate.
+- `callReadOnly` fails closed: `editor_query` without a named action, or with a
+  non-string action, is refused instead of reaching the server.
+- The risk ladder recognises ordinary destructive and persisting APIs it used to
+  accept as R0: any `delete_*` / `destroy_*`, `save_*`, `os.unlink` / `os.system` /
+  `os.popen`, `shutil.move` / `shutil.rmtree`, `subprocess`, stream `.write(` and
+  `open(..., "a")`.
+- `__pycache__/` and `*.pyc` are ignored, and the stray stub `.pyc` is untracked.
+- Docs: the two-tier table lists all eleven tools, the config table is no longer
+  split by a paragraph and gains `knowledgeEnabled` / `knowledgeDir`, the prompt
+  section names every tool in both scope variants, and the layout note no longer
+  says "the four tools".
+
+## 1.15.0 - 2026-12-01
+
+- `unreal_project_scout` `action: "audit"` now pages through a whole scope
+  instead of stopping at 200 assets. The envelope reports `discovered` and the
+  Host keeps asking until every package is measured or listed as failed, so the
+  answer carries `coverage` (`discovered`, `measured`, `failed`, `pages`,
+  `complete`, `truncated`) that can be checked instead of trusted.
+- Duplicate package paths are rejected and counted, failing assets are listed
+  with their error, and `/Game` dependency paths that `does_asset_exist` cannot
+  resolve are reported as `unresolved` rather than counted as edges.
+- Both deliverables now carry scan coverage, class inventory with disk bytes, the
+  fan-in/fan-out distribution (min/p50/p90/p99/max), a derived investigation
+  threshold (99th percentile by default) instead of a hard-coded 25,
+  self-references, redirectors, packages without a file, and per-metric
+  provenance.
+
+## 1.14.0 - 2026-12-01
+
+- `unreal_project_scout` gained the read-only `audit` action. It asks the Asset
+  Registry for hard and soft dependencies, referencers, fan-in/fan-out, on-disk
+  package bytes and the loaded flag for up to 200 assets under the given content
+  folders, and can write both Phase A deliverables itself (`outputPath`,
+  `summaryPath`).
+- `dependency_options` is a struct, not a bitmask: a live probe showed an
+  all-false `AssetRegistryDependencyOptions` returns every reference (115 assets,
+  3185 edges, identical to all-true), and an int is refused by nativization. The
+  envelope therefore asks for hard and soft separately and reconciles them
+  (live: 1558 hard + 250 soft = 1808 combined, overlap 0).
+- Level packages are sized from their `.umap` when no `.uasset` exists
+  (`/Game/ProjectContent/Test.umap`, 74 457 667 bytes), and folder roots that
+  `get_assets_by_path` returns are skipped instead of being audited as assets.
+- `diskBytes` is on-disk file size with `diskFile` provenance; it is never
+  presented as runtime memory.
+## 1.13.3 - 2026-11-30
+
+- The execution envelope now drops its namespace (`_upapi_ns.clear()`) in a
+  `finally` before printing its result, so no UObject the code left behind stays
+  reachable from Python after the call returns. A Python-held object that outlives
+  the object it points at is the classic `PythonScriptPlugin` access violation:
+  the editor keeps running and dies a few seconds later inside `python311` frames.
+- `run_python` is now called with `clean_globals: false`. The envelope owns its own
+  namespace, so clearing the shared global namespace bought nothing and could
+  destroy state other editor plugins rely on.
+- The generated toolset notes warn against unregister/re-register cycles for the
+  same UClass in one session (UE 5.8 5.8 crash report
+  `UECC-Windows-6B36342448E788E4759C70A844586372`), and suggest
+  `unreal.ToolsetRegistry.reload_module()` instead.
+- This is a hardening change, not a proven fix for the three editor crashes of
+  2026-11-30: their stacks run through Monolith's `run_python` handler, and one of
+  them logged this envelope completing five seconds before the fault.
+
+## 1.13.2 — 2026-11-30
+
+Verification expressions are now evaluated by a restricted interpreter, and every graph edge has both endpoints.
+
+- The `expect` half of an execution is no longer handed to Python's `eval`. The
+  envelope parses it and walks it with a small interpreter whose grammar is
+  literals, values the run computed, `and`/`or`/`not`, comparisons, arithmetic,
+  container literals, indexing, a fixed set of pure builtins and an allowlist of
+  read-only Unreal queries (`unreal.EditorAssetLibrary.does_asset_exist`,
+  `unreal.EditorAssetLibrary.list_assets`). Aliases, dictionaries of callables,
+  `getattr`, subscripts and computed targets are refused before anything is called,
+  so `mut = unreal.EditorAssetLibrary.delete_asset` then `mut(...)` can no longer
+  ride in behind the risk classifier.
+- The expect only sees values, never callables: the verification context is a copy
+  of the run's non-callable values, so a name created by the code cannot become a
+  callable in verification. A failed run still never evaluates its expect.
+- `unreal_project_scout` reference walks insert relationships atomically: a node or
+  an edge joins the graph only when every endpoint stays inside the 200-node and
+  500-edge caps, so no returned edge can point at a node the result omitted, and
+  `direction: "both"` obeys the same rule.
+- Tests now run the generated envelope through a real Python interpreter against a
+  stub `unreal` module (`test/verify-policy.mjs`, 16 envelopes) and cover the graph
+  capacity fixtures with the endpoint invariant (`test/smoke.mjs`).
+- Documentation: the DETAIL configuration table lists `monolithUrl`, `engines`,
+  `knowledgeEnabled` and `knowledgeDir`; the two overlapping knowledge sections are
+  one accurate section about the on-by-default, pre-filled storage; the execution
+  section states the trust boundary (the code is not sandboxed, the verification
+  stage is). README distinguishes the allowlisted read tools from the controlled
+  execution path instead of claiming there is no write path at all.
+## 1.13.1 — 2026-11-30
+
+- **Security: the expect expression is no longer a hole in the risk ladder.**
+  Inference now scans the code *and* the expect, so a destructive predicate raises
+  the class and needs `confirm: 'apply'`. Independently, the envelope parses the
+  expect as an expression and refuses imports, lambdas, walrus, `eval`/`exec`/
+  `open`/`__import__`, any call to a mutating attribute name, and any call of a
+  call's result. Both layers are policy, not a sandbox — an audit reported the
+  bypass and this is the fix.
+- **Safety: a failed run no longer evaluates its expect.** Nothing to verify means
+  nothing to execute.
+- **Fix: the reference graph enforces its caps while appending.** One asset with a
+  thousand references now returns at most 200 nodes / 500 edges with
+  `truncated: true` instead of the whole response. A 1000-reference fixture
+  asserts the cap.
+- **Docs:** README no longer claims the plugin avoids the live editor, the install
+  section no longer pins `1.0.0`, the settings row names the knowledge fields, and
+  DETAIL no longer says `search`/`references` are absent.
+
+## 1.13.0 — 2026-11-30
+
+- `unreal_project_scout`: `references` walked up to `depth` 3 in one `direction`
+  and returned the graph (nodes with hop, edges, calls, truncation).
+- `unreal_python_execute`: the code and its `expect` share one namespace, so a
+  predicate can read a variable the code defined (it could not before).
+
+## 1.12.0 — 2026-11-30
+
+- Configurable knowledge storage: `knowledgeEnabled` and `knowledgeDir` with a
+  per-OS default folder, a GUI section (enable, folder, "Use default location"),
+  directory creation on first append, and containment that follows symlinks.
+- The settings tool can change both knowledge fields; the card form resets them
+  with "Reset to defaults".
+
+## 1.11.0 — 2026-11-30
+
+- `unreal_project_scout` gained `search` and `references`, both pinned against the
+  live index schema; `find_by_type` normalisation learned `package_path`.
+
+## 1.10.0 — 2026-11-30
+
+- `unreal_knowledge_note`: append-only Markdown notes with tags and a source,
+  confinement to `knowledgeDir`, and a refusal for names with `..` or an absolute
+  path.
+
+## 1.9.0 — 2026-11-30
+
+- `unreal_project_scout` (`type`, `stats`): project counts and index health from
+  Monolith, with provenance labels and an outage reported instead of an empty
+  project.
+
+## 1.8.0 — 2026-11-30
+
+- `unreal_python_execute` and the R0-R4 ladder: declarations are checked against
+  what the code visibly does, R3/R4 need `confirm: 'apply'`, R2 and above need an
+  `expect`, and a successful run with a failing expect is reported as
+  `NOT verified`.
+## 1.7.0
+
+- Browser half (`client.js`): the bundle now ships a configuration page. The
+  Plugins page renders it on the bundle's own detail page through the
+  `plugins.bundle.config` slot, keyed by the bundle package name, so the scope
+  setting no longer needs a hand-written profile patch.
+- The page edits the Host settings namespace of the bundle's row
+  (`unreal-python-api`) through the shared `configForms` service: one revision-fenced
+  `mutate()` writes `scope`, `workspaces` and `exclude` together, and "Reset to
+  defaults" clears them so each falls back to its schema default.
+- The page registers through `configForms.whileServed`, so a deployment that does
+  not serve that namespace shows no form at all.
+- `test/client.mjs` drives the real browser artifact with a stand-in module loader
+  and React: module id, declared services, the slot key, the generated write ops,
+  the rendered controls (select, two text areas, two buttons), and the disabled
+  state of a read-only profile.
+- A running session keeps the tool list it started with; a saved scope applies to
+  new sessions (restart `dsh web` to be certain).
+# Changelog
+
+## 1.6.0 — 2026-11-30
+
+- New general-tier tool `unreal_runtime_capabilities`: it asks the running editor
+  whether named Python symbols exist **there**, which is a different question from
+  "is this symbol documented for this engine version". It reports the editor's
+  Python version, how many public attributes the `unreal` module loads, the
+  resolved kind of each requested symbol, and the registered toolset count.
+- The honesty rule is part of the tool: a missing symbol is reported as missing
+  with the editor's own error text, and absence is explicitly **not** proof that
+  the API does not exist — Unreal exposes many submodules lazily, so a class can
+  be absent until something imports it.
+- Safety: `editor.run_python` stays off the client's read-only allowlist. The only
+  caller is `runProbe`, which refuses any script that does not start with the
+  plugin's fixed marker, so the editor-side Python surface is one reviewable probe
+  and requested symbol names travel as JSON data, never as code. The probe script
+  is bounded to 25 symbols, and the requested/parsed counts are reported.
+- Two defects found by the new tests and fixed: two output entries without a
+  trailing newline were concatenated before the result line was searched for
+  (`join('')` → `join('\n')`), and the toolset overflow count is now normalised to
+  the boolean the schema declares.
+
+## 1.5.0 — 2026-11-30
+
+- The configuration is now a real GUI form. The Host projects a plugin's
+  `Config` schema into a form, and that form needed two things this package was
+  missing: a description per field (it becomes the help text) and a constrained
+  `scope`. Every one of the twelve fields now carries one, and `scope` is a
+  three-way choice (`anywhere` / `unreal-project` / `workspaces`) instead of a
+  free-text string, so it renders as a select and an invalid value is refused at
+  load with `$.scope expected "anywhere" | "unreal-project" | "workspaces"`.
+- No behaviour change: the defaults, the scope gate and the tools are untouched.
+
+## 1.4.0 — 2026-11-30
+
+- Two new general tools, so the plugin knows *which* engine it is talking about
+  before it answers API questions:
+  - `unreal_engine_detect` reports three separate answers — the `.uproject`
+    `EngineAssociation`, the resolved installation's `Build.version`, and the
+    running editor — plus whether Epic publishes Python API documentation for
+    that version. Disagreement is reported as a conflict; no source overwrites
+    another.
+  - `unreal_project_inspect` returns a read-only inventory: the modules and
+    plugins the project declares, the source and `.uplugin` files present on
+    disk, and the asset/symbol counts the running editor indexed through
+    Monolith. Declared facts and indexed facts are labelled with their
+    provenance; without an editor the indexed half is `null` with the
+    connection error and nothing is substituted.
+- The editor is reached only through Monolith (`monolithUrl`, default
+  `http://127.0.0.1:9316/mcp`) over a read-only allowlist. There is no second
+  bridge and no automatic provider fallback: an unreachable editor is an error,
+  never a silent empty result.
+- `engines` (a list of installation roots) is read for the version each root
+  actually is; a root without a readable `Engine/Build/Build.version` is named in
+  the tool's `notes` instead of being dropped.
+- Project inventory understands both Unreal source layouts — one directory per
+  module and the flat `Source/<Module>.cpp` form some game modules use — and searches
+  plugins to depth 6.
+- Fixed a `ReferenceError` in `lib/engine.js` (the editor version parser was
+  called under a name the module never imported), which had silently turned a
+  reachable editor into an error branch.
+
+## 1.3.0 — 2026-11-30
+
+- New `exclude` setting: a list of directories that never get the development
+  tier, in **every** `scope` mode. `scope: anywhere` plus `exclude` now means
+  "everywhere except these roots", which is how a non-Unreal workspace such as a
+  Shopify app stays clean without naming every included project. An exclusion
+  also beats `unreal-project` detection and an inclusion list, and it is checked
+  without touching the filesystem.
+- Fixed the generated registry import. UE 5.8's `toolset_registry` package
+  exports `tool_call`, `tool_raising_exceptions` and `reload_module` — it does
+  **not** export a `toolset_registry` object, so `from toolset_registry import
+  toolset_registry` failed with `ImportError`. The default is now
+  `from toolset_registry import tool_call` with `@tool_call`, and an explicit
+  `registry_import` of a module/object still yields the `@<name>.tool_call` form.
+  Verified against `Engine/Plugins/Experimental/ToolsetRegistry/Content/Python`.
+- The build notes now say a Python-defined toolset registers as
+  `PythonTypes.<ClassName>_<hex>` and how to look the name up.
+- Proven end to end inside a running UE 5.8 editor: the generated toolset
+  registered as `PythonTypes.UnrealPythonApiSmokeTools_0x19CC95C7` and
+  `unreal.ToolsetRegistry.execute_tool(<name>, 'list_assets',
+  '{"folder": "/Game/ProjectContent"}')` returned `{"returnValue":[...]}` with 1 370
+  asset paths, with `error == ''`.
+
+## 1.2.0 — 2026-11-30
+
+- Split the tools into two tiers. **general** — `unreal_python_tools_list`,
+  `unreal_python_search`, `unreal_python_syntax` — register unconditionally and
+  are offered in every workspace. **development** — `unreal_python_tool_builder`
+  — is admitted only inside `scope`, so a normal workspace keeps the lookups and
+  the code-generating tool appears only where you develop. `scope: anywhere`
+  (the default) still offers everything everywhere.
+- The prompt section now names the general tier and says where the development
+  tier applies instead of implying all four tools behave alike.
+- Tests assert the tier split: three unconditional tools, exactly one gated, and
+  the gated one is the builder.
+
+## 1.1.1 — 2026-11-30
+
+- Fixed the test suite on a machine without the harness packages: the export,
+  configuration and `apply()` checks now run only when `@deepseek-ai/dsh-tools`
+  and `@deepseek-ai/schemastery` resolve, and the data-path checks always run.
+  `v1.1.0` was tagged but its publish run failed before reaching npm, so 1.1.1 is
+  the first published 1.1.x.
+
+## 1.1.0 — 2026-11-30
+
+Workspace-specific activation.
+
+- Added `scope` (`anywhere` | `unreal-project` | `workspaces`), `workspaces`
+  and `projectMarkers`. With a non-default scope the four tools are registered
+  behind a step-time activation condition, so they only appear in the model's
+  tool list inside the configured workspaces or an Unreal project.
+- The system-prompt section now states where the tools are admitted instead of
+  implying they are always available.
+- `lib/scope.js`: segment-aware, case-insensitive path matching, `.uproject`
+  ancestor detection with configurable markers, a ten-second per-directory
+  cache, and a gate that rejects rather than throws.
+- Tests: workspace matching (including a shared-prefix sibling such as `PROJECT2`),
+  Unreal project detection in a temporary directory, a custom marker list, the
+  failing-lookup path, and the plugin module's exports plus configuration
+  defaults.
+- Fixed: the tool builder advertised a single-tool shortcut (`tool_name`,
+  `tool_description`, `tool_parameters`, `tool_returns`, `tool_symbols`) that
+  the handler never read, and `tools` was required — so a one-tool call was
+  rejected before it ran. `tools` is now optional, the shortcut is implemented,
+  and a shortcut without `tool_description` fails with a plain message.
+
+## 1.0.0 — 2026-11-30
+
+First release.
+
+- `unreal_python_tools_list` — enumerate the published Unreal Python 5.8 surface,
+  a namespace's direct members, or one kind of symbol, with documentation links.
+- `unreal_python_search` — rank 66,849 inventory symbols (exact, member-name
+  prefix, substring) and filter by kind or parent.
+- `unreal_python_syntax` — read the exact signature, description, parameter table
+  and return type from Epic's published documentation page for a symbol.
+- `unreal_python_tool_builder` — scaffold a tool from an intent plus verified API
+  symbols in four styles: `toolset` (ToolsetRegistry toolset class with its test
+  module), `editor_script`, `mcp_tool` (MCP tool descriptors in JSON plus the
+  Python handler module that serves them), and `dsh_tool` (a DSH plugin tool
+  module built on `defineTool`, with a Node test module). Unverified symbols are
+  reported instead of being written into the code.
+- Inventory downloaded from Epic's `objects.inv`, cached locally, refreshed every
+  24 hours by default.
+- Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
+  `latest` on npm since 2026-11-30.
+
 ## 1.23.4 - 2026-12-01
 
 - Truth repair on the mirror, found by an external review of the shipped 1.23.3:
@@ -280,431 +683,3 @@ capped for display.
   docs/ASSET_MEMORY_SUMMARY_1_17.md and docs/ASSET_MEMORY_AUDIT_SUMMARY_1_17.json;
   the per-asset rows stay under <project>/Saved/Verification/.
 # Changelog
-
-## 1.16.3 - 2026-12-01
-
-- `readNote` no longer buffers the whole note: it opens the file, stats it, and
-  reads at most the 1 MB it returns. A 5 MB note used to be read into memory to
-  keep 1 MB of it; a live check now returns exactly 1,000,000 bytes with
-  `truncated: true`.## 1.16.2 - 2026-12-01
-
-- Every docstring is escaped, not just three of them: the toolset class, the
-  editor-script module and `main()`, the MCP handler summaries and their `Args:`
-  blocks, and the generated test class. `docstringText()` now escapes backslashes
-  and every double quote, so a `"""`, a trailing `\` or a trailing `"` in a
-  description cannot end the string early. `test/docstring-parse.mjs` proves it
-  by running three styles over three awkward strings through CPython's `ast.parse`.
-- The MCP handler module no longer embeds its descriptor JSON in a raw
-  triple-quoted string; it uses a JSON string literal, which is also a valid
-  Python literal and cannot be closed by the descriptor text.
-- `resolveWriteTarget` follows links: a symlink inside the project that points
-  outside it is refused, so an audit report cannot be written outside the project
-  directory. `test/regressions.mjs` creates a junction and proves the refusal.
-- The risk ladder reads the plain destructive forms too: `Path('x').unlink()`,
-  `os.rmdir()`, `shutil.move()`, `__import__('os')…`, `eval`/`exec`/`importlib`,
-  and `getattr(obj, 'delete_asset')(…)` are inferred as R4 instead of R0.
-- `publish.yml` runs a `test` job first (`needs: test`) and both jobs are limited
-  to tag refs, so a manual dispatch from a branch can no longer publish.## 1.16.0 - 2026-12-01
-
-- Aborted calls are their own outcome. A caller signal now cancels the HTTP
-  request (`AbortSignal.any`), and the failure is reported as `aborted`, not as
-  "the editor is not answering".
-- Path matching folds `..` segments and keeps its case on Linux, so a workspace
-  root is not silently admitted or refused by spelling.
-- `findProjectFile` walks up to the project root instead of looking only at the
-  directory it was given.
-- Text that goes inside a Python docstring cannot close it any more: triple
-  quotes become single ones and backslashes are escaped.
-- A note is cut by bytes, not characters, when it exceeds the read cap.
-- One documentation page is fetched once even when several symbols are read from it.
-- `unreal_python_syntax` reads at most 25 symbols per call and reports every
-  skipped or failed symbol individually instead of failing the whole call.
-- The npm package no longer ships `test/`, and `engines.node` is `>=20.3` because
-  `AbortSignal.any` needs it.
-- New: `npm test` runs all three suites; a CI workflow runs them on every push
-  and pull request for Node 20 and 22 on Linux and Windows; `SECURITY.md` names
-  the trust boundary.## 1.15.2 - 2026-12-01
-
-- The 1.15.1 CI run failed on one assertion that assumed Windows path syntax: `D:/elsewhere` is not absolute on Linux, so the outside-target case now uses the platform temp directory with `path.join`. No shipped behaviour changed; 1.15.1 was never published.
-
-## 1.15.1 - 2026-12-01
-
-External review fixes. Every item below was reproduced in the source before it was
-changed; the regression tests that would have caught it are in `test/smoke.mjs`.
-
-- `exclude` now gates the development tier even under `scope: anywhere`. The
-  documented "everywhere except these folders" setup registered the tools with no
-  condition at all, so a non-Unreal workspace still saw the development tools.
-- A failed Monolith handshake no longer poisons the client: the rejected promise is
-  cleared, so an agent that starts before the editor retries instead of reporting
-  "not reachable" for the rest of the session.
-- The audit `outputPath` / `summaryPath` writes are confined to the project
-  directory. A tool documented as read-only could previously create folders and
-  overwrite files anywhere the process could write.
-- The audit pager advances by the page it actually received. A requested chunk
-  larger than the 200-asset clamp skipped assets, a non-positive chunk crawled or
-  stepped backwards, and an empty page now fails loudly instead of looping.
-- `unreal_python_settings` moved to the development tier, so the settings that
-  decide where the tier applies are not reachable from a workspace the tier is
-  absent from. The plugin card still edits the same row with no gate.
-- `callReadOnly` fails closed: `editor_query` without a named action, or with a
-  non-string action, is refused instead of reaching the server.
-- The risk ladder recognises ordinary destructive and persisting APIs it used to
-  accept as R0: any `delete_*` / `destroy_*`, `save_*`, `os.unlink` / `os.system` /
-  `os.popen`, `shutil.move` / `shutil.rmtree`, `subprocess`, stream `.write(` and
-  `open(..., "a")`.
-- `__pycache__/` and `*.pyc` are ignored, and the stray stub `.pyc` is untracked.
-- Docs: the two-tier table lists all eleven tools, the config table is no longer
-  split by a paragraph and gains `knowledgeEnabled` / `knowledgeDir`, the prompt
-  section names every tool in both scope variants, and the layout note no longer
-  says "the four tools".
-
-## 1.15.0 - 2026-12-01
-
-- `unreal_project_scout` `action: "audit"` now pages through a whole scope
-  instead of stopping at 200 assets. The envelope reports `discovered` and the
-  Host keeps asking until every package is measured or listed as failed, so the
-  answer carries `coverage` (`discovered`, `measured`, `failed`, `pages`,
-  `complete`, `truncated`) that can be checked instead of trusted.
-- Duplicate package paths are rejected and counted, failing assets are listed
-  with their error, and `/Game` dependency paths that `does_asset_exist` cannot
-  resolve are reported as `unresolved` rather than counted as edges.
-- Both deliverables now carry scan coverage, class inventory with disk bytes, the
-  fan-in/fan-out distribution (min/p50/p90/p99/max), a derived investigation
-  threshold (99th percentile by default) instead of a hard-coded 25,
-  self-references, redirectors, packages without a file, and per-metric
-  provenance.
-
-## 1.14.0 - 2026-12-01
-
-- `unreal_project_scout` gained the read-only `audit` action. It asks the Asset
-  Registry for hard and soft dependencies, referencers, fan-in/fan-out, on-disk
-  package bytes and the loaded flag for up to 200 assets under the given content
-  folders, and can write both Phase A deliverables itself (`outputPath`,
-  `summaryPath`).
-- `dependency_options` is a struct, not a bitmask: a live probe showed an
-  all-false `AssetRegistryDependencyOptions` returns every reference (115 assets,
-  3185 edges, identical to all-true), and an int is refused by nativization. The
-  envelope therefore asks for hard and soft separately and reconciles them
-  (live: 1558 hard + 250 soft = 1808 combined, overlap 0).
-- Level packages are sized from their `.umap` when no `.uasset` exists
-  (`/Game/ProjectContent/Test.umap`, 74 457 667 bytes), and folder roots that
-  `get_assets_by_path` returns are skipped instead of being audited as assets.
-- `diskBytes` is on-disk file size with `diskFile` provenance; it is never
-  presented as runtime memory.
-## 1.13.3 - 2026-11-30
-
-- The execution envelope now drops its namespace (`_upapi_ns.clear()`) in a
-  `finally` before printing its result, so no UObject the code left behind stays
-  reachable from Python after the call returns. A Python-held object that outlives
-  the object it points at is the classic `PythonScriptPlugin` access violation:
-  the editor keeps running and dies a few seconds later inside `python311` frames.
-- `run_python` is now called with `clean_globals: false`. The envelope owns its own
-  namespace, so clearing the shared global namespace bought nothing and could
-  destroy state other editor plugins rely on.
-- The generated toolset notes warn against unregister/re-register cycles for the
-  same UClass in one session (UE 5.8 5.8 crash report
-  `UECC-Windows-6B36342448E788E4759C70A844586372`), and suggest
-  `unreal.ToolsetRegistry.reload_module()` instead.
-- This is a hardening change, not a proven fix for the three editor crashes of
-  2026-11-30: their stacks run through Monolith's `run_python` handler, and one of
-  them logged this envelope completing five seconds before the fault.
-
-
-## 1.13.2 — 2026-11-30
-
-Verification expressions are now evaluated by a restricted interpreter, and every graph edge has both endpoints.
-
-- The `expect` half of an execution is no longer handed to Python's `eval`. The
-  envelope parses it and walks it with a small interpreter whose grammar is
-  literals, values the run computed, `and`/`or`/`not`, comparisons, arithmetic,
-  container literals, indexing, a fixed set of pure builtins and an allowlist of
-  read-only Unreal queries (`unreal.EditorAssetLibrary.does_asset_exist`,
-  `unreal.EditorAssetLibrary.list_assets`). Aliases, dictionaries of callables,
-  `getattr`, subscripts and computed targets are refused before anything is called,
-  so `mut = unreal.EditorAssetLibrary.delete_asset` then `mut(...)` can no longer
-  ride in behind the risk classifier.
-- The expect only sees values, never callables: the verification context is a copy
-  of the run's non-callable values, so a name created by the code cannot become a
-  callable in verification. A failed run still never evaluates its expect.
-- `unreal_project_scout` reference walks insert relationships atomically: a node or
-  an edge joins the graph only when every endpoint stays inside the 200-node and
-  500-edge caps, so no returned edge can point at a node the result omitted, and
-  `direction: "both"` obeys the same rule.
-- Tests now run the generated envelope through a real Python interpreter against a
-  stub `unreal` module (`test/verify-policy.mjs`, 16 envelopes) and cover the graph
-  capacity fixtures with the endpoint invariant (`test/smoke.mjs`).
-- Documentation: the DETAIL configuration table lists `monolithUrl`, `engines`,
-  `knowledgeEnabled` and `knowledgeDir`; the two overlapping knowledge sections are
-  one accurate section about the on-by-default, pre-filled storage; the execution
-  section states the trust boundary (the code is not sandboxed, the verification
-  stage is). README distinguishes the allowlisted read tools from the controlled
-  execution path instead of claiming there is no write path at all.
-## 1.13.1 — 2026-11-30
-
-- **Security: the expect expression is no longer a hole in the risk ladder.**
-  Inference now scans the code *and* the expect, so a destructive predicate raises
-  the class and needs `confirm: 'apply'`. Independently, the envelope parses the
-  expect as an expression and refuses imports, lambdas, walrus, `eval`/`exec`/
-  `open`/`__import__`, any call to a mutating attribute name, and any call of a
-  call's result. Both layers are policy, not a sandbox — an audit reported the
-  bypass and this is the fix.
-- **Safety: a failed run no longer evaluates its expect.** Nothing to verify means
-  nothing to execute.
-- **Fix: the reference graph enforces its caps while appending.** One asset with a
-  thousand references now returns at most 200 nodes / 500 edges with
-  `truncated: true` instead of the whole response. A 1000-reference fixture
-  asserts the cap.
-- **Docs:** README no longer claims the plugin avoids the live editor, the install
-  section no longer pins `1.0.0`, the settings row names the knowledge fields, and
-  DETAIL no longer says `search`/`references` are absent.
-
-## 1.13.0 — 2026-11-30
-
-- `unreal_project_scout`: `references` walked up to `depth` 3 in one `direction`
-  and returned the graph (nodes with hop, edges, calls, truncation).
-- `unreal_python_execute`: the code and its `expect` share one namespace, so a
-  predicate can read a variable the code defined (it could not before).
-
-## 1.12.0 — 2026-11-30
-
-- Configurable knowledge storage: `knowledgeEnabled` and `knowledgeDir` with a
-  per-OS default folder, a GUI section (enable, folder, "Use default location"),
-  directory creation on first append, and containment that follows symlinks.
-- The settings tool can change both knowledge fields; the card form resets them
-  with "Reset to defaults".
-
-## 1.11.0 — 2026-11-30
-
-- `unreal_project_scout` gained `search` and `references`, both pinned against the
-  live index schema; `find_by_type` normalisation learned `package_path`.
-
-## 1.10.0 — 2026-11-30
-
-- `unreal_knowledge_note`: append-only Markdown notes with tags and a source,
-  confinement to `knowledgeDir`, and a refusal for names with `..` or an absolute
-  path.
-
-## 1.9.0 — 2026-11-30
-
-- `unreal_project_scout` (`type`, `stats`): project counts and index health from
-  Monolith, with provenance labels and an outage reported instead of an empty
-  project.
-
-## 1.8.0 — 2026-11-30
-
-- `unreal_python_execute` and the R0-R4 ladder: declarations are checked against
-  what the code visibly does, R3/R4 need `confirm: 'apply'`, R2 and above need an
-  `expect`, and a successful run with a failing expect is reported as
-  `NOT verified`.
-## 1.7.0
-
-- Browser half (`client.js`): the bundle now ships a configuration page. The
-  Plugins page renders it on the bundle's own detail page through the
-  `plugins.bundle.config` slot, keyed by the bundle package name, so the scope
-  setting no longer needs a hand-written profile patch.
-- The page edits the Host settings namespace of the bundle's row
-  (`unreal-python-api`) through the shared `configForms` service: one revision-fenced
-  `mutate()` writes `scope`, `workspaces` and `exclude` together, and "Reset to
-  defaults" clears them so each falls back to its schema default.
-- The page registers through `configForms.whileServed`, so a deployment that does
-  not serve that namespace shows no form at all.
-- `test/client.mjs` drives the real browser artifact with a stand-in module loader
-  and React: module id, declared services, the slot key, the generated write ops,
-  the rendered controls (select, two text areas, two buttons), and the disabled
-  state of a read-only profile.
-- A running session keeps the tool list it started with; a saved scope applies to
-  new sessions (restart `dsh web` to be certain).
-# Changelog
-
-## 1.6.0 — 2026-11-30
-
-- New general-tier tool `unreal_runtime_capabilities`: it asks the running editor
-  whether named Python symbols exist **there**, which is a different question from
-  "is this symbol documented for this engine version". It reports the editor's
-  Python version, how many public attributes the `unreal` module loads, the
-  resolved kind of each requested symbol, and the registered toolset count.
-- The honesty rule is part of the tool: a missing symbol is reported as missing
-  with the editor's own error text, and absence is explicitly **not** proof that
-  the API does not exist — Unreal exposes many submodules lazily, so a class can
-  be absent until something imports it.
-- Safety: `editor.run_python` stays off the client's read-only allowlist. The only
-  caller is `runProbe`, which refuses any script that does not start with the
-  plugin's fixed marker, so the editor-side Python surface is one reviewable probe
-  and requested symbol names travel as JSON data, never as code. The probe script
-  is bounded to 25 symbols, and the requested/parsed counts are reported.
-- Two defects found by the new tests and fixed: two output entries without a
-  trailing newline were concatenated before the result line was searched for
-  (`join('')` → `join('\n')`), and the toolset overflow count is now normalised to
-  the boolean the schema declares.
-
-## 1.5.0 — 2026-11-30
-
-- The configuration is now a real GUI form. The Host projects a plugin's
-  `Config` schema into a form, and that form needed two things this package was
-  missing: a description per field (it becomes the help text) and a constrained
-  `scope`. Every one of the twelve fields now carries one, and `scope` is a
-  three-way choice (`anywhere` / `unreal-project` / `workspaces`) instead of a
-  free-text string, so it renders as a select and an invalid value is refused at
-  load with `$.scope expected "anywhere" | "unreal-project" | "workspaces"`.
-- No behaviour change: the defaults, the scope gate and the tools are untouched.
-
-## 1.4.0 — 2026-11-30
-
-- Two new general tools, so the plugin knows *which* engine it is talking about
-  before it answers API questions:
-  - `unreal_engine_detect` reports three separate answers — the `.uproject`
-    `EngineAssociation`, the resolved installation's `Build.version`, and the
-    running editor — plus whether Epic publishes Python API documentation for
-    that version. Disagreement is reported as a conflict; no source overwrites
-    another.
-  - `unreal_project_inspect` returns a read-only inventory: the modules and
-    plugins the project declares, the source and `.uplugin` files present on
-    disk, and the asset/symbol counts the running editor indexed through
-    Monolith. Declared facts and indexed facts are labelled with their
-    provenance; without an editor the indexed half is `null` with the
-    connection error and nothing is substituted.
-- The editor is reached only through Monolith (`monolithUrl`, default
-  `http://127.0.0.1:9316/mcp`) over a read-only allowlist. There is no second
-  bridge and no automatic provider fallback: an unreachable editor is an error,
-  never a silent empty result.
-- `engines` (a list of installation roots) is read for the version each root
-  actually is; a root without a readable `Engine/Build/Build.version` is named in
-  the tool's `notes` instead of being dropped.
-- Project inventory understands both Unreal source layouts — one directory per
-  module and the flat `Source/<Module>.cpp` form some game modules use — and searches
-  plugins to depth 6.
-- Fixed a `ReferenceError` in `lib/engine.js` (the editor version parser was
-  called under a name the module never imported), which had silently turned a
-  reachable editor into an error branch.
-
-## 1.3.0 — 2026-11-30
-
-- New `exclude` setting: a list of directories that never get the development
-  tier, in **every** `scope` mode. `scope: anywhere` plus `exclude` now means
-  "everywhere except these roots", which is how a non-Unreal workspace such as a
-  Shopify app stays clean without naming every included project. An exclusion
-  also beats `unreal-project` detection and an inclusion list, and it is checked
-  without touching the filesystem.
-- Fixed the generated registry import. UE 5.8's `toolset_registry` package
-  exports `tool_call`, `tool_raising_exceptions` and `reload_module` — it does
-  **not** export a `toolset_registry` object, so `from toolset_registry import
-  toolset_registry` failed with `ImportError`. The default is now
-  `from toolset_registry import tool_call` with `@tool_call`, and an explicit
-  `registry_import` of a module/object still yields the `@<name>.tool_call` form.
-  Verified against `Engine/Plugins/Experimental/ToolsetRegistry/Content/Python`.
-- The build notes now say a Python-defined toolset registers as
-  `PythonTypes.<ClassName>_<hex>` and how to look the name up.
-- Proven end to end inside a running UE 5.8 editor: the generated toolset
-  registered as `PythonTypes.UnrealPythonApiSmokeTools_0x19CC95C7` and
-  `unreal.ToolsetRegistry.execute_tool(<name>, 'list_assets',
-  '{"folder": "/Game/ProjectContent"}')` returned `{"returnValue":[...]}` with 1 370
-  asset paths, with `error == ''`.
-
-## 1.2.0 — 2026-11-30
-
-- Split the tools into two tiers. **general** — `unreal_python_tools_list`,
-  `unreal_python_search`, `unreal_python_syntax` — register unconditionally and
-  are offered in every workspace. **development** — `unreal_python_tool_builder`
-  — is admitted only inside `scope`, so a normal workspace keeps the lookups and
-  the code-generating tool appears only where you develop. `scope: anywhere`
-  (the default) still offers everything everywhere.
-- The prompt section now names the general tier and says where the development
-  tier applies instead of implying all four tools behave alike.
-- Tests assert the tier split: three unconditional tools, exactly one gated, and
-  the gated one is the builder.
-
-## 1.1.1 — 2026-11-30
-
-- Fixed the test suite on a machine without the harness packages: the export,
-  configuration and `apply()` checks now run only when `@deepseek-ai/dsh-tools`
-  and `@deepseek-ai/schemastery` resolve, and the data-path checks always run.
-  `v1.1.0` was tagged but its publish run failed before reaching npm, so 1.1.1 is
-  the first published 1.1.x.
-
-## 1.1.0 — 2026-11-30
-
-Workspace-specific activation.
-
-- Added `scope` (`anywhere` | `unreal-project` | `workspaces`), `workspaces`
-  and `projectMarkers`. With a non-default scope the four tools are registered
-  behind a step-time activation condition, so they only appear in the model's
-  tool list inside the configured workspaces or an Unreal project.
-- The system-prompt section now states where the tools are admitted instead of
-  implying they are always available.
-- `lib/scope.js`: segment-aware, case-insensitive path matching, `.uproject`
-  ancestor detection with configurable markers, a ten-second per-directory
-  cache, and a gate that rejects rather than throws.
-- Tests: workspace matching (including a shared-prefix sibling such as `PROJECT2`),
-  Unreal project detection in a temporary directory, a custom marker list, the
-  failing-lookup path, and the plugin module's exports plus configuration
-  defaults.
-- Fixed: the tool builder advertised a single-tool shortcut (`tool_name`,
-  `tool_description`, `tool_parameters`, `tool_returns`, `tool_symbols`) that
-  the handler never read, and `tools` was required — so a one-tool call was
-  rejected before it ran. `tools` is now optional, the shortcut is implemented,
-  and a shortcut without `tool_description` fails with a plain message.
-
-## 1.0.0 — 2026-11-30
-
-First release.
-
-- `unreal_python_tools_list` — enumerate the published Unreal Python 5.8 surface,
-  a namespace's direct members, or one kind of symbol, with documentation links.
-- `unreal_python_search` — rank 66,849 inventory symbols (exact, member-name
-  prefix, substring) and filter by kind or parent.
-- `unreal_python_syntax` — read the exact signature, description, parameter table
-  and return type from Epic's published documentation page for a symbol.
-- `unreal_python_tool_builder` — scaffold a tool from an intent plus verified API
-  symbols in four styles: `toolset` (ToolsetRegistry toolset class with its test
-  module), `editor_script`, `mcp_tool` (MCP tool descriptors in JSON plus the
-  Python handler module that serves them), and `dsh_tool` (a DSH plugin tool
-  module built on `defineTool`, with a Node test module). Unverified symbols are
-  reported instead of being written into the code.
-- Inventory downloaded from Epic's `objects.inv`, cached locally, refreshed every
-  24 hours by default.
-- Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
-  `latest` on npm since 2026-11-30.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-## 1.24.0 - two-way reconciliation for the Obsidian mirror
-
-- `lib/blocks.js` gives every knowledge block a stable UUID and a short content
-  hash, so "the same block" no longer means "the same whole-note text". Old notes
-  are never migrated; their legacy `dsh-block:` markers are counted and used only
-  as a dedupe signal, never as proof of a v2 pair.
-- `lib/sync.js` reconciles a note in both directions under one per-note lock:
-  remote-only blocks are imported verbatim, local-only blocks are appended to the
-  vault, and an id that exists on both sides with different text is reported as a
-  conflict entry instead of being silently resolved.
-- Fail closed: a sync without a read capability, without an operator-confirmed
-  append tool, or with a failed read is refused. Nothing is trusted because its
-  name looks appendable.
-- A per-note queue under `<knowledge dir>/.mirror-queue/` holds only local blocks
-  still waiting for their remote append. Three attempts in total with 1 and 5
-  minute delays, a valid partial record is recovered, an invalid one is
-  quarantined, and the record is deleted once the pair is confirmed remotely.
-- `unreal_knowledge_note` gained `action: "sync"`; the tool count is unchanged.
