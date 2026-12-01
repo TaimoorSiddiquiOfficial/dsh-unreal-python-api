@@ -50,7 +50,7 @@ async function startServer({ tools, noteText = '', failWrites = false, calls = [
 
 const readWriteTools = [
   { name: 'vault_read', inputSchema: { properties: { path: { type: 'string' } } } },
-  { name: 'vault_write', inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' } } } },
+  { name: 'vault_append', inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' } } } },
 ]
 const createOnlyTools = [
   { name: 'vault_read', inputSchema: { properties: { path: { type: 'string' } } } },
