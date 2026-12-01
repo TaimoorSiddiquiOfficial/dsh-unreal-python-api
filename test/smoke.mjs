@@ -1441,6 +1441,18 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   assert.equal(drifted.coverage.discoveryDrift.later, 3)
   assert.equal(drifted.coverage.discoveryDrift.page, 2, 'the drift names the page that reported it')
 
+  // An empty scope is a complete audit, not a stall.
+  const emptyClient = {
+    async runAudit() {
+      return { output: [{ output: `UPAPI_AUDIT ${JSON.stringify({ mode: 'scan', discovered: 0, offset: 0, rows: [], failed: [] })}` }] }
+    },
+  }
+  const empty = await scanScope({ client: emptyClient, paths: ['/Game/Empty'], chunkSize: 200 })
+  assert.equal(empty.rows.length, 0, 'no assets is a valid answer')
+  assert.equal(empty.coverage.complete, true, 'zero of zero is complete')
+  assert.equal(empty.coverage.truncated, false)
+  assert.equal(empty.coverage.pages, 1, 'one page was enough to learn the scope is empty')
+
   // Filtering by kind must not report the unfiltered total or a false truncation.
   const inventory = {
     names: ['unreal.Actor', 'unreal.Actor.get_actor_location', 'unreal.Actor.set_actor_location', 'unreal.Actor.RootComponent'],

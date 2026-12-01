@@ -31,12 +31,7 @@ jobs:
         run: |
           node --check index.js
           node --check client.js
-          node test/smoke.mjs
-          node test/client.mjs
-          node test/verify-policy.mjs
-          node test/regressions.mjs
-          node test/docstring-parse.mjs
-          node test/obsidian.mjs && node test/session.mjs
+          npm test
 
   publish:
     needs: test

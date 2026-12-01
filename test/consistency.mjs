@@ -37,13 +37,22 @@ for (const action of [...actions, 'audit']) {
   assert.ok(detail.includes(action), `docs/DETAIL.md must name the scout action ${action}`)
 }
 
-// 4. The development tier in the docs is the development tier in the code.
-const developmentTools = ['unreal_python_tool_builder', 'unreal_python_execute', 'unreal_python_settings']
-for (const tool of developmentTools) {
-  const registration = new RegExp(`registerDevelopment\\(\\s*defineTool\\(\\{\\s*name: '${tool}'`, 's')
-  assert.match(index, registration, `${tool} must be registered on the development tier`)
+// 4. The documented tiers are the implemented tiers, tool for tool — not just names
+// that happen to appear somewhere in the document.
+const documentedTier = (label) => {
+  const line = new RegExp(`${label} tier: (.+)`, 'm').exec(detail)?.[1] ?? ''
+  return [...line.matchAll(/`(unreal_[a-z_]+)`/g)].map((match) => match[1]).sort()
 }
-assert.match(detail, /development tier/i, 'docs/DETAIL.md must name the development tier')
+const codeTier = (fn) => {
+  const pattern = new RegExp(`register${fn}\\(\\s*defineTool\\(\\{[\\s\\S]{0,400}?name: '(unreal_[a-z_]+)'`, 'g')
+  return [...index.matchAll(pattern)].map((match) => match[1]).sort()
+}
+const generalTools = codeTier('General')
+const developmentTools = codeTier('Development')
+assert.equal(generalTools.length + developmentTools.length, new Set(registered).size, 'every registered tool belongs to exactly one tier')
+assert.deepEqual(documentedTier('General'), generalTools, 'docs/DETAIL.md general tier must list exactly the registerGeneral tools')
+assert.deepEqual(documentedTier('Development'), developmentTools, 'docs/DETAIL.md development tier must list exactly the registerDevelopment tools')
+assert.deepEqual(developmentTools, ['unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'], 'the gated set is the write path plus its own setting')
 
 // 5. The package ships what the release checklist says it ships.
 const files = pkg.files ?? []

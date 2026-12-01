@@ -78,11 +78,15 @@ grounded starting point, not finished code.
 
 ### Scope gate
 
-The tools form two tiers. `unreal_python_tools_list`, `unreal_python_search`,
-`unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect` and
-`unreal_runtime_capabilities` are general: they register unconditionally and stay
-available in every workspace. `unreal_python_tool_builder` is development: it
-writes code, so it is the tool `scope` gates.
+The tools form two tiers, and `scope` gates only the second one.
+
+General tier: `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`.
+Development tier: `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`.
+
+The general tier registers unconditionally and stays available in every workspace. The
+development tier writes or reverses project state, so it is what `scope` and `exclude`
+gate — `unreal_python_settings` included, because the gate must not be editable from
+outside the gate (the card's form still edits the row).
 
 Gating uses the tool runtime's step-time activation condition —
 `ctx.tools.register(definition, { when })`, where `when` receives the preparing

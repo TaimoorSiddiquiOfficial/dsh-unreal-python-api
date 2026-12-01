@@ -1,3 +1,19 @@
+## 1.21.2 - 2026-12-01
+
+- **Empty audit scope**: a scope with zero assets used to hit the "made no progress"
+  guard and fail with `audit-incomplete`. It now returns a valid, complete audit with
+  zero rows, zero failures and one page, and a regression fixture covers it.
+- **Publish gate**: `publish.yml` now runs `npm test`, the same complete suite as CI,
+  so the release consistency check is part of the tag's gate instead of a hand-copied
+  list that omitted it.
+- **Documented tiers**: `docs/DETAIL.md` now names all eight general tools and all
+  three development tools, and `test/consistency.mjs` parses those two lines and
+  compares them tool-for-tool with the `registerGeneral` / `registerDevelopment`
+  calls, so a stale tier list fails the suite.
+- A caveat kept explicit: `coverage.stable` detects a count change, not a change of
+  membership at the same count. It is a drift signal, never proof of an immutable
+  registry snapshot.
+
 ## 1.21.1 - 2026-12-01
 
 - **Audit pagination**: a page's offset now advances by measured rows *plus* failed
