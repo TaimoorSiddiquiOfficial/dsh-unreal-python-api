@@ -36,6 +36,7 @@ import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
 import { mirrorNote } from './lib/mirror.js'
+import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import {
   DEFAULT_PROJECT_MARKERS,
@@ -1672,7 +1673,7 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read or test. "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      action: { type: 'string', required: true, description: 'append, read, sync or test. "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
@@ -1766,11 +1767,42 @@ function renderSettings(value) {
           : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
         return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: mirrored }
       }
+      if (args.action === 'sync') {
+        // A note that does not exist yet is a normal first sync, not an error.
+        let localText = ''
+        try {
+          localText = (await readNote({ root, name: args.name })).content
+        } catch (error) {
+          if (error?.code !== 'ENOENT') throw error
+        }
+        const result = await syncNote({
+          config,
+          root,
+          noteName: args.name,
+          localText,
+          vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }),
+          signal: exec.signal,
+          fetchImpl: config.fetchImpl,
+        })
+        const noteName = args.name.endsWith('.md') ? args.name : `${args.name}.md`
+        return {
+          action: 'sync',
+          path: `${root}/${noteName}`,
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          note: result.ok
+            ? `imported ${result.imported.length}, appended ${result.appended.length}, ${result.conflicts.length} conflict(s), ${result.queued} queued`
+            : `${result.reason}: ${result.note ?? ''}`,
+          remote: result,
+        }
+      }
       if (args.action === 'read') {
         const result = await readNote({ root, name: args.name })
         return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, note: null, remote: null }
       }
-      throw new Error('action must be append, read or test')
+      throw new Error('action must be append, read, sync or test')
     },
   }))
 

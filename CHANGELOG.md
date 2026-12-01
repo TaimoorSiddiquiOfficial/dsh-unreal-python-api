@@ -689,3 +689,22 @@ First release.
 
 
 
+
+## 1.24.0 - two-way reconciliation for the Obsidian mirror
+
+- `lib/blocks.js` gives every knowledge block a stable UUID and a short content
+  hash, so "the same block" no longer means "the same whole-note text". Old notes
+  are never migrated; their legacy `dsh-block:` markers are counted and used only
+  as a dedupe signal, never as proof of a v2 pair.
+- `lib/sync.js` reconciles a note in both directions under one per-note lock:
+  remote-only blocks are imported verbatim, local-only blocks are appended to the
+  vault, and an id that exists on both sides with different text is reported as a
+  conflict entry instead of being silently resolved.
+- Fail closed: a sync without a read capability, without an operator-confirmed
+  append tool, or with a failed read is refused. Nothing is trusted because its
+  name looks appendable.
+- A per-note queue under `<knowledge dir>/.mirror-queue/` holds only local blocks
+  still waiting for their remote append. Three attempts in total with 1 and 5
+  minute delays, a valid partial record is recovered, an invalid one is
+  quarantined, and the record is deleted once the pair is confirmed remotely.
+- `unreal_knowledge_note` gained `action: "sync"`; the tool count is unchanged.
