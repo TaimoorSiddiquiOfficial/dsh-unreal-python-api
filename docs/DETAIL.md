@@ -549,3 +549,22 @@ not exist (`obsidianSettings` exposes `key`), so before this version the key was
 never redacted from a transport error. Every non-empty secret is still redacted,
 however short: a short key must be replaced, not exempted.
 
+### Live settings and exact queue confirmation (1.24.10)
+
+`liveMirrorSettings` promises to read the mirror mode, writer name and replace
+opt-in from the settings row the card or `unreal_python_settings` just wrote. It
+could not: `SETTINGS_NAMESPACES` was declared inside `apply()`, after the module
+level helper, so every call threw `ReferenceError` and the `catch` fell back to
+the boot-time copy. The symptom was subtle — sync and append kept using the old
+mode after a save, and the 1.24.8 "live" fix silently did nothing. The constant
+now lives at module scope, and `test/knowledge-live-settings.mjs` drives the
+registered append tool through four row changes (append→off, off→append,
+append→readwrite, writer A→B) to keep the fallback from hiding again.
+
+Queue confirmation is by the exact `(blockId, hash)` pair, not the id. Matching
+only the id deleted a failed version's record as soon as the vault carried a
+newer edit of the same block, which erased the evidence of the version that never
+landed. Successful writes from the current run are added to the confirmed set as
+they happen, so the pair check does not depend on the pre-write remote text.
+`test/sync-gate.mjs` seeds a dead record for an id that already exists remotely
+with a different hash and asserts the record survives.

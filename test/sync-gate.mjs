@@ -13,7 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 
-import { blockId, parseBlocks, queuePath, readQueue, renderBlockV2 } from '../lib/blocks.js'
+import { blockId, parseBlocks, queuePath, readQueue, renderBlockV2, writeQueue } from '../lib/blocks.js'
 import { appendNote } from '../lib/knowledge.js'
 import { redact } from '../lib/mcp-client.js'
 import { reconcile, syncNote } from '../lib/sync.js'
@@ -30,7 +30,7 @@ const WRITE_TOOLS = [
 ]
 const BOTH_TOOLS = [...WRITE_TOOLS, APPEND_TOOLS[1]]
 
-async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, readError = false, mutateAfterRead = null }) {
+async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, readError = false, mutateAfterRead = null, persist = false }) {
   let currentNote = noteText
   let reads = 0
   const writes = []
@@ -68,6 +68,7 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
         if (failWrite) {
           return answer({ isError: true, content: [{ type: 'text', text: 'Permission denied: the note is read-only' }] })
         }
+        if (persist) currentNote += String(args.content ?? '')
         return answer({ content: [{ type: 'text', text: 'OK' }] })
       }
       response.writeHead(404)
@@ -76,7 +77,7 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
-  return { url: `http://127.0.0.1:${port}/mcp`, writes, close: () => new Promise((resolve) => server.close(resolve)) }
+  return { url: `http://127.0.0.1:${port}/mcp`, writes, content: () => currentNote, close: () => new Promise((resolve) => server.close(resolve)) }
 }
 
 const config = (url, appendTool, allowReplace = false) => ({
@@ -278,6 +279,28 @@ console.log('sync: an isError write is reported as failed and retains its queue 
 }
 console.log('sync: repeated failures advance one queue record, never duplicate it: OK')
 
+// --- a queue record is confirmed by its exact (id, hash) pair, not its id ----
+{
+  const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-pair-'))
+  const name = 'DSH Knowledge Layer.md'
+  const target = path.join(root, name)
+  // The vault already holds a *newer* version of this block id; the failed
+  // queue record describes an older hash that never landed.
+  const block = renderBlockV2({ id: 'block-same-id', title: 'Edited later', body: 'the newer text' })
+  await writeFile(target, `${block}\n`, 'utf8')
+  const server = await startServer({ tools: APPEND_TOOLS, noteText: `${block}\n` })
+  const queueFile = queuePath(root, target)
+  await writeQueue(queueFile, [{ blockId: 'block-same-id', hash: 'stale-hash-that-never-landed', state: 'dead', attempts: 1, nextAttemptAt: 0, reason: 'append-refused' }])
+  const result = await syncNote({ config: config(server.url, 'vault_append'), root, noteName: name, vaultPath: 'DSH/Unreal/alpha-12345678' })
+  assert.equal(result.ok, true, 'the sync itself is a no-op success')
+  const queue = await readQueue(queueFile)
+  assert.equal(queue.records.length, 1, 'the same id with a different hash does not confirm the record')
+  assert.equal(queue.records[0].hash, 'stale-hash-that-never-landed', 'the older version keeps its evidence')
+  await server.close()
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: a queue record needs the exact id and hash to be confirmed: OK')
+
 // --- a failed replace write is also a failed sync ---------------------------
 {
   const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, failWrite: true, allowReplace: true })
@@ -374,12 +397,13 @@ console.log('sync: user HTML comments are content, not canonicalization noise: O
 
 // --- an append and a sync of one note serialise on the same lock -----------
 {
-  const server = await startServer({ tools: APPEND_TOOLS, noteText: '' })
+  const server = await startServer({ tools: APPEND_TOOLS, noteText: '', persist: true })
   const root = await mkdtemp(path.join(tmpdir(), 'dsh-sync-race-'))
   const name = 'Race.md'
   const target = path.join(root, name)
   const firstId = blockId()
   await writeFile(target, `${renderBlockV2({ id: firstId, title: 'First', body: 'seeded before the race' })}\n`, 'utf8')
+  const serverRace = server
   const [appended, synced] = await Promise.all([
     appendNote({ root, name, title: 'During sync', body: 'written while a sync was running' }),
     syncNote({
@@ -400,6 +424,12 @@ console.log('sync: user HTML comments are content, not canonicalization noise: O
   assert.equal(new Set(remote.map((block) => block.id)).size, remote.length, 'no block was written twice')
   assert.ok(remote.every((block) => local.some((entry) => entry.id === block.id)), 'every remote block came from the local note')
   assert.ok(remote.some((block) => block.id === firstId), 'the seeded block reached the vault')
+  // A second sync is deterministic: it can only add what the first one missed.
+  const again = await syncNote({ config: config(serverRace.url, 'vault_append'), root, noteName: name, vaultPath: 'DSH/Unreal/race-12345678', now: Date.now() })
+  assert.equal(again.ok, true, 'the follow-up sync completes')
+  const stored = parseBlocks(serverRace.content()).blocks
+  assert.equal(stored.length, 2, 'after the race both blocks are in the vault, not one')
+  assert.ok(stored.some((block) => block.id === local[1].id), 'the block appended during the sync is not lost')
   await rm(root, { recursive: true, force: true })
   await server.close()
 }

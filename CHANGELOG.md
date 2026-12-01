@@ -1,3 +1,27 @@
+## 1.24.10 - 2026-12-02
+
+- Fixed: the append action reads the mirror settings from the live row, not the
+  copy the Host loaded at startup. Turning the mirror off (or on), switching to
+  `readwrite`, or changing the writer name now takes effect on the very next
+  append, exactly like sync. A live-settings regression test drives the
+  registered tool through four transitions (append→off, off→append,
+  append→readwrite, writer A→B).
+- Fixed: `SETTINGS_NAMESPACES` was declared inside `apply()` while
+  `liveMirrorSettings` lived at module scope. Every live read threw
+  `ReferenceError` and the catch silently fell back to the boot-time copy, so
+  even the 1.24.8 sync fix never actually saw a saved setting. The constant is
+  now module scope; the test above would fail on the old layout.
+- Fixed: a queue record is confirmed only by its exact `(blockId, hash)` pair.
+  Matching the id alone could delete the record of an older version that never
+  landed once the vault carried a newer edit of the same block. Successful
+  writes in the same run count as confirmation too, and a regression test seeds
+  a stale record whose id already exists remotely with a different hash.
+- Tests: new `test/sync-concurrency.mjs` holds the sync's first remote read and
+  runs a mirror of the same vault note concurrently; it proves the mirror waits
+  for the remote lock and that the note ends with exactly one sync marker and
+  one mirror marker. The append+sync race test now persists the fake vault and
+  asserts both blocks reach it after a follow-up sync.
+
 ## 1.24.9 - 2026-12-02
 
 - Fixed: one canonical lock per note. `appendNote` used its own queue while a

@@ -49,6 +49,9 @@ import {
 
 export const name = 'unreal-python-api'
 
+/** The settings namespaces this plugin may have been registered under. */
+const SETTINGS_NAMESPACES = ['dsh-unreal-python-api', 'unreal-python-api']
+
 export const inject = ['tools', 'systemPrompt', 'workingDirectory', 'settings']
 
 /** Resolve volatile config references to their current plain values. */
@@ -1260,7 +1263,6 @@ export function apply(ctx, config) {
   }))
 
   // --- settings: the profile row's configuration, through the settings service ----
-const SETTINGS_NAMESPACES = ['dsh-unreal-python-api', 'unreal-python-api']
 
 /** The settings descriptor for this plugin's row, if the profile exposes one. */
 function settingsRow(forms) {
@@ -1793,15 +1795,20 @@ function renderSettings(value) {
       if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       if (args.action === 'append') {
+        // `config` is the copy the Host loaded at startup; the card and the
+        // settings tool can change the mirror mode or the writer name after
+        // that. Read the live row before deciding whether and where to mirror.
+        const liveMirror = await liveMirrorSettings(ctx, config)
+        const effectiveConfig = { ...config, ...liveMirror }
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
-        const mirrored = config.obsidianMirror === 'append'
+        const mirrored = effectiveConfig.obsidianMirror === 'append'
           ? await mirrorNote({
-              config,
+              config: effectiveConfig,
               noteName: args.name,
               blockText: result.block,
-              vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectoryOf(exec), workspaceFolders: config.workspaceScopedStorage !== false }),
+              vaultPath: vaultPathFor({ vaultPath: effectiveConfig.obsidianVaultPath, directory: workspaceDirectoryOf(exec), workspaceFolders: effectiveConfig.workspaceScopedStorage !== false }),
               signal: exec.signal,
-              fetchImpl: config.fetchImpl,
+              fetchImpl: effectiveConfig.fetchImpl,
             })
           : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
         return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: mirrored }

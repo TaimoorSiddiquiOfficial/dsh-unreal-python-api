@@ -465,7 +465,8 @@ advances the attempt count (1 → 2 → 3), and a further failure marks it `dead
 `nextAttemptAt` is advisory metadata that no timer reads in this version; retries
 happen only on the next sync, and dead rows are kept as evidence. A valid but
 partial queue record is recovered, an invalid one is quarantined, and the record
-is deleted once the pair is confirmed remotely.
+is deleted once the exact `(blockId, hash)` pair is confirmed remotely — an id alone
+is not enough, because the vault may hold a newer version of the same block.
 
 One canonical lock per note serialises the local append writer, the sync reader
 and the sync writer, and a second lock per vault note serialises the remote
