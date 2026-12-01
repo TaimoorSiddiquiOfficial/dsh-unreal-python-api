@@ -1,3 +1,13 @@
+## 1.23.0 - 2026-12-01
+
+- `obsidianMirror: "append"` now mirrors a knowledge block to the vault. The block
+  carries a content-addressed marker (`<!-- dsh-block:<sha256:16> -->`), the remote
+  note is read first, and a repeat is skipped as `already-mirrored`; without a read
+  capability the mirror refuses instead of appending blind, and a create-only tool
+  is never used because it can overwrite the note. Local storage stays
+  authoritative and a mirror failure is reported, never thrown.
+- Measured: `MIRROR SMOKE OK` covers write, skip, refuse and failure.
+
 ## 1.22.3 - 2026-12-01
 
 - **A page-budget stop returns a partial answer instead of throwing.** 1.22.0

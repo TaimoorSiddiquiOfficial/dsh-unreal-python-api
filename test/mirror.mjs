@@ -1,0 +1,121 @@
+/**
+ * The mirror is only useful if it cannot duplicate a block.
+ *
+ * A fake MCP server stands in for the Obsidian bridge here; the assertions are
+ * about behaviour (skip, refuse, never throw), not about the wire format.
+ */
+
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { blockMarker, mirrorNote } from '../lib/mirror.js'
+
+const NOTE_PATH = 'DSH/Unreal/alpha-12345678/DSH Knowledge Layer.md'
+
+/** One scripted MCP server; `tools` decides what the mirror may do. */
+async function startServer({ tools, noteText = '', failWrites = false, calls = [] }) {
+  const server = createServer((request, response) => {
+    let raw = ''
+    request.on('data', (chunk) => (raw += chunk))
+    request.on('end', () => {
+      const message = JSON.parse(raw || '{}')
+      calls.push({ method: message.method, params: message.params })
+      const answer = (result) => {
+        response.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'session-1' })
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
+      }
+      if (message.method === 'initialize') return answer({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'fake-obsidian', version: '1.0.0' } })
+      if (message.method === 'notifications/initialized') {
+        response.writeHead(202)
+        return response.end()
+      }
+      if (message.method === 'tools/list') return answer({ tools })
+      if (message.method === 'tools/call') {
+        const name = message.params?.name
+        const path = message.params?.arguments?.path
+        if (failWrites && name !== 'vault_read') {
+          response.writeHead(500, { 'content-type': 'application/json' })
+          return response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'write refused' } }))
+        }
+        if (name === 'vault_read') return answer({ content: [{ type: 'text', text: noteText }] })
+        return answer({ content: [{ type: 'text', text: `wrote ${path}` }] })
+      }
+      response.writeHead(404)
+      response.end()
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  return { url: `http://127.0.0.1:${port}/mcp`, close: () => new Promise((resolve) => server.close(resolve)), calls }
+}
+
+const readWriteTools = [
+  { name: 'vault_read', inputSchema: { properties: { path: { type: 'string' } } } },
+  { name: 'vault_write', inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' } } } },
+]
+const createOnlyTools = [
+  { name: 'vault_read', inputSchema: { properties: { path: { type: 'string' } } } },
+  { name: 'vault_create', inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' } } } },
+]
+const config = (url, mirror = 'append') => ({ obsidianUrl: url, obsidianApiKey: 'key-key-key', obsidianAuthHeader: 'Authorization', obsidianAuthScheme: 'Bearer', obsidianVaultPath: 'DSH/Unreal/alpha-12345678', obsidianMirror: mirror, obsidianTimeoutMs: 5000 })
+const block = '## 2026-12-01\n\n- a fact\n'
+const marker = blockMarker(block)
+assert.match(marker, /^<!-- dsh-block:[0-9a-f]{16} -->$/, 'the marker is content-addressed')
+assert.equal(blockMarker('x'), blockMarker('x'), 'the same content gets the same marker')
+assert.notEqual(blockMarker('x'), blockMarker('y'), 'different content gets a different marker')
+
+// 1. First append writes; the same block again is skipped as already mirrored.
+{
+  const writes = []
+  const server = await startServer({ tools: readWriteTools, noteText: '' })
+  const first = await mirrorNote({ config: config(server.url), noteName: 'DSH Knowledge Layer.md', blockText: block })
+  assert.equal(first.ok, true, 'the first append succeeds')
+  assert.equal(first.skipped, false, 'the first append is not a skip')
+  await server.close()
+  const second = await startServer({ tools: readWriteTools, noteText: `${marker}\n\n${block}` })
+  const again = await mirrorNote({ config: config(second.url), noteName: 'DSH Knowledge Layer.md', blockText: block })
+  assert.equal(again.ok, true, 'a repeat is not an error')
+  assert.equal(again.skipped, true, 'a repeat is skipped')
+  assert.equal(again.reason, 'already-mirrored', 'the skip names its reason')
+  assert.equal(second.calls.filter((call) => call.method === 'tools/call' && call.params?.name !== 'vault_read').length, 0, 'nothing was written for a repeat')
+  await second.close()
+  writes.length = 0
+}
+
+// 2. A create-only server is refused: appending blind would duplicate.
+{
+  const server = await startServer({ tools: createOnlyTools })
+  const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false, 'a create-only server is not used')
+  assert.equal(answer.reason, 'no-append-capability', 'the refusal names the missing capability')
+  assert.equal(server.calls.filter((call) => call.method === 'tools/call').length, 0, 'no tool was called')
+  await server.close()
+}
+
+// 3. A write failure is reported, never thrown.
+{
+  const server = await startServer({ tools: readWriteTools, failWrites: true })
+  const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false, 'a failed write is not success')
+  assert.equal(answer.attempted, true, 'the attempt is recorded')
+  assert.ok(typeof answer.note === 'string' && answer.note.length > 0, 'the failure carries a message')
+  await server.close()
+}
+
+// 4. Mirror off means no network at all.
+{
+  let contacted = false
+  const answer = await mirrorNote({
+    config: { ...config('http://127.0.0.1:1/mcp'), obsidianMirror: 'off' },
+    noteName: 'n.md',
+    blockText: block,
+    fetchImpl: () => {
+      contacted = true
+      throw new Error('should not be called')
+    },
+  })
+  assert.equal(answer.attempted, false, 'mirror off never contacts the server')
+  assert.equal(answer.reason, 'mirror-off', 'the answer says the mirror is off')
+  assert.equal(contacted, false, 'no request left the process')
+}
+
+console.log('MIRROR SMOKE OK')

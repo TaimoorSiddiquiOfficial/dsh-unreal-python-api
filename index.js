@@ -1744,7 +1744,10 @@ function renderSettings(value) {
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       if (args.action === 'append') {
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
-        return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: null }
+        const mirrored = config.obsidianMirror === 'append'
+          ? await mirrorNote({ config, noteName: args.name, blockText: result.block, signal: exec.signal, fetchImpl: config.fetchImpl })
+          : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
+        return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: mirrored }
       }
       if (args.action === 'read') {
         const result = await readNote({ root, name: args.name })
