@@ -115,6 +115,7 @@ assert.deepEqual(resetOps(), [
   { op: 'unset', path: ['obsidianVaultPath'] },
   { op: 'unset', path: ['obsidianMirror'] },
   { op: 'unset', path: ['obsidianAppendTool'] },
+  { op: 'unset', path: ['obsidianAllowReplace'] },
   { op: 'unset', path: ['obsidianTimeoutMs'] },
 ])
 // A draft that carries the knowledge fields writes them; one that does not must
@@ -144,6 +145,7 @@ const obsidianOps = buildOps({
   obsidianVaultPath: ' DSH/Unreal ',
   obsidianMirror: 'readwrite',
   obsidianAppendTool: ' vault_append ',
+  obsidianAllowReplace: true,
   obsidianTimeoutMs: 15000,
 })
 assert.deepEqual(obsidianOps.slice(3), [
@@ -153,6 +155,7 @@ assert.deepEqual(obsidianOps.slice(3), [
   { op: 'set', path: ['obsidianVaultPath'], value: 'DSH/Unreal' },
   { op: 'set', path: ['obsidianMirror'], value: 'readwrite' },
   { op: 'set', path: ['obsidianAppendTool'], value: 'vault_append' },
+  { op: 'set', path: ['obsidianAllowReplace'], value: true },
   { op: 'set', path: ['obsidianTimeoutMs'], value: 15000 },
 ])
 const withKey = buildOps({
@@ -267,7 +270,7 @@ assert.equal(areas[0].props.value, 'D:/Projects/MyGame')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
 assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
 const inputs = findAll(detail, 'input')
-assert.equal(inputs.length, 9, 'the two switches, the notes folder, and six Obsidian controls')
+assert.equal(inputs.length, 10, 'the three switches, the notes folder, and seven Obsidian controls')
 assert.equal(inputs[0].props.type, 'checkbox')
 assert.equal(inputs[0].props.checked, true)
 assert.equal(inputs[1].props.type, 'text')
@@ -284,8 +287,11 @@ assert.equal(inputs[7].props.type, 'text', 'the exact write-tool name')
 assert.equal(inputs[7].props.id, 'upapi-obsidian-append-tool')
 assert.equal(inputs[7].props.value, '')
 assert.equal(inputs[7].props.placeholder, 'vault_append')
-assert.equal(inputs[8].props.type, 'number')
-assert.equal(inputs[8].props.value, 10000)
+assert.equal(inputs[8].props.type, 'checkbox', 'the whole-note replace opt-in')
+assert.equal(inputs[8].props.id, 'upapi-obsidian-allow-replace')
+assert.equal(inputs[8].props.checked, false, 'a replace tool is refused by default')
+assert.equal(inputs[9].props.type, 'number')
+assert.equal(inputs[9].props.value, 10000)
 console.log('client: page view fields and controls: OK')
 
 // A read-only profile must disable the write controls.

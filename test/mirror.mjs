@@ -61,7 +61,8 @@ const createOnlyTools = [
   { name: 'vault_read', inputSchema: { properties: { path: { type: 'string' } } } },
   { name: 'vault_create', inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' } } } },
 ]
-const config = (url, mirror = 'append') => ({ obsidianUrl: url, obsidianApiKey: 'key-key-key', obsidianAuthHeader: 'Authorization', obsidianAuthScheme: 'Bearer', obsidianVaultPath: 'DSH/Unreal/alpha-12345678', obsidianMirror: mirror, obsidianTimeoutMs: 5000 })
+const bothTools = [...readWriteTools, { name: 'vault_write', description: 'Create or overwrite a vault file with the given content.', inputSchema: { properties: { path: { type: 'string' }, content: { type: 'string' } } } }]
+const config = (url, mirror = 'append', appendTool = '') => ({ obsidianUrl: url, obsidianApiKey: 'key-key-key', obsidianAuthHeader: 'Authorization', obsidianAuthScheme: 'Bearer', obsidianVaultPath: 'DSH/Unreal/alpha-12345678', obsidianMirror: mirror, obsidianAppendTool: appendTool, obsidianTimeoutMs: 5000 })
 const block = '## 2026-12-01\n\n- a fact\n'
 const marker = blockMarker(block)
 assert.match(marker, /^<!-- dsh-block:[0-9a-f]{16} -->$/, 'the marker is content-addressed')
@@ -91,7 +92,7 @@ assert.notEqual(blockMarker('x'), blockMarker('y'), 'different content gets a di
   const server = await startServer({ tools: createOnlyTools })
   const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
   assert.equal(answer.ok, false, 'a create-only server is not used')
-  assert.equal(answer.reason, 'no-append-capability', 'the refusal names the missing capability')
+  assert.equal(answer.reason, 'capability-unverified', 'the refusal names the missing capability')
   assert.equal(server.calls.filter((call) => call.method === 'tools/call').length, 0, 'no tool was called')
   await server.close()
 }
@@ -186,6 +187,37 @@ assert.notEqual(blockMarker('x'), blockMarker('y'), 'different content gets a di
   const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
   assert.equal(answer.ok, true, 'a missing note is created by the first append')
   assert.equal(server.calls.filter((call) => call.method === 'tools/call' && call.params?.name !== 'vault_read').length, 1, 'exactly one write')
+  await server.close()
+}
+
+
+// 8. The operator's exact tool name is used, even when writable tools come first.
+{
+  const server = await startServer({ tools: bothTools })
+  const answer = await mirrorNote({ config: config(server.url, 'append', 'vault_append'), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, true, 'the exact configured append tool is trusted')
+  assert.equal(answer.tool, 'vault_append', 'the configured tool is the one called')
+  assert.equal(server.calls.filter((call) => call.method === 'tools/call' && call.params?.name === 'vault_append').length, 1, 'vault_append received the write')
+  await server.close()
+}
+
+// 9. A replace-only configured tool is refused; a mirror never replaces.
+{
+  const server = await startServer({ tools: bothTools })
+  const answer = await mirrorNote({ config: config(server.url, 'append', 'vault_write'), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false)
+  assert.equal(answer.reason, 'replace-not-allowed')
+  assert.equal(server.calls.filter((call) => call.method === 'tools/call' && call.params?.name !== 'vault_read').length, 0, 'no write was attempted')
+  await server.close()
+}
+
+// 10. A configured name the vault does not offer is refused, never guessed.
+{
+  const server = await startServer({ tools: readWriteTools })
+  const answer = await mirrorNote({ config: config(server.url, 'append', 'vault_nope'), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false)
+  assert.equal(answer.reason, 'capability-unverified')
+  assert.match(answer.note, /vault_nope/)
   await server.close()
 }
 

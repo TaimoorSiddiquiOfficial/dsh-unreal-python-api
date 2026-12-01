@@ -444,9 +444,13 @@ advances that row's attempt count (1 → 2 → 3), and the next failure marks it
 retries happen on the next sync, and dead rows are written back as evidence
 rather than dropped. Valid partial records are recovered, invalid ones are
 quarantined into `<name>.quarantine.jsonl`, and a confirmed pair deletes its
-record. The whole read → compare → import → append sequence runs under the note
-lock, and the append helper itself takes no lock, so there is no nested-lock
-deadlock.
+record. The queue is a failure ledger rather than a retry engine: `dueRecords`
+and `nextAttemptAt` are advisory, no timer calls them, and a retry happens only
+when the operator runs the next sync. The whole read → compare → import →
+append sequence runs under the per-note lock shared with `appendNote`, and the
+remote read → append pair additionally runs under a per-vault-note lock shared
+with the mirror; neither lock is reentrant, so the append helper itself does not
+take one again.
 
 ### The sync write tool (1.24.6)
 
@@ -490,6 +494,33 @@ only `BBB`; `vault_append` ("Append content to the end of a vault file") turned
 `BBB` into `BBB\nCCC`. Both names are offered by the same 20-tool server, so the
 description is the only reliable signal. The sync result now reports `writer` and
 `writeMode` next to `appended`, so a receipt shows which shape ran.
+
+### Locks, mirror selection and replace fencing (1.24.9)
+
+`withNoteLock(target)` in `lib/note-lock.js` is now the one local lock, keyed by
+the resolved note path: `appendNote`, `syncNote` and the mirror's remote pair use
+it. Sync reads the local note itself inside the lock; the old caller-side read in
+`index.js` was a window an append could slip through. `withRemoteLock` keys on
+`<url>|<vault path>` and covers the vault read → write pair for both sync and
+mirror. Both are in-process serialisers, not distributed locks.
+
+The mirror uses `verifyAppendCapability` with the same rules as sync: an exact
+configured name the vault offers is used, a missing name is refused by that name,
+an empty setting auto-detects only an append-named tool, and a tool whose
+description replaces the note is refused with `replace-not-allowed`. A mirror
+never replaces.
+
+Whole-note replace is a separate decision. With `obsidianAllowReplace: false`
+(the default) a replace-mode writer is refused with `replace-not-fenced`, because
+the vault has no revision-conditional write and an edit made in Obsidian between
+the read and the write would be silently lost. With the opt-in, sync re-reads the
+remote note immediately before writing and answers `remote-changed` when the text
+differs; that is a narrower window, not a compare-and-swap, and the exposed
+description says so.
+
+Block canonicalisation now removes only the one `tags:`/`source:`/`recorded:`
+comment `renderBlockV2` adds. User HTML comments stay in the hashed text, so
+editing one changes the recomputed hash and shows up as a stale block.
 
 ### Refused writes, truncation and edited blocks (1.24.8)
 

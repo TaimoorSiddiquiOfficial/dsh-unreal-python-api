@@ -1,3 +1,33 @@
+## 1.24.9 - 2026-12-02
+
+- Fixed: one canonical lock per note. `appendNote` used its own queue while a
+  sync locked a queue file, so an append and a sync of the same note could read
+  the same tail at once. Both now use `withNoteLock` keyed by the resolved note
+  path, sync reads the local note inside that lock (the caller no longer
+  snapshots it beforehand), and the remote read → append pair runs under a
+  per-vault-note lock shared with the mirror.
+- Fixed: the mirror now honours `obsidianAppendTool` exactly like sync. An exact
+  configured name is used, a name the vault does not offer is refused, and a
+  tool whose description replaces the note is refused with `replace-not-allowed`
+  — a mirror only appends. With the setting empty, only an append-named tool
+  is auto-detected, never `vault_write`.
+- Added: `obsidianAllowReplace` (default `false`). The live vault has no
+  revision-conditional write, so a whole-note replace can overwrite an edit made
+  in Obsidian between the read and the write. Sync now refuses replace tools
+  with `replace-not-fenced` unless the operator opts in; with the opt-in it
+  re-reads the note immediately before writing and refuses with `remote-changed`
+  when the text moved. That narrows the window; it is not a compare-and-swap and
+  the docs say so. A re-read followed the read-before-lock race in `index.js`.
+- Fixed: block hashing no longer strips every HTML comment. Only the one
+  tags/source/recorded comment this plug-in writes is ignored, so an edit inside
+  a user's own HTML comment now changes the recomputed hash and is reported as a
+  stale block instead of looking untouched.
+- Fixed: the exposed `obsidianMirror` description still said append was "next
+  release" and readwrite "reserved"; it now describes 1.24.8/1.24.9 behaviour.
+- The settings card gained the "Allow whole-note replace (risky)" switch.
+- Docs: the per-note queue is documented as a failure ledger, not a retry
+  scheduler — retries happen on the next sync, and `nextAttemptAt` is advisory.
+
 ## 1.24.8 - 2026-12-02
 
 - Fixed: a tool refusal is a failed write, not a success. The vault reports a

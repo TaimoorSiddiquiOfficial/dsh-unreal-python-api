@@ -459,12 +459,24 @@ as `unimportedVaultContent`, not imported. The result reports `writer` and
 visible in a receipt.
 
 Local blocks still waiting for their remote append are queued per note under
-`<knowledge dir>/.mirror-queue/`. A failed write leaves one row per block; the
-next sync retries it and advances the attempt count (1 → 2 → 3), and a further
-failure marks it `dead`. There is no background retry timer in this version, so
-retries happen on the next sync; dead rows are kept as evidence. A valid but
+`<knowledge dir>/.mirror-queue/`. The queue is a failure ledger, not a retry
+scheduler: a failed write leaves one row per block, the next sync retries it and
+advances the attempt count (1 → 2 → 3), and a further failure marks it `dead`.
+`nextAttemptAt` is advisory metadata that no timer reads in this version; retries
+happen only on the next sync, and dead rows are kept as evidence. A valid but
 partial queue record is recovered, an invalid one is quarantined, and the record
 is deleted once the pair is confirmed remotely.
+
+One canonical lock per note serialises the local append writer, the sync reader
+and the sync writer, and a second lock per vault note serialises the remote
+read → append pair shared by sync and mirror. Neither is a distributed lock:
+Obsidian itself, another DSH process and the vault's own clients are outside it.
+
+A tool that replaces the whole note is refused by default. `obsidianAllowReplace`
+is the opt-in; with it on, sync re-reads the note just before the write and
+refuses with `remote-changed` when the text moved in between. The vault offers no
+revision-conditional write, so this narrows the overwrite window but cannot close
+it — an appending tool remains the safer configuration.
 
 A write the vault refuses with `isError` is a failed sync (`ok: false`,
 `reason: "append-refused"`), not a success with a note on the side; its queue row

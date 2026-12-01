@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
         obsidianVaultPath: 'DSH/Unreal',
         obsidianMirror: 'off',
         obsidianAppendTool: '',
+        obsidianAllowReplace: false,
         obsidianTimeoutMs: 10000,
       },
       revision: -1,
@@ -113,6 +114,9 @@ window.__ModuleLoader__.load({
       if (typeof draft.obsidianAppendTool === 'string') {
         ops.push({ op: 'set', path: ['obsidianAppendTool'], value: draft.obsidianAppendTool.trim() });
       }
+      if (typeof draft.obsidianAllowReplace === 'boolean') {
+        ops.push({ op: 'set', path: ['obsidianAllowReplace'], value: draft.obsidianAllowReplace });
+      }
       if (Number.isFinite(Number(draft.obsidianTimeoutMs))) {
         ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(draft.obsidianTimeoutMs) });
       }
@@ -135,6 +139,7 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['obsidianVaultPath'] },
         { op: 'unset', path: ['obsidianMirror'] },
         { op: 'unset', path: ['obsidianAppendTool'] },
+        { op: 'unset', path: ['obsidianAllowReplace'] },
         { op: 'unset', path: ['obsidianTimeoutMs'] },
       ];
     }
@@ -202,6 +207,7 @@ window.__ModuleLoader__.load({
           workspaceScopedStorage: values.workspaceScopedStorage !== false,
           obsidianMirror: MIRROR_MODES.includes(values.obsidianMirror) ? values.obsidianMirror : 'off',
           obsidianAppendTool: values.obsidianAppendTool ?? '',
+          obsidianAllowReplace: values.obsidianAllowReplace === true,
           obsidianTimeoutMs: Number(values.obsidianTimeoutMs ?? 10000),
         });
         const [draft, setDraft] = React.useState(draftOf(values));
@@ -471,6 +477,25 @@ window.__ModuleLoader__.load({
             'The exact name from the vault tool list, for example vault_append. A name the vault offers is '
             + 'trusted; the tool\u2019s own description decides whether one block is appended or the whole note is '
             + 'written in one call. Empty auto-detects only a tool whose name promises an append.',
+          ),
+          h(
+            'label',
+            { style: { ...label, display: 'flex', alignItems: 'center', gap: 8 } },
+            h('input', {
+              id: 'upapi-obsidian-allow-replace',
+              type: 'checkbox',
+              checked: draft.obsidianAllowReplace,
+              disabled: busy || !snapshot.writable,
+              onChange: (event) => edit({ obsidianAllowReplace: event.target.checked }),
+            }),
+            'Allow whole-note replace (risky)',
+          ),
+          h(
+            'p',
+            { style: hint },
+            'Off: a tool whose description replaces the note is refused, because the vault has no revision check '
+            + 'and an edit made in Obsidian between the read and the write would be lost. On: sync sends the whole '
+            + 'note in one call and re-reads it just before writing; that narrows but cannot close the race.',
           ),
           h('label', { style: label, htmlFor: 'upapi-obsidian-timeout' }, 'Request timeout (ms)'),
           h('input', {

@@ -161,12 +161,17 @@ export const Config = z.object({
   obsidianMirror: z
     .union(MIRROR_MODES.map((mode) => z.const(mode)))
     .default('off')
-    .description('off keeps notes local; append will mirror each append to the vault in the next release; readwrite is reserved.')
+    .description('off keeps notes local; append mirrors each append into the vault with the legacy marker; readwrite lets action:"sync" reconcile the note with its vault twin.')
     .volatile(),
   obsidianAppendTool: z
     .string()
     .default('')
     .description('The exact name of the one vault tool sync may write with. A name the vault actually offers is trusted; the tool\u2019s own description decides whether a call appends or replaces (a replace tool receives the whole note in one call). Empty auto-detects only a tool whose name promises an append.')
+    .volatile(),
+  obsidianAllowReplace: z
+    .boolean()
+    .default(false)
+    .description('Allow sync to use a tool whose description replaces the whole vault note. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; leave this off unless you accept that risk.')
     .volatile(),
   obsidianTimeoutMs: z
     .number()
@@ -324,9 +329,14 @@ async function liveMirrorSettings(ctx, config) {
     return {
       obsidianMirror: typeof value.obsidianMirror === 'string' ? value.obsidianMirror : config.obsidianMirror,
       obsidianAppendTool: typeof value.obsidianAppendTool === 'string' ? value.obsidianAppendTool : config.obsidianAppendTool,
+      obsidianAllowReplace: typeof value.obsidianAllowReplace === 'boolean' ? value.obsidianAllowReplace : config.obsidianAllowReplace,
     }
   } catch {
-    return { obsidianMirror: config.obsidianMirror, obsidianAppendTool: config.obsidianAppendTool }
+    return {
+      obsidianMirror: config.obsidianMirror,
+      obsidianAppendTool: config.obsidianAppendTool,
+      obsidianAllowReplace: config.obsidianAllowReplace,
+    }
   }
 }
 
@@ -1267,7 +1277,7 @@ function settingsOps(args) {
     return [
       ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'], ['workspaceScopedStorage'],
       ['obsidianUrl'], ['obsidianApiKey'], ['obsidianAuthHeader'], ['obsidianAuthScheme'],
-      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianAppendTool'], ['obsidianTimeoutMs'],
+      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianAppendTool'], ['obsidianAllowReplace'], ['obsidianTimeoutMs'],
     ].map((path) => ({ op: 'unset', path }))
   }
   const ops = []
@@ -1309,6 +1319,9 @@ function settingsOps(args) {
   if (typeof args.obsidianAppendTool === 'string') {
     const tool = args.obsidianAppendTool.trim()
     ops.push(tool === '' ? { op: 'unset', path: ['obsidianAppendTool'] } : { op: 'set', path: ['obsidianAppendTool'], value: tool })
+  }
+  if (typeof args.obsidianAllowReplace === 'boolean') {
+    ops.push({ op: 'set', path: ['obsidianAllowReplace'], value: args.obsidianAllowReplace })
   }
   if (Number.isFinite(Number(args.obsidianTimeoutMs))) {
     ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(args.obsidianTimeoutMs) })
@@ -1366,8 +1379,9 @@ function renderSettings(value) {
     obsidianAuthHeader: { type: 'string', description: 'Authorization or x-api-key. The tested Obsidian bridge wants Authorization with the Bearer scheme and rejects x-api-key; other builds may expect x-api-key.' },
     obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
     obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
-    obsidianMirror: { type: 'string', description: 'off, append or readwrite. append keeps the legacy marker; readwrite lets sync reconcile the note with its vault twin.' },
+    obsidianMirror: { type: 'string', description: 'off, append or readwrite. append mirrors each append into the vault with the legacy marker; readwrite lets sync reconcile the note with its vault twin.' },
     obsidianAppendTool: { type: 'string', description: 'Exact name of the vault tool sync writes with. A name the vault offers is trusted; a tool whose own description says it replaces the note is sent the whole note in one call. Empty auto-detects an append-named tool only.' },
+    obsidianAllowReplace: { type: 'boolean', description: 'Allow sync to use a whole-note replace tool. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; default false refuses replace tools.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
   },
   output: {
@@ -1793,23 +1807,13 @@ function renderSettings(value) {
         return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: mirrored }
       }
       if (args.action === 'sync') {
-        // A note that does not exist yet is a normal first sync, not an error.
-        let localText = ''
-        let localTruncated = false
-        try {
-          const localNote = await readNote({ root, name: args.name })
-          localText = localNote.content
-          localTruncated = localNote.truncated
-        } catch (error) {
-          if (error?.code !== 'ENOENT') throw error
-        }
+        // The sync reads the note itself, inside its per-note lock; reading it
+        // here as well would reopen the append-versus-sync window.
         const liveMirror = await liveMirrorSettings(ctx, config)
         const result = await syncNote({
           config: { ...config, ...liveMirror },
           root,
           noteName: args.name,
-          localText,
-          localTruncated,
           vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }),
           signal: exec.signal,
           fetchImpl: config.fetchImpl,

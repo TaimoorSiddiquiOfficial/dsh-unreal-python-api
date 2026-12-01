@@ -9,11 +9,12 @@
 
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 
 import { blockId, parseBlocks, queuePath, readQueue, renderBlockV2 } from '../lib/blocks.js'
+import { appendNote } from '../lib/knowledge.js'
 import { redact } from '../lib/mcp-client.js'
 import { reconcile, syncNote } from '../lib/sync.js'
 import { noteTextOf, pickCapabilities, verifyAppendCapability, writeMode } from '../lib/obsidian.js'
@@ -29,7 +30,9 @@ const WRITE_TOOLS = [
 ]
 const BOTH_TOOLS = [...WRITE_TOOLS, APPEND_TOOLS[1]]
 
-async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, readError = false }) {
+async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, readError = false, mutateAfterRead = null }) {
+  let currentNote = noteText
+  let reads = 0
   const writes = []
   const server = createServer((request, response) => {
     let raw = ''
@@ -56,7 +59,9 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
           if (missingNote) {
             return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${args.path}` }] })
           }
-          const text = wrapJson ? JSON.stringify({ path: args.path, content: noteText, tags: [], stat: { size: noteText.length } }) : noteText
+          const text = wrapJson ? JSON.stringify({ path: args.path, content: currentNote, tags: [], stat: { size: currentNote.length } }) : currentNote
+          reads += 1
+          if (mutateAfterRead !== null && reads === 1) currentNote = mutateAfterRead
           return answer({ content: [{ type: 'text', text }] })
         }
         writes.push({ name, args })
@@ -74,7 +79,7 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
   return { url: `http://127.0.0.1:${port}/mcp`, writes, close: () => new Promise((resolve) => server.close(resolve)) }
 }
 
-const config = (url, appendTool) => ({
+const config = (url, appendTool, allowReplace = false) => ({
   obsidianUrl: url,
   obsidianApiKey: 'key-key-key',
   obsidianAuthHeader: 'Authorization',
@@ -82,15 +87,16 @@ const config = (url, appendTool) => ({
   obsidianVaultPath: 'DSH/Unreal/alpha-12345678',
   obsidianMirror: 'readwrite',
   obsidianAppendTool: appendTool,
+  obsidianAllowReplace: allowReplace,
   obsidianTimeoutMs: 5000,
 })
 
-async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, readError = false, localTruncated = false }) {
+async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, readError = false, localTruncated = false, allowReplace = false, mutateAfterRead = null }) {
   const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
-  const server = await startServer({ tools, noteText, wrapJson, missingNote, failWrite, readError })
+  const server = await startServer({ tools, noteText, wrapJson, missingNote, failWrite, readError, mutateAfterRead })
   try {
     const result = await syncNote({
-      config: config(server.url, appendTool),
+      config: config(server.url, appendTool, allowReplace),
       root,
       noteName: 'DSH Knowledge Layer.md',
       vaultPath: 'DSH/Unreal/alpha-12345678',
@@ -135,8 +141,8 @@ console.log('sync gate: exact name trusted, heuristics only when empty: OK')
 
 // --- configured vault_write: one call carries the whole note ----------------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText })
-  assert.equal(result.ok, true, 'a trusted exact name passes the gate')
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, allowReplace: true })
+  assert.equal(result.ok, true, 'a trusted exact name passes the gate when replaces are allowed')
   assert.equal(result.writer, 'vault_write')
   assert.equal(result.writeMode, 'replace', 'vault_write is reported as a replace')
   assert.equal(writes.length, 1, 'one replace call, not one per block')
@@ -209,7 +215,7 @@ console.log('sync: an empty setting auto-detects an appender and refuses guesswo
 
 // --- a JSON read envelope does not corrupt the replace write ----------------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, wrapJson: true })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, wrapJson: true, allowReplace: true })
   assert.equal(result.ok, true)
   assert.equal(result.imported.length, 1, 'a remote block is found even behind the read envelope')
   assert.equal(writes.length, 1)
@@ -274,7 +280,7 @@ console.log('sync: repeated failures advance one queue record, never duplicate i
 
 // --- a failed replace write is also a failed sync ---------------------------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, failWrite: true })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, failWrite: true, allowReplace: true })
   assert.equal(result.ok, false)
   assert.equal(result.reason, 'append-refused')
   const content = writes[0].args.content
@@ -326,5 +332,77 @@ console.log('sync: a hand-edited block is detected as a conflict: OK')
   assert.equal(redact('short key x', ['x']), 'short key ***', 'even a short key is not printed')
 }
 console.log('redact: an echoed key never reaches the message: OK')
+
+
+// --- a whole-note replace is refused unless the operator opted in ----------
+{
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText })
+  assert.equal(result.ok, false, 'a replace tool is refused by default')
+  assert.equal(result.reason, 'replace-not-fenced', 'the refusal names the missing revision fence')
+  assert.match(result.note, /obsidianAllowReplace/)
+  assert.equal(writes.length, 0, 'nothing is written without the opt-in')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: a replace tool is refused unless replaces are explicitly allowed: OK')
+
+// --- an edit between the read and the replace stops the write --------------
+{
+  const edited = `${remoteText}\n\nan edit made in Obsidian after the sync read\n`
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, allowReplace: true, mutateAfterRead: edited })
+  assert.equal(result.ok, false, 'a note that moved under the sync is not overwritten')
+  assert.equal(result.reason, 'remote-changed', 'the refusal names the change')
+  assert.equal(writes.length, 0, 'the stale whole-note write never ran')
+  const note = await readFile(path.join(root, 'DSH Knowledge Layer.md'), 'utf8')
+  assert.ok(note.includes(remoteId), 'the vault block was still imported before the refusal')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: an edit after the read refuses the whole-note replace: OK')
+
+// --- a normal HTML comment is user text, not scraped metadata -------------
+{
+  const body = 'a fact\n\n<!-- keep my note: > this is mine -->'
+  const rendered = renderBlockV2({ id: blockId(), title: 'Comments', body })
+  const first = parseBlocks(rendered).blocks[0]
+  assert.equal(first.stale, false, 'a user comment does not make a fresh block stale')
+  const edited = rendered.replace('this is mine', 'this was edited')
+  const second = parseBlocks(edited).blocks[0]
+  assert.equal(second.stale, true, 'editing a user comment changes the recomputed hash')
+  assert.notEqual(second.hash, first.hash)
+}
+console.log('sync: user HTML comments are content, not canonicalization noise: OK')
+
+
+// --- an append and a sync of one note serialise on the same lock -----------
+{
+  const server = await startServer({ tools: APPEND_TOOLS, noteText: '' })
+  const root = await mkdtemp(path.join(tmpdir(), 'dsh-sync-race-'))
+  const name = 'Race.md'
+  const target = path.join(root, name)
+  const firstId = blockId()
+  await writeFile(target, `${renderBlockV2({ id: firstId, title: 'First', body: 'seeded before the race' })}\n`, 'utf8')
+  const [appended, synced] = await Promise.all([
+    appendNote({ root, name, title: 'During sync', body: 'written while a sync was running' }),
+    syncNote({
+      config: config(server.url, 'vault_append'),
+      root,
+      noteName: name,
+      vaultPath: 'DSH/Unreal/race-12345678',
+      now: Date.now(),
+    }),
+  ])
+  const local = parseBlocks(await readFile(target, 'utf8')).blocks
+  assert.equal(local.length, 2, 'the concurrent append and sync left both blocks in the local note')
+  assert.equal(appended.created, false, 'the append went into the existing note')
+  assert.equal(synced.ok, true, 'the sync still completed')
+  const remoteText = server.writes.map((call) => call.args.content ?? '').join('\n')
+  const remote = parseBlocks(remoteText).blocks
+  assert.ok(remote.length >= 1, 'the sync wrote the note')
+  assert.equal(new Set(remote.map((block) => block.id)).size, remote.length, 'no block was written twice')
+  assert.ok(remote.every((block) => local.some((entry) => entry.id === block.id)), 'every remote block came from the local note')
+  assert.ok(remote.some((block) => block.id === firstId), 'the seeded block reached the vault')
+  await rm(root, { recursive: true, force: true })
+  await server.close()
+}
+console.log('sync: an append and a sync of the same note serialise on the shared lock: OK')
 
 console.log('SYNC GATE OK')
