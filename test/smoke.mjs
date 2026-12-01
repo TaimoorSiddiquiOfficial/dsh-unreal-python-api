@@ -348,7 +348,65 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   )
   assert.match(coverageMarkdown, /registry entries returned: unknown \(not reported by the envelope\)/, 'an unreported metric is printed as unknown')
   assert.match(coverageMarkdown, /de-duplicated asset packages: 1/, 'counted values are printed')
+  // A4: a state the registry did not answer is unknown, never folded into a known one.
   console.log('audit: an unreported coverage metric prints as unknown: OK')
+  const a4 = auditModule.summarizeAudit(
+    [
+      {
+        assetPath: '/Game/NullDeps',
+        assetClass: '',
+        assetClassKnown: false,
+        isLoaded: null,
+        nullDependencies: true,
+        nullReferencers: false,
+        hardDependencies: [],
+        softDependencies: [],
+        referencers: [],
+        hardDependencyCount: 0,
+        softDependencyCount: 0,
+        softHardOverlapCount: 0,
+        fanIn: 0,
+        fanOut: 0,
+      },
+      {
+        assetPath: '/Game/Known',
+        assetClass: 'Blueprint',
+        assetClassKnown: true,
+        isLoaded: false,
+        nullDependencies: false,
+        nullReferencers: true,
+        hardDependencies: [],
+        softDependencies: [],
+        referencers: [],
+        hardDependencyCount: 0,
+        softDependencyCount: 0,
+        softHardOverlapCount: 0,
+        fanIn: 0,
+        fanOut: 0,
+      },
+    ],
+    { fanInThreshold: 25 },
+  )
+  assert.equal(a4.notLoadable, 1, 'a null loaded flag is not an unloaded asset')
+  assert.equal(a4.unloaded, 1, 'only a false loaded flag counts as unloaded')
+  assert.equal(a4.unknownClass, 1, 'an unreported class is its own bucket')
+  assert.deepEqual(Object.keys(a4.byClass), ['Blueprint'], 'the unreported class never enters the distribution')
+  assert.equal(a4.nullDependencies, 1, 'a null dependency read is counted separately')
+  assert.equal(a4.nullReferencers, 1, 'a null referencer read is counted separately')
+  assert.equal(a4.attributionConfidence, 'counted', 'counters make the attribution exact')
+  assert.equal(a4.anomalies.some((entry) => entry.kind === 'dependency-read-returned-null'), true, 'the null read is exported as an anomaly')
+  assert.equal(a4.anomalies.some((entry) => entry.kind === 'class-not-reported'), true, 'the unreported class is exported as an anomaly')
+  const listOnly = auditModule.summarizeAudit([{ assetPath: '/Game/L', assetClass: 'Blueprint', isLoaded: false, hardDependencies: ['/Game/X'], softDependencies: [], referencers: [] }], { fanInThreshold: 25 })
+  assert.equal(listOnly.attributionConfidence, 'list-derived', 'rows without counters are labelled list-derived')
+  console.log('audit: unknown states stay separate from known ones: OK')
+
+  // Named error codes, so a caller can branch without matching prose.
+  assert.throws(() => auditModule.parseAuditResult({ output: [] }), (error) => error.code === 'audit-protocol')
+  const stalledClient = {
+    runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify({ mode: 'scan', discovered: 5, offset: 0, rows: [], failed: [], truncated: true })}` }] }),
+  }
+  await assert.rejects(auditModule.scanScope({ client: stalledClient, paths: ['/Game'] }), (error) => error.code === 'audit-incomplete')
+  console.log('audit: incomplete scans fail with a named code: OK')
 
   const resolveClient = {
     runAudit: async () => ({
