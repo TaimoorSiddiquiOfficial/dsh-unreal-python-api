@@ -1,3 +1,12 @@
+## 1.17.1 - 2026-12-01
+
+- The package no longer ships measurement reports from a real project. `docs/`
+  keeps only what is generic (the design note and `DETAIL.md`); the Phase A.1
+  audit summaries were removed from the repository and from the published
+  tarball, and the README now explains that the report belongs to the project it
+  measured. Project paths in examples are placeholders (`D:\Projects\MyGame`),
+  and asset examples use `/Game/ProjectContent`.
+- No behaviour changed: this is a packaging and documentation release.
 ## 1.17.0 - 2026-12-01
 
 Counted, not guessed: the audit's numbers no longer come from lists that are
@@ -81,7 +90,7 @@ changed; the regression tests that would have caught it are in `test/smoke.mjs`.
 
 - `exclude` now gates the development tier even under `scope: anywhere`. The
   documented "everywhere except these folders" setup registered the tools with no
-  condition at all, so a HopRelay-style workspace still saw the development tools.
+  condition at all, so a non-Unreal workspace still saw the development tools.
 - A failed Monolith handshake no longer poisons the client: the rejected promise is
   cleared, so an agent that starts before the editor retries instead of reporting
   "not reachable" for the rest of the session.
@@ -135,7 +144,7 @@ changed; the regression tests that would have caught it are in `test/smoke.mjs`.
   envelope therefore asks for hard and soft separately and reconciles them
   (live: 1558 hard + 250 soft = 1808 combined, overlap 0).
 - Level packages are sized from their `.umap` when no `.uasset` exists
-  (`/Game/HOPTRENDY/Test.umap`, 74 457 667 bytes), and folder roots that
+  (`/Game/ProjectContent/Test.umap`, 74 457 667 bytes), and folder roots that
   `get_assets_by_path` returns are skipped instead of being audited as assets.
 - `diskBytes` is on-disk file size with `diskFile` provenance; it is never
   presented as runtime memory.
@@ -319,7 +328,7 @@ Verification expressions are now evaluated by a restricted interpreter, and ever
   actually is; a root without a readable `Engine/Build/Build.version` is named in
   the tool's `notes` instead of being dropped.
 - Project inventory understands both Unreal source layouts — one directory per
-  module and the flat `Source/<Module>.cpp` form TDA itself uses — and searches
+  module and the flat `Source/<Module>.cpp` form some game modules use — and searches
   plugins to depth 6.
 - Fixed a `ReferenceError` in `lib/engine.js` (the editor version parser was
   called under a name the module never imported), which had silently turned a
@@ -345,7 +354,7 @@ Verification expressions are now evaluated by a restricted interpreter, and ever
 - Proven end to end inside a running UE 5.8 editor: the generated toolset
   registered as `PythonTypes.UnrealPythonApiSmokeTools_0x19CC95C7` and
   `unreal.ToolsetRegistry.execute_tool(<name>, 'list_assets',
-  '{"folder": "/Game/HOPTRENDY"}')` returned `{"returnValue":[...]}` with 1 370
+  '{"folder": "/Game/ProjectContent"}')` returned `{"returnValue":[...]}` with 1 370
   asset paths, with `error == ''`.
 
 ## 1.2.0 — 2026-11-30
@@ -382,7 +391,7 @@ Workspace-specific activation.
 - `lib/scope.js`: segment-aware, case-insensitive path matching, `.uproject`
   ancestor detection with configurable markers, a ten-second per-directory
   cache, and a gate that rejects rather than throws.
-- Tests: workspace matching (including a shared-prefix sibling such as `TDA2`),
+- Tests: workspace matching (including a shared-prefix sibling such as `PROJECT2`),
   Unreal project detection in a temporary directory, a custom marker list, the
   failing-lookup path, and the plugin module's exports plus configuration
   defaults.

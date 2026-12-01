@@ -211,16 +211,16 @@ assert.throws(() => buildToolset(builderInput('nope'), resolveSymbol), /unsuppor
 // --- workspace scope: the setting that makes the plugin workspace specific ----
 import { createScopeGate, describeScope, inScope, resolveScope } from '../lib/scope.js'
 
-const TDA = 'D:\\HOP TRENDY UNREAL\\Unreal Projects\\TDA'
+const PROJECT = 'D:\\Projects\\MyGame'
 const anywhere = resolveScope({ scope: 'anywhere' })
 assert.equal(inScope('D:/anywhere/at/all', anywhere), true, 'anywhere admits every directory')
 assert.equal(inScope(undefined, anywhere), true, 'anywhere admits even an unknown directory')
 
-const listed = resolveScope({ scope: 'workspaces', workspaces: [TDA] })
-assert.equal(inScope(join(TDA, 'Source'), listed), true, 'a subdirectory of a listed workspace is admitted')
-assert.equal(inScope(TDA, listed), true, 'the workspace root is admitted')
-assert.equal(inScope('D:\\HOP TRENDY UNREAL\\Unreal Projects\\TDA2', listed), false, 'a sibling with a shared prefix is not admitted')
-assert.equal(inScope('D:\\HOP TRENDY UNREAL\\DSH Plugins', listed), false, 'an unrelated directory is not admitted')
+const listed = resolveScope({ scope: 'workspaces', workspaces: [PROJECT] })
+assert.equal(inScope(join(PROJECT, 'Source'), listed), true, 'a subdirectory of a listed workspace is admitted')
+assert.equal(inScope(PROJECT, listed), true, 'the workspace root is admitted')
+assert.equal(inScope('D:\\Projects\\MyGame2', listed), false, 'a sibling with a shared prefix is not admitted')
+assert.equal(inScope('D:\\Projects\\Plugins', listed), false, 'an unrelated directory is not admitted')
 assert.equal(inScope(undefined, listed), false, 'an unknown directory is not admitted')
 assert.throws(() => resolveScope({ scope: 'workspaces' }), /needs at least one entry/, 'workspaces scope needs roots')
 assert.throws(() => resolveScope({ scope: 'sometimes' }), /unsupported scope/, 'unknown scopes are rejected')
@@ -235,7 +235,7 @@ assert.equal(inScope(projectRoot, projectScope), true, 'the project root is admi
 assert.equal(inScope(mkdtempSync(join(tmpdir(), 'unreal-plain-')), projectScope), false, 'a directory without a .uproject is not admitted')
 assert.equal(inScope(projectRoot, resolveScope({ scope: 'unreal-project', projectMarkers: ['MyPlugin.uplugin'] })), false, 'a configured marker list replaces the default')
 
-let fakeDirectory = TDA
+let fakeDirectory = PROJECT
 const gate = createScopeGate({ resolved: listed, directoryOf: () => fakeDirectory })
 const agent = { session: { id: 'smoke' } }
 assert.equal(gate.admits(agent), true, 'the gate admits the configured workspace')
@@ -254,17 +254,17 @@ console.log(`scope: ${describeScope(projectScope)}`)
 const excluded = resolveScope({ scope: 'anywhere', exclude: ['D:\\\\HOPRELAY'] })
 assert.equal(inScope('D:\\\\HOPRELAY', excluded), false, 'an excluded root is not admitted even when scope is anywhere')
 assert.equal(inScope('D:\\\\HOPRELAY\\\\Install', excluded), false, 'an excluded subdirectory is not admitted')
-assert.equal(inScope(TDA, excluded), true, 'other workspaces are still admitted')
+assert.equal(inScope(PROJECT, excluded), true, 'other workspaces are still admitted')
 assert.equal(inScope('D:\\\\HOPRELAY2', excluded), true, 'a sibling sharing the prefix stays admitted')
 assert.match(describeScope(excluded), /except D:\\\\HOPRELAY/, 'the prompt text names the exclusion')
 
 const includedThenExcluded = resolveScope({
   scope: 'workspaces',
-  workspaces: [TDA],
-  exclude: [join(TDA, 'Intermediate')],
+  workspaces: [PROJECT],
+  exclude: [join(PROJECT, 'Intermediate')],
 })
-assert.equal(inScope(join(TDA, 'Source'), includedThenExcluded), true, 'included paths stay admitted')
-assert.equal(inScope(join(TDA, 'Intermediate'), includedThenExcluded), false, 'an exclusion inside an included root wins')
+assert.equal(inScope(join(PROJECT, 'Source'), includedThenExcluded), true, 'included paths stay admitted')
+assert.equal(inScope(join(PROJECT, 'Intermediate'), includedThenExcluded), false, 'an exclusion inside an included root wins')
 
 const projectExcluded = resolveScope({ scope: 'unreal-project', exclude: [projectRoot] })
 assert.equal(inScope(nested, projectExcluded), false, 'an exclusion beats Unreal project detection')
@@ -287,7 +287,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
   const monolithModule = await import('../lib/monolith.js')
 
   assert.equal(auditModule.AUDIT_SCRIPT_MARKER, monolithModule.AUDIT_SCRIPT_MARKER, 'one marker string, not two')
-  const script = auditModule.buildAuditScript({ paths: ['/Game/HOPTRENDY'], limit: 5 })
+  const script = auditModule.buildAuditScript({ paths: ['/Game/ProjectContent'], limit: 5 })
   assert.equal(script.startsWith(auditModule.AUDIT_SCRIPT_MARKER), true, 'script starts with the marker')
   assert.equal(script.includes('UPAPI_AUDIT '), true, 'script prints the result prefix')
   assert.equal(script.includes('include_hard_package_references'), true, 'script builds the struct field')
@@ -688,9 +688,9 @@ const defaults = plugin.unwrapConfig(plugin.Config({}))
 assert.equal(defaults.scope, 'anywhere', 'tools stay available everywhere by default')
 assert.deepEqual(defaults.workspaces, [])
 assert.deepEqual(defaults.projectMarkers, ['.uproject'])
-const configured = plugin.unwrapConfig(plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
+const configured = plugin.unwrapConfig(plugin.Config({ scope: 'workspaces', workspaces: [PROJECT] }))
 assert.equal(configured.scope, 'workspaces')
-assert.deepEqual(configured.workspaces, [TDA])
+assert.deepEqual(configured.workspaces, [PROJECT])
 console.log('scope + configuration defaults: OK')
 
 // --- apply(): the registration path, with and without a scope ----------------
@@ -715,7 +715,7 @@ function fakeContext(directoryOf) {
   }
 }
 
-const openContext = fakeContext(() => TDA)
+const openContext = fakeContext(() => PROJECT)
 plugin.apply(openContext, plugin.Config({}))
 assert.equal(openContext.registered.length, 11, 'default scope registers eleven tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
@@ -736,8 +736,8 @@ for (const expected of [
 assert.ok(openContext.registered.every((entry) => entry.options.when === undefined), 'default scope attaches no condition')
 assert.equal(openContext.sections.length, 1, 'default scope registers one prompt section')
 
-const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\elsewhere'))
-plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [TDA] }))
+const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(PROJECT, 'Source') : 'D:\\elsewhere'))
+plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [PROJECT] }))
 assert.equal(scopedContext.registered.length, 11, 'a scoped install still registers eleven tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(gated.length, 3, 'only the development tier is gated')
@@ -767,7 +767,7 @@ assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt
 console.log('apply(): general tier always on, development tier scoped: OK')
 
 // `exclude` alone (the documented "everywhere except this folder" form) gates too.
-const excludedContext = fakeContext((session) => (session.id === 'inside' ? join(TDA, 'Source') : 'D:\\HOPRELAY'))
+const excludedContext = fakeContext((session) => (session.id === 'inside' ? join(PROJECT, 'Source') : 'D:\\HOPRELAY'))
 plugin.apply(excludedContext, plugin.Config({ scope: 'anywhere', exclude: ['D:\\HOPRELAY'] }))
 const excludedGated = excludedContext.registered.filter((entry) => typeof entry.options.when === 'function')
 assert.equal(excludedGated.length, 3, 'exclude alone gates the development tier')
@@ -778,7 +778,7 @@ console.log('apply(): exclude alone gates the development tier: OK')
 // --- the settings tool: revision-fenced writes through the settings service ----
 const settingsWrites = []
 const settingsService = {
-  forms: [{ ns: 'dsh-unreal-python-api', autoGenerate: true, revision: 4, value: { scope: 'workspaces', workspaces: [TDA] } }],
+  forms: [{ ns: 'dsh-unreal-python-api', autoGenerate: true, revision: 4, value: { scope: 'workspaces', workspaces: [PROJECT] } }],
   describe() {
     return this.forms
   },
@@ -787,7 +787,7 @@ const settingsService = {
     this.forms = [{ ...this.forms[0], revision: revision + 1, value: { scope: 'anywhere', workspaces: [], exclude: [] } }]
   },
 }
-const settingsContext = fakeContext(() => TDA)
+const settingsContext = fakeContext(() => PROJECT)
 settingsContext.settings = settingsService
 plugin.apply(settingsContext, plugin.Config({}))
 const settingsTool = settingsContext.registered.find((entry) => entry.definition.name === 'unreal_python_settings')
@@ -1023,7 +1023,7 @@ console.log('execution ladder: classes enforced, expect required, unverified nev
 // --- project scouting: params pinned to what a live index answered with --------
 const { findByTypeParams, normalizeAssetList, projectStats, projectTypes, scout } = await import('../lib/project-intel.js')
 assert.deepEqual(findByTypeParams({ assetType: 'Blueprint', limit: 25 }), { asset_type: 'Blueprint', limit: 25 }, 'find_by_type params')
-assert.deepEqual(findByTypeParams({ assetType: 'StaticMesh', module: 'TDA', limit: 9999 }), { asset_type: 'StaticMesh', module: 'TDA', limit: 500 }, 'module narrowing and the cap')
+assert.deepEqual(findByTypeParams({ assetType: 'StaticMesh', module: 'PROJECT', limit: 9999 }), { asset_type: 'StaticMesh', module: 'PROJECT', limit: 500 }, 'module narrowing and the cap')
 assert.throws(() => findByTypeParams({ assetType: '  ' }), /assetType is required/, 'an empty class is refused')
 const shaped = normalizeAssetList({ assets: [{ asset_path: '/Game/A', asset_name: 'A', asset_class: 'Blueprint' }] })
 assert.equal(shaped.total, 1, 'a known shape keeps its count')
@@ -1086,7 +1086,7 @@ assert.throws(() => resolveNotePath('', 'x'), /knowledge layer is off/, 'an empt
 assert.ok(resolveNotePath(vault, 'learnings').endsWith('learnings.md'), 'the extension is added')
 assert.throws(() => resolveNotePath(vault, '../../escape'), /must stay inside knowledgeDir/, 'a traversal is refused')
 assert.throws(() => resolveNotePath(vault, 'C:/Windows/evil'), /must stay inside knowledgeDir/, 'an absolute path is refused')
-const first = await appendNote({ root: vault, name: 'learnings', title: 'Editor probe', body: 'run_python returned 17 576 attributes', tags: ['unreal'], source: 'TDA' })
+const first = await appendNote({ root: vault, name: 'learnings', title: 'Editor probe', body: 'run_python returned 17 576 attributes', tags: ['unreal'], source: 'PROJECT' })
 assert.equal(first.created, true, 'the first append creates the note')
 const second = await appendNote({ root: vault, name: 'learnings', body: 'second entry' })
 assert.equal(second.created, false, 'the second append keeps the note')
@@ -1094,7 +1094,7 @@ const noted = await readNote({ root: vault, name: 'learnings' })
 assert.match(noted.content, /## Editor probe/, 'the heading is written')
 assert.match(noted.content, /## \d{4}-\d{2}-\d{2}/, 'a default heading is a date')
 assert.equal((noted.content.match(/## /g) ?? []).length, 2, 'both blocks are present')
-assert.match(noted.content, /tags: unreal \| source: TDA/, 'the metadata comment is written')
+assert.match(noted.content, /tags: unreal \| source: PROJECT/, 'the metadata comment is written')
 await rm(vault, { recursive: true, force: true })
 console.log('knowledge notes: append-only, extension added, traversal and absolute paths refused: OK')
 
@@ -1293,7 +1293,7 @@ assert.deepEqual(indexed.indexHealth, { state: 'degraded', detail: 'processed 1/
 assert.equal(indexed.provenance.contentCounts, 'monolith index', 'the indexed half is labelled with its provenance')
 console.log('  project: indexed counts and health separated from declared facts: OK')
 
-// A module may also live flat in Source/ (Source/<Module>.cpp), which is how TDA
+// A module may also live flat in Source/ (Source/<Module>.cpp), which is how PROJECT
 // itself is laid out; the count must follow the layout the project uses.
 const flatProject = join(fixture, 'FlatProject')
 mkdirSync(join(flatProject, 'Source'), { recursive: true })

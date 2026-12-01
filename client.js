@@ -217,7 +217,7 @@ window.__ModuleLoader__.load({
           h(
             'p',
             { style: hint },
-            'Used by the workspaces scope. Example: D:/HOP TRENDY UNREAL/Unreal Projects/TDA',
+            'Used by the workspaces scope. Example: D:/Projects/MyGame',
           ),
           h('label', { style: label, htmlFor: 'upapi-exclude' }, 'Excluded workspaces (always off, one path per line)'),
           h('textarea', {

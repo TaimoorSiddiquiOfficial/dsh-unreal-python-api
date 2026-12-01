@@ -135,7 +135,7 @@ const fakeForm = {
     status: 'ready',
     value: {
       scope: 'workspaces',
-      workspaces: ['D:/HOP TRENDY UNREAL/Unreal Projects/TDA'],
+      workspaces: ['D:/Projects/MyGame'],
       exclude: ['D:/HOPRELAY'],
       knowledgeEnabled: true,
       knowledgeDir: 'C:/Users/Example/AppData/Local/dsh-unreal-python-api/knowledge',
@@ -212,7 +212,7 @@ assert.deepEqual(
   ['anywhere', 'unreal-project', 'workspaces'],
 )
 assert.equal(areas.length, 2, 'workspaces and exclude are both editable')
-assert.equal(areas[0].props.value, 'D:/HOP TRENDY UNREAL/Unreal Projects/TDA')
+assert.equal(areas[0].props.value, 'D:/Projects/MyGame')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
 assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
 const inputs = findAll(detail, 'input')

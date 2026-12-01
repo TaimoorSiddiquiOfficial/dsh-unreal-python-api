@@ -18,7 +18,7 @@ Consequently the feature has two halves that must not be mixed:
 
 ## 2. What the engine actually exposes (verified 2026-12-01)
 
-### 2.1 Available in Python, live-checked in TDA
+### 2.1 Available in Python, live-checked in the editor
 
 | Symbol | Signature / meaning | Status |
 |---|---|---|
@@ -160,7 +160,7 @@ handle; a released handle is reported as released, not "unloaded" unless verifie
 
 | Project engine | Documentation coverage | Phase A | Phase B | Phase C |
 |---|---|---|---|---|
-| 5.8 (TDA) | available (verified) | expected | console-dependent | needs adapter |
+| 5.8 (live editor) | available (verified) | expected | console-dependent | needs adapter |
 | 5.4–5.7 | `unavailable_for_version` (verified: only 5.8 has an inventory) | API verified at runtime, not from docs | same | same |
 | other | none | runtime introspection only | same | same |
 

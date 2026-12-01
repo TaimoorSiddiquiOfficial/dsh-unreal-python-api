@@ -192,7 +192,7 @@ references returns a truncated graph of at most those caps.
 Provenance: actions `search` and `references` were added on 2026-11-30 after
 pinning their schemas against a live index (`describe_query`), and both were
 exercised live — `search "Achievement"` returned
-`/Game/HOPTRENDY/Achievements/DA_Achievement_FirstClaim`, and `references`
+`/Game/ProjectContent/Achievements/DA_Achievement_FirstClaim`, and `references`
 returned `{depends_on: 0, referenced_by: 0}` for an unreferenced data asset.
 `find_by_type` normalisation was corrected in the same pass: the index answers
 `package_path`/`asset_name`/`asset_class`, not `path`.
@@ -311,7 +311,7 @@ out) and malformed pages raise `audit-protocol`; neither returns a partial resul
 that could be mistaken for a finished one.
 
 
-The TDA Phase A.1 run (2026-12-01) is the reference: 90,197 discovered, 90,197
+A Phase A.1 run against one real project (2026-12-01) is the reference: 90,197 discovered, 90,197
 measured, 451 pages, `truncated: false`, 0 failed, 0 duplicates, 4,046 loaded and
 86,151 unloaded, 256,665,267,438 on-disk bytes, 322,087 hard + 56,744 soft edges
 (378,139 combined, 692 in both lists), fanIn p50 1 / p90 4 / p99 33 / max 16,143,

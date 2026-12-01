@@ -209,13 +209,13 @@ judge.
 config:
   scope: workspaces
   workspaces:
-    - D:\HOP TRENDY UNREAL\Unreal Projects\TDA
+    - D:\Projects\MyGame
 ```
 
 The check runs once per prepared step against the session's committed working
 directory, is cached for ten seconds, and never throws: an unknown directory or
 a failing lookup counts as not admitted. Comparison is segment-aware and
-case-insensitive, so `…\TDA` admits `…\TDA\Source` but not `…\TDA2`. Outside the
+case-insensitive, so `…\MyGame` admits `…\MyGame\Source` but not `…\MyGame2`. Outside the
 scope the development tool is absent from the model's tool list entirely rather
 than refused at call time, and the prompt section says so. The general tier is
 never gated, so documentation lookups keep working in every workspace.
@@ -355,14 +355,14 @@ Give `outputPath` and `summaryPath` to write `ASSET_MEMORY_AUDIT.json` (every ro
 and `ASSET_MEMORY_SUMMARY.md` (the report) directly; the returned answer is then a
 25-row preview plus the summary.
 
-The Phase A.1 run against TDA (UE 5.8, Monolith 0.25.0) is checked in as
-[`docs/ASSET_MEMORY_SUMMARY.md`](docs/ASSET_MEMORY_SUMMARY.md) and
-[`docs/ASSET_MEMORY_AUDIT_SUMMARY.json`](docs/ASSET_MEMORY_AUDIT_SUMMARY.json) —
-90,197 of 90,197 discovered `/Game` packages, 451 pages, `truncated: false`. The
-full per-asset rows are 117 MB, so they stay out of git next to the run they
-belong to (`<project>/Saved/Verification/ASSET_MEMORY_AUDIT_FULL_2026-12-01.json`);
-`node test/render-audit.mjs <that file>` regenerates both checked-in files from
-it without an editor.
+Phase A.1 was run against one real project (UE 5.8, Monolith 0.25.0): 90,197 of
+90,197 discovered `/Game` packages, 451 pages, `truncated: false`. That report
+belongs to the project it measured, so it is NOT shipped in this repository: the
+package keeps no project paths, asset names or per-asset rows. Point
+`outputPath`/`summaryPath` at your own project (or at
+`<project>/Saved/Verification/`); the full per-asset rows are about 117 MB.
+`node test/render-audit.mjs <that file>` regenerates the summary from the full
+rows without an editor.
 
 `diskBytes` is file size, not memory. A soft reference is not a licence to
 unload anything: candidates are only listed when an asset is loaded *and* has a
