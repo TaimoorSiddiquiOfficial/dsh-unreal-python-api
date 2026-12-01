@@ -1,3 +1,15 @@
+## 1.22.2 - 2026-12-01
+
+- **The documentation cache is keyed by engine version.** The plugin documents
+  exactly one version (`DOCUMENTED_VERSION = '5.8'`) and stores its inventory as
+  `unreal-python-objects-5.8.inv`, so a future 5.9 download can never overwrite the
+  5.8 file that a project still needs. `loadInventory` reports the version it read
+  back as `documentedVersion`, and the cache filename is a pure function
+  (`cacheFileName(version)`) that the tests pin.
+- Epic publishes no inventory for the other version paths — they answer with an
+  HTML shell — so a project on 5.4 gets `unavailable_for_version` from
+  `unreal_engine_detect` rather than a guessed or borrowed index.
+
 ## 1.22.1 - 2026-12-01
 
 - **Counters for the things a user can act on.** A new process-lifetime counter

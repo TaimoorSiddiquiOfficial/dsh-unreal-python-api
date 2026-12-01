@@ -1609,6 +1609,31 @@ console.log('builder: a docstring delimiter in the text cannot break the module:
   console.log('audit: manifest scan, checkpoint resume and run comparison: OK')
 }
 
+// --- versioned inventory cache: one engine version cannot overwrite another -----
+{
+  const { DEFAULT_DOC_BASE_URL, DOCUMENTED_VERSION, cacheFileName, loadInventory } = await import('../lib/inventory.js')
+  const { deflateSync } = await import('node:zlib')
+  const { writeFileSync: write } = await import('node:fs')
+  const { join: joinPath } = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  assert.equal(DOCUMENTED_VERSION, '5.8', 'the plugin names the version it documents')
+  assert.equal(cacheFileName(), 'unreal-python-objects-5.8.inv', 'the default cache file is version-keyed')
+  assert.equal(cacheFileName('5.9'), 'unreal-python-objects-5.9.inv', 'another version gets another file')
+  const cacheDir = mkdtempSync(joinPath(tmpdir(), 'upapi-inv-'))
+  const body = [
+    '# Sphinx inventory version 2',
+    '# Project: Unreal Python',
+    '# Version: 5.8',
+    '# The remainder of this file is compressed using zlib.',
+  ].join('\n')
+  const entry = 'unreal.Actor py:class 1 class/Actor.html#$ -\n'
+  write(joinPath(cacheDir, cacheFileName('5.8')), Buffer.concat([Buffer.from(`${body}\n`), deflateSync(Buffer.from(entry))]))
+  const loaded = await loadInventory({ docBaseUrl: DEFAULT_DOC_BASE_URL, cacheDir, refreshHours: 9999 })
+  assert.equal(loaded.source, 'cache', 'a version-keyed cache file is reused')
+  assert.equal(loaded.documentedVersion, '5.8', 'the loader says which documentation it read')
+  assert.equal(loaded.inventory.version, '5.8', 'the inventory keeps its own version header')
+}
+
 console.log('\nSMOKE OK')
 
 

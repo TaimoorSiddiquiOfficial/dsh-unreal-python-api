@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   DEFAULT_DOC_BASE_URL,
+  DOCUMENTED_VERSION,
   friendlyKind,
   listChildren,
   loadInventory,
@@ -403,6 +404,7 @@ export function apply(ctx, config) {
     telemetry.bump('inventory.cache_miss')
     if (loaded === null) {
       loaded = loadInventory({
+        version: DOCUMENTED_VERSION,
         docBaseUrl,
         cacheDir,
         refreshHours: refresh === true ? 0 : refreshHours,
