@@ -1,3 +1,9 @@
+## 1.23.2 - 2026-12-01
+
+- Docstring: the mirror uses an append-only tool. The live server also offers
+  vault_write, which creates OR OVERWRITES a note, so mirroring through it would
+  replace the note; it is refused unless an append tool exists.
+
 ## 1.23.0 - 2026-12-01
 
 - `obsidianMirror: "append"` now mirrors a knowledge block to the vault. The block
@@ -641,6 +647,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 
