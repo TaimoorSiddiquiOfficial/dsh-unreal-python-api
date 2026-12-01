@@ -1,3 +1,10 @@
+## 1.24.5 - 2026-12-02
+
+- `action:"sync"` reads `obsidianMirror` and `obsidianAppendTool` from the live settings
+  row instead of the copy loaded at start-up. A value saved on the card used to be
+  invisible to the running session, so sync refused with `mirror-not-readwrite` even
+  though the row said `readwrite`.
+
 ## 1.24.4 - 2026-12-02
 
 - Retag of the 1.24.3 change with a manifest that matches it: `obsidianMirror`

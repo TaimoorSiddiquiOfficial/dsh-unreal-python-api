@@ -309,6 +309,27 @@ function workspaceDirectoryOf(exec) {
   }
 }
 
+/**
+ * Read the mirror settings from the live settings row.
+ *
+ * The `config` object is the copy the Host loaded when the plugin started, so a value
+ * saved through the card or the settings tool would otherwise stay invisible to a
+ * running session. A missing row or a failing service falls back to that copy.
+ */
+async function liveMirrorSettings(ctx, config) {
+  try {
+    const forms = await ctx.settings.describe()
+    const row = forms.find((form) => SETTINGS_NAMESPACES.includes(form.ns))
+    const value = row?.value ?? {}
+    return {
+      obsidianMirror: typeof value.obsidianMirror === 'string' ? value.obsidianMirror : config.obsidianMirror,
+      obsidianAppendTool: typeof value.obsidianAppendTool === 'string' ? value.obsidianAppendTool : config.obsidianAppendTool,
+    }
+  } catch {
+    return { obsidianMirror: config.obsidianMirror, obsidianAppendTool: config.obsidianAppendTool }
+  }
+}
+
 export function apply(ctx, config) {
   config = unwrapConfig(config)
   const docBaseUrl = String(config.docBaseUrl ?? DEFAULT_DOC_BASE_URL)
@@ -1779,8 +1800,9 @@ function renderSettings(value) {
         } catch (error) {
           if (error?.code !== 'ENOENT') throw error
         }
+        const liveMirror = await liveMirrorSettings(ctx, config)
         const result = await syncNote({
-          config,
+          config: { ...config, ...liveMirror },
           root,
           noteName: args.name,
           localText,
