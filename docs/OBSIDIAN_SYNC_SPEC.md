@@ -3,6 +3,42 @@
 Status: **spec only** — no code implements this yet. It locks the semantics before
 `lib/knowledge.js`, `lib/mirror.js` and `index.js` change. Version target 1.24.0.
 
+## Revision 2 — locked decisions (supersede §4–§7 where they differ)
+
+1. **Two-way reconciliation (replaces one-way append).** `syncNote()`: lock the same
+   note → parse local v2 blocks and the remote note → build the pair sets
+   `(blockId, contentHash)` on both sides → import remote-only pairs **verbatim** into
+   the local note → append local-only pairs to the vault (append-only) → same `blockId`
+   with a different hash is reported as a conflict variant; nothing is replaced,
+   deleted, moved or renamed.
+2. **Queue is per note.** `<knowledge dir>/.mirror-queue/<note-hash>.jsonl` (never one
+   shared file), so the same-note lock cannot collide with another note's sync. A
+   partial final line is **not** assumed non-durable: valid JSON + valid schema is
+   recovered; invalid or incomplete records are quarantined to
+   `.mirror-queue/<note-hash>.quarantine.jsonl` and reported — never dropped silently.
+3. **Retry counting.** `attempts` starts at the initial attempt; at most **3 total**
+   remote-append attempts per pair; a read runs before every retry; backoff
+   `1 min, 5 min, 15 min`; `replay: true` resets only `dead` records to `pending` with
+   `attempts = 0` and does **not** bypass backoff for pending records.
+4. **Legacy and `append` compatibility.** New local blocks are written as v2 blocks with
+   a stable `blockId`; `obsidianMirror: "append"` keeps emitting the legacy
+   `<!-- dsh-block:<hash> -->` marker (pinned by a test); notes without v2 markers are
+   **never migrated** in P4-a and are reported as `legacy: N`.
+5. **Capability trust.** A name matching `(append|insert|add)` plus a denylist is not
+   proof. Without a verified server/tool/schema allowlist or explicit operator
+   confirmation the append capability is **ambiguous and sync refuses**. A read that
+   errors or comes back truncated is treated as **failure (fail closed)** — a partial
+   remote note is never treated as complete.
+6. **Naming.** `localOnly` is renamed **`unimportedVaultContent`** in the tool result,
+   the schema, the docs and the tests (freeform vault text that was deliberately not
+   imported).
+7. **Small pins.** `blockId` is a UUIDv4; a conflict variant gets a new `block=` uuid
+   while `id=` stays stable. `hash` is 16 lowercase hex — a **practical change
+   detector**, not an integrity or security proof.
+8. **Timeout test split.** (a) read reflects the committed append → retry appends
+   nothing; (b) read is stale → a duplicate is possible and `limitation` is present in
+   the result. The test promises only what the spec guarantees.
+
 ## 1. Authority and scope
 
 - The **local note** stays authoritative. The vault is a mirror and a reading surface.
