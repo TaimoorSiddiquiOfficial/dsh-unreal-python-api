@@ -1,6 +1,6 @@
 {
   "name": "dsh-unreal-python-api",
-  "version": "1.20.0",
+  "version": "1.20.1",
   "type": "module",
   "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and tool scaffolding in four styles (ToolsetRegistry toolset, editor script, MCP tool descriptors, DSH defineTool module).",
   "license": "MIT",

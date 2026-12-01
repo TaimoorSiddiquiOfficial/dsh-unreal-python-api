@@ -1,3 +1,15 @@
+## 1.20.1 — 2026-12-01
+
+- `unreal_python_settings` can now write the seven Obsidian fields too, so the
+  connection can be set without the card. An empty `obsidianApiKey` never clears a
+  stored key; an empty URL or vault path clears that field.
+- The card no longer reports a successful save as refused. `ConfigPageForm.mutate`
+  resolves with nothing on success and throws on refusal, so only an explicit `false`
+  means refused; treating `undefined` as refusal kept the page dirty and hid the save.
+- Diagnosed while testing: a settings write fails when the profile patch file
+  (cordis.patch.yml) does not parse. A multi-line double-quoted `cwd` whose second
+  line started at column 0 made every write throw a YAML error; folding it onto one
+  line fixed the write path. The plugin now says so in its own words when a write fails.
 ## 1.20.0 — 2026-12-01
 
 - The plugin card finally renders the Obsidian fields. The Configuration section is

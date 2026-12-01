@@ -217,7 +217,11 @@ window.__ModuleLoader__.load({
         const submit = async (ops, done) => {
           setBusy(true);
           try {
-            const accepted = await form.mutate(ops, snapshot.revision);
+            // `mutate` resolves with nothing on success and throws SettingsConflictError
+            // (or an invalid-value error) on refusal, so only an explicit false means
+            // "refused". Treating undefined as refusal left the page dirty forever.
+            const result = await form.mutate(ops, snapshot.revision);
+            const accepted = result !== false;
             setMessage(accepted ? done : 'The Host refused the change (stale revision or invalid value).');
             if (accepted) setDirty(false);
           } catch (error) {

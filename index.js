@@ -1181,7 +1181,11 @@ function settingsRow(forms) {
 /** Path edits for one write: reset unsets every field, set writes only what it got. */
 function settingsOps(args) {
   if (args.action === 'reset') {
-    return [['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir']].map((path) => ({ op: 'unset', path }))
+    return [
+      ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'],
+      ['obsidianUrl'], ['obsidianApiKey'], ['obsidianAuthHeader'], ['obsidianAuthScheme'],
+      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianTimeoutMs'],
+    ].map((path) => ({ op: 'unset', path }))
   }
   const ops = []
   if (typeof args.scope === 'string') ops.push({ op: 'set', path: ['scope'], value: args.scope })
@@ -1193,6 +1197,26 @@ function settingsOps(args) {
     ops.push(dir === ''
       ? { op: 'unset', path: ['knowledgeDir'] }
       : { op: 'set', path: ['knowledgeDir'], value: dir })
+  }
+  // The Obsidian connection. An empty string anywhere means "clear this field",
+  // except the key: an empty key is never written, so it cannot be wiped by a
+  // partial edit.
+  for (const field of ['obsidianUrl', 'obsidianAuthScheme', 'obsidianVaultPath']) {
+    if (typeof args[field] !== 'string') continue
+    const value = args[field].trim()
+    ops.push(value === '' ? { op: 'unset', path: [field] } : { op: 'set', path: [field], value })
+  }
+  if (typeof args.obsidianApiKey === 'string' && args.obsidianApiKey.trim() !== '') {
+    ops.push({ op: 'set', path: ['obsidianApiKey'], value: args.obsidianApiKey.trim() })
+  }
+  if (typeof args.obsidianAuthHeader === 'string') {
+    ops.push({ op: 'set', path: ['obsidianAuthHeader'], value: args.obsidianAuthHeader })
+  }
+  if (typeof args.obsidianMirror === 'string') {
+    ops.push({ op: 'set', path: ['obsidianMirror'], value: args.obsidianMirror })
+  }
+  if (Number.isFinite(Number(args.obsidianTimeoutMs))) {
+    ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(args.obsidianTimeoutMs) })
   }
   return ops
 }
@@ -1223,6 +1247,13 @@ function renderSettings(value) {
     exclude: { type: 'array', items: { type: 'string' }, description: 'Absolute roots that never get the development tier.' },
     knowledgeEnabled: { type: 'boolean', description: 'Turn the knowledge layer on or off.' },
     knowledgeDir: { type: 'string', description: 'Absolute notes directory for set; an empty string restores the platform default.' },
+    obsidianUrl: { type: 'string', description: 'MCP endpoint of the self-hosted Obsidian server, for example https://notes-api.example.com/mcp; an empty string clears it.' },
+    obsidianApiKey: { type: 'string', description: 'API key for that server. It is stored as a secret, never returned, and an empty value leaves the stored key alone.' },
+    obsidianAuthHeader: { type: 'string', description: 'Authorization or x-api-key. A Local REST API with MCP server wants x-api-key.' },
+    obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
+    obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
+    obsidianMirror: { type: 'string', description: 'off, append or readwrite. Only off is implemented today.' },
+    obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
   },
   output: {
     schema: {
@@ -1266,7 +1297,7 @@ function renderSettings(value) {
       }
     }
     const ops = settingsOps(args)
-    if (ops.length === 0) throw new Error('set needs scope, workspaces, exclude, knowledgeEnabled or knowledgeDir; reset takes no fields')
+    if (ops.length === 0) throw new Error('set needs scope, workspaces, exclude, knowledgeEnabled, knowledgeDir or any obsidian* field; reset takes no fields')
     await service.mutate(row.ns, ops, row.revision)
     const after = settingsRow(await service.describe())
     return {
