@@ -1,3 +1,9 @@
+## 1.24.4 - 2026-12-02
+
+- Retag of the 1.24.3 change with a manifest that matches it: `obsidianMirror`
+  accepts `readwrite` again and `obsidianAppendTool` exists, so sync can actually be
+  turned on instead of refusing for a setting that could not be set.
+
 ## 1.24.3 - 2026-12-02
 
 - `obsidianMirror` accepts `readwrite` again: the "not-implemented" guard was a
