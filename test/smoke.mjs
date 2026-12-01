@@ -330,7 +330,8 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
     runAudit: async () => ({ output: [{ output: `${auditModule.AUDIT_RESULT_PREFIX}${JSON.stringify(coveredPages.shift())}` }] }),
   }
   const covered = await auditModule.scanScope({ client: coveredClient, paths: ['/Game'], chunkSize: 2 })
-  assert.equal(covered.coverage.registered, 7, 'registry entries are summed across pages, not taken from one page')
+  assert.equal(covered.coverage.registered, 4, 'registered is the scope size from one page, not a sum')
+  assert.equal(covered.coverage.enumerated, 7, 'enumerated is the cost: every page re-reads the same scope')
   assert.equal(covered.coverage.scopePaths, 1, 'the scope path count is recorded')
   assert.equal(covered.coverage.duplicates, 0, 'duplicates come from the rejected-path list')
   const uncoveredClient = {
@@ -346,7 +347,7 @@ assert.equal(describeScope(excluded), 'every workspace except D:\\\\HOPRELAY', '
     }),
     { projectDir: 'D:/Proj', generatedAt: 'now', coverage: { scopePaths: 1, registered: null, deduped: 1, measured: 1, failed: 0, duplicates: 0, pages: 1, complete: true, truncated: false } },
   )
-  assert.match(coverageMarkdown, /registry entries returned: unknown \(not reported by the envelope\)/, 'an unreported metric is printed as unknown')
+  assert.match(coverageMarkdown, /registry entries returned by one page: unknown \(not reported by the envelope\)/, 'an unreported metric is printed as unknown')
   assert.match(coverageMarkdown, /de-duplicated asset packages: 1/, 'counted values are printed')
   // A4: a state the registry did not answer is unknown, never folded into a known one.
   console.log('audit: an unreported coverage metric prints as unknown: OK')
@@ -1345,6 +1346,8 @@ assert.ok(!escaped.code.includes('Does nothing """ badly'), 'the tool docstring 
 assert.ok(escaped.code.includes('backslash \\\\'), 'a trailing backslash is escaped too')
 console.log('builder: a docstring delimiter in the text cannot break the module: OK')
 console.log('\nSMOKE OK')
+
+
 
 
 

@@ -325,14 +325,31 @@ Containment is checked twice — lexically and after following links — so neit
 `unreal_project_scout` also takes `action: "audit"`. It pages through the Asset
 Registry until every discovered package under the given `paths` (default
 `["/Game"]`) is accounted for, so a full-scope scan is possible and `truncated`
-is a claim you can check: the answer carries `coverage` (`discovered`,
-`measured`, `failed`, `pages`, `complete`, `truncated`). For every asset it
+is a claim you can check: the answer carries `coverage` (`scopePaths`,
+`registered` on one page, `enumerated` across all pages, `deduped`, `measured`,
+`failed`, `duplicates`, `pages`, `complete`, `truncated`). Coverage is counted,
+not assumed — a page that does not report a metric makes it `null`, and the
+report prints it as unknown instead of a zero. For every asset it
 measures hard and soft dependencies, referencers, `fanIn`/`fanOut`, the on-disk
 package bytes (`.uasset`, else `.umap`) and whether the Asset Registry says the
 asset is loaded. Duplicate paths are rejected and counted; a failing asset is
 listed instead of dropped. Nothing is loaded, saved, renamed or deleted; the call
 only asks the Asset Registry, stats the package file, and asks
 `does_asset_exist` about the `/Game` dependency paths it collected.
+
+Edge totals come from counters the envelope produces *before* any list is capped
+(`hardDependencyCount`, `softDependencyCount`, `softHardOverlapCount`), so the
+hard/soft overlap is exact; `overlapSource` says which rows, if any, fell back to
+the capped lists. Self-references are decided per row the same way
+(`selfReferenceInDependencies`, `selfReferenceInReferencers`) and each entry says
+whether it was measured by counters or lists. States the registry did not answer
+stay separate from known ones: a `null` loaded flag is `notLoadable`, not
+unloaded; an unreported class is counted as `unknownClass` and kept out of the
+class distribution; `nullDependencies` and `nullReferencers` are counted; and
+`anomalies` exports every such row (with `attributionConfidence` = `counted`,
+`partial` or `list-derived`) for a later correlation step. Incomplete or
+malformed scans fail with the named codes `audit-incomplete` and
+`audit-protocol` rather than returning a partial result.
 
 Give `outputPath` and `summaryPath` to write `ASSET_MEMORY_AUDIT.json` (every row)
 and `ASSET_MEMORY_SUMMARY.md` (the report) directly; the returned answer is then a

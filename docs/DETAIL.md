@@ -282,6 +282,35 @@ The report also derives its fan-in threshold from the measured distribution
 self-references separately for review, and labels optimisation candidates as
 investigation candidates carrying evidence — never a memory verdict.
 
+### Counted, not guessed (1.17.0)
+
+Four things a capped list cannot answer are now counted inside the envelope, before
+any list is shortened for display:
+
+- `hardDependencyCount`, `softDependencyCount` and `softHardOverlapCount` per row,
+  so the edge totals and the hard/soft overlap no longer depend on `listed`.
+  `overlapSource` records which rows, if any, had to fall back to the lists, and
+  `hiddenDependencyCount` is the number of references the display list hid.
+- `selfReferenceInDependencies` and `selfReferenceInReferencers` per row, so a
+  self-reference hidden by the cap is still counted; each reported entry says
+  whether counters or lists produced it.
+- `coverage` is a counted chain: `scopePaths` → `registered` (what one page
+  returned) → `enumerated` (every page re-reads the scope, which is the cost of
+  paging, not a bigger project) → `deduped` → `measured` + `failed`. A page that
+  does not report a metric leaves it `null`, and the Markdown prints
+  "unknown (not reported by the envelope)" rather than a zero.
+- Unknown states never become known ones: `isLoaded: null` counts as
+  `notLoadable` (not unloaded), an unreported class counts as `unknownClass` and
+  stays out of the class distribution, `nullDependencies`/`nullReferencers` are
+  counted separately from empty lists, and every such row is exported in
+  `anomalies` with `attributionConfidence` (`counted`, `partial`, `list-derived`,
+  `empty`) for the Phase B correlation.
+
+Incomplete scans raise `audit-incomplete` (no progress, or the page budget ran
+out) and malformed pages raise `audit-protocol`; neither returns a partial result
+that could be mistaken for a finished one.
+
+
 The TDA Phase A.1 run (2026-12-01) is the reference: 90,197 discovered, 90,197
 measured, 451 pages, `truncated: false`, 0 failed, 0 duplicates, 4,046 loaded and
 86,151 unloaded, 256,665,267,438 on-disk bytes, 322,087 hard + 56,744 soft edges

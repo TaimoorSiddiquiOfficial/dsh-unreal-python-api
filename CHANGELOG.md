@@ -1,3 +1,31 @@
+## 1.17.0 - 2026-12-01
+
+Counted, not guessed: the audit's numbers no longer come from lists that are
+capped for display.
+
+- A1: the envelope reports hardDependencyCount, softDependencyCount,
+  softHardOverlapCount and hiddenDependencyCount per row before any list is
+  truncated, and overlapSource records whether anything fell back to the lists.
+  The live /Game run (90,197 assets) gives 322,087 hard + 56,744 soft edges with an
+  exact overlap of 694 (378,137 combined). The 1.15.0 report said 692 and 378,139
+  because it counted the overlap from the 250-item lists; the 2 missing pairs were
+  hidden by the cap.
+- A2: selfReferenceInDependencies and selfReferenceInReferencers are decided per
+  row inside the envelope, so a self-reference hidden by the cap still counts, and
+  each entry says whether counters or lists produced it. The live run reports 0.
+- A3: coverage is a counted chain - scopePaths, registered (one page), enumerated
+  (the cost of 451 pages re-reading the same scope: 40,681,553 entries), deduped,
+  measured, failed, duplicates, pages. A metric a page does not report stays null
+  and prints as unknown, never as zero.
+- A4: unknown states stay unknown - isLoaded null is notLoadable (not unloaded),
+  an unreported class is unknownClass and stays out of the distribution,
+  nullDependencies and nullReferencers are counted, anomalies exports every such
+  row, and attributionConfidence says counted, partial or list-derived. Incomplete
+  scans raise audit-incomplete; malformed pages raise audit-protocol.
+- A5: the full /Game scan was re-run against the live UE 5.8 editor (Monolith
+  0.25.0, 289 s, 451 pages, truncated false). The checked-in artifacts are
+  docs/ASSET_MEMORY_SUMMARY_1_17.md and docs/ASSET_MEMORY_AUDIT_SUMMARY_1_17.json;
+  the per-asset rows stay under <project>/Saved/Verification/.
 # Changelog
 
 ## 1.16.3 - 2026-12-01
@@ -384,6 +412,7 @@ First release.
   24 hours by default.
 - Published from a `v1.0.0` tag through GitHub Actions with npm provenance;
   `latest` on npm since 2026-11-30.
+
 
 
 

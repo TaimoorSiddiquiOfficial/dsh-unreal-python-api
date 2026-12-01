@@ -1,0 +1,641 @@
+# Asset memory audit summary
+
+Generated: 2026-12-01T09:08:48.703Z
+Project: D:\HOP TRENDY UNREAL\Unreal Projects\TDA
+Scope: /Game
+
+All sizes are on-disk package bytes (`diskBytes`), not runtime memory. Loaded state
+comes from the Asset Registry is_asset_loaded; dependency edges are on-disk references only.
+
+## Scan coverage
+
+Coverage is counted, not assumed: the envelope reports what the registry returned,
+what survived de-duplication, and what produced a row or an explicit failure.
+
+- scope paths requested: 1
+- registry entries returned by one page: 90203
+- entries enumerated across all pages: 40681553
+- de-duplicated asset packages: 90197
+- measured rows: 90197
+- explicit failures: 0
+- rejected duplicates: 0
+- pages: 451
+- complete: yes
+- truncated: no
+
+## Totals
+
+- assets scanned: 90197
+- loaded: 4787
+- unloaded: 85410
+- load state unknown: 0 (not counted as unloaded: the registry returned no answer)
+- class not reported: 0 (kept out of the class distribution)
+- dependency read returned null: 0 (not the same as an empty list)
+- referencer read returned null: 0
+- attribution confidence: counted
+- exported anomalies: 0
+- packages with a measured on-disk size: 90197 (0 without)
+- on-disk total of measured packages: 256665267438 bytes
+- reference edges: hard 322087, soft 56744, combined 378137 (a dependency can appear in both; overlap 694, from envelope counters (uncapped))
+- dependency paths checked for existence: 3000 (unresolved: 6)
+
+## Asset classes
+
+- StaticMeshActor: 21461 assets, 99678242 bytes
+- StaticMesh: 18817 assets, 15685753208 bytes
+- Texture2D: 14393 assets, 229870211258 bytes
+- PCC_OptiZ_C: 7838 assets, 69682627 bytes
+- MaterialInstanceConstant: 5639 assets, 221166349 bytes
+- Blueprint: 2324 assets, 480835660 bytes
+- SoundWave: 1759 assets, 1341138732 bytes
+- World: 1700 assets, 1502801355 bytes
+- SoundCue: 1182 assets, 5542455 bytes
+- Material: 1121 assets, 79042417 bytes
+- ActorFolder: 803 assets, 1564682 bytes
+- MaterialFunction: 630 assets, 32240086 bytes
+- DecalActor: 612 assets, 2688611 bytes
+- BP_StreetLightSingle_C: 483 assets, 3137463 bytes
+- AnimSequence: 478 assets, 175704337 bytes
+- LandscapeStreamingProxy: 468 assets, 242798089 bytes
+- BP_StreetLamp_01a_C: 447 assets, 2867466 bytes
+- BP_Decal_Manhole_C: 441 assets, 3334627 bytes
+- UserDefinedStruct: 404 assets, 5902949 bytes
+- WorldPartitionHLOD: 399 assets, 21550395 bytes
+- GroupActor: 372 assets, 2787381 bytes
+- PCC_Road_Line_C: 365 assets, 9534742 bytes
+- ZoneShape: 335 assets, 4102416 bytes
+- BPP_TrashCan_01a_C: 306 assets, 3752444 bytes
+- PCC_Anchor_C: 267 assets, 7046366 bytes
+- InstancedFoliageActor: 230 assets, 105335675 bytes
+- UserDefinedEnum: 202 assets, 954052 bytes
+- BP_Boxes_01a_C: 194 assets, 2354772 bytes
+- SkeletalMesh: 189 assets, 2901266690 bytes
+- Actor: 182 assets, 3421718 bytes
+- NiagaraSystem: 176 assets, 267874870 bytes
+- PoseAsset: 175 assets, 102658197 bytes
+- LevelSequence: 167 assets, 6079104 bytes
+- BP_Spear_C: 157 assets, 860165 bytes
+- BP_Road_Generator_C: 145 assets, 9813759 bytes
+- BP_TrashPile_01a_C: 138 assets, 1755414 bytes
+- BP_Decal_Forge_C: 117 assets, 3835052 bytes
+- BP_AirConditionair_Cage_01a_C: 108 assets, 674347 bytes
+- TextRenderActor: 106 assets, 490910 bytes
+- BPP_TrashGroundScatter_01a_C: 106 assets, 1468210 bytes
+- LandscapeLayerInfoObject: 103 assets, 153713 bytes
+- BPP_TrashGroundScatter_01b_C: 102 assets, 1412842 bytes
+- FoliageType_InstancedStaticMesh: 91 assets, 1614057 bytes
+- BP_Dumpster_01b_C: 87 assets, 1196278 bytes
+- BP_Spear1_C: 86 assets, 749528 bytes
+- BPP_Dumpster_01c_C: 74 assets, 1240026 bytes
+- BPP_SmallPalmTree_Roadside_01a_C: 71 assets, 563614 bytes
+- BP_Bulb_C: 70 assets, 18464880 bytes
+- BPP_PalmTree_Roadside_01a_C: 69 assets, 542018 bytes
+- WidgetBlueprint: 68 assets, 12924211 bytes
+- BP_TrashPile_01c_C: 67 assets, 919354 bytes
+- ParticleSystem: 66 assets, 11151144 bytes
+- ControlRigPoseAsset: 66 assets, 26294776 bytes
+- BPP_TrashGroundScatter_02a_C: 62 assets, 1323890 bytes
+- BP_DefaultItemPickup_C: 61 assets, 326853 bytes
+- BP_Dumpster_01a_C: 60 assets, 1991177 bytes
+- DataTable: 58 assets, 1135437 bytes
+- BPP_TrashbagPile_01a_C: 58 assets, 628606 bytes
+- LevelBlock_Traversable_C: 58 assets, 1157700 bytes
+- BPP_PLA_Building_Regular_07a_C: 57 assets, 11461326 bytes
+- BP_Crossroad_Generator_C: 56 assets, 708424 bytes
+- MetaSoundSource: 55 assets, 10501275 bytes
+- PhysicsAsset: 53 assets, 5402536 bytes
+- TextureCube: 49 assets, 538579644 bytes
+- Skeleton: 48 assets, 6077868 bytes
+- Dataflow: 47 assets, 15988566 bytes
+- BP_Powerline_Branching_ElectricBox_C: 47 assets, 393168 bytes
+- BP_Shop_C: 47 assets, 594964 bytes
+- BPP_TrashGroundScatter_03b_C: 44 assets, 543552 bytes
+- BP_SampleHouse_C: 44 assets, 474694 bytes
+- DynamicMeshActor: 43 assets, 507655 bytes
+- SphereReflectionCapture: 42 assets, 227752 bytes
+- InputAction: 40 assets, 59545 bytes
+- BPP_TrashCan_02a_C: 40 assets, 669812 bytes
+- BP_LT1_Door1_C: 40 assets, 319296 bytes
+- BP_DemoDisplay_C: 40 assets, 1163421 bytes
+- MapBuildDataRegistry: 37 assets, 726748278 bytes
+- NiagaraScript: 36 assets, 2038712 bytes
+- BP_KB3D_CTS_Barier_B_C: 36 assets, 205332 bytes
+- PCGGraph: 35 assets, 36131712 bytes
+- BP_WallLamp_01b_C: 33 assets, 198746 bytes
+- AnimBlueprint: 32 assets, 8418694 bytes
+- BPP_PLA_Building_Regular_02a_C: 32 assets, 2597878 bytes
+- BPP_Rock_WallCliffSetSmall1_C: 32 assets, 245741 bytes
+- EditorUtilityWidgetBlueprint: 31 assets, 31517321 bytes
+- GroomBindingAsset: 31 assets, 97111 bytes
+- GroomAsset: 31 assets, 301579029 bytes
+- BP_Cables_01b_C: 31 assets, 240096 bytes
+- LandscapeGrassType: 30 assets, 209931 bytes
+- BP_CarParts_01a_C: 30 assets, 323178 bytes
+- BP_Cover_C: 30 assets, 117424 bytes
+- BPP_TrashGroundScatter_03a_C: 28 assets, 345614 bytes
+- BP_Inner_Door1_C: 28 assets, 206442 bytes
+- ChaosClothAsset: 27 assets, 142538511 bytes
+- EditorUtilityBlueprint: 27 assets, 12794678 bytes
+- PointLight: 27 assets, 112647 bytes
+- MaterialParameterCollection: 26 assets, 85679 bytes
+- BPP_PLA_Building_Regular_04a_C: 26 assets, 4758598 bytes
+- BP_Signboard_02a_C: 26 assets, 170198 bytes
+- MetaHumanWardrobeItem: 25 assets, 218373 bytes
+- BPP_PLA_GarageBox_01a_C: 25 assets, 2496117 bytes
+- BP_Hatchback_C: 25 assets, 603493 bytes
+- BP_PLA_TrashPile_01a_C: 24 assets, 583142 bytes
+- BP_Pickup_C: 24 assets, 508853 bytes
+- BP_StationWagon_C: 24 assets, 578749 bytes
+- CurveFloat: 23 assets, 58350 bytes
+- UDS_Climate_Preset_C: 23 assets, 86040 bytes
+- BP_House_Door_C: 23 assets, 168695 bytes
+- ChaosOutfitAsset: 22 assets, 1064699638 bytes
+- BPP_PLA_Building_Regular_01a_C: 22 assets, 4027048 bytes
+- BPP_PLA_GarageBox_01b_C: 22 assets, 3629148 bytes
+- BPP_PLA_Building_Regular_08a_C: 21 assets, 3246479 bytes
+- ControlRigBlueprint: 20 assets, 113296309 bytes
+- WorldPartitionMiniMap: 20 assets, 5301998 bytes
+- BP_Signboard_01c_C: 20 assets, 152963 bytes
+- BPP_PLA_Crates_01a_C: 20 assets, 335148 bytes
+- BP_Signboard_01b_C: 20 assets, 130888 bytes
+- BPP_PLA_Building_Regular_05a_C: 20 assets, 4588306 bytes
+- PhysicalMaterial: 19 assets, 26402 bytes
+- WorldDataLayers: 19 assets, 46885 bytes
+- TextureRenderTargetCube: 18 assets, 109701 bytes
+- SpotLight: 18 assets, 79250 bytes
+- BP_Building_10a_C: 18 assets, 1011816 bytes
+- BPP_PLA_Building_Regular_03a_C: 18 assets, 1694314 bytes
+- BPP_Rock_WallCliffSetSmall2_C: 18 assets, 129932 bytes
+- BP_MeshDecal_Parent_Streetnames_C: 17 assets, 159351 bytes
+- PlayerStart: 17 assets, 73959 bytes
+- NPCSpawner: 16 assets, 111225 bytes
+- BP_Building_Sidewalk_C: 15 assets, 1971480 bytes
+- MetaSoundPatch: 14 assets, 2014876 bytes
+- BP_PowerLineSystem_TallWoodPole_C: 14 assets, 1272535 bytes
+- BP_AP1_Door_C: 14 assets, 99134 bytes
+- BP_WoodenFence_C: 14 assets, 587466 bytes
+- BPP_Rock_CliffStructureSet2_C: 14 assets, 1344262 bytes
+- BlockingVolume: 14 assets, 172233 bytes
+- BP_SampleHouse2_C: 14 assets, 182222 bytes
+- CurveLinearColor: 13 assets, 75365 bytes
+- UDS_Weather_Settings_C: 13 assets, 120780 bytes
+- BP_MeshDecal_Parent_Streetnames_02a_C: 13 assets, 99883 bytes
+- BP_Signboard_08a_C: 13 assets, 85243 bytes
+- BPP_Struct_Mailboxes_S1_C: 13 assets, 159186 bytes
+- BP_Banners_01B_C: 12 assets, 65270 bytes
+- BPP_PalmTree_Roadside_01b_C: 12 assets, 94208 bytes
+- BP_Building_Regular_09a_C: 12 assets, 1589708 bytes
+- LandscapeSplineActor: 12 assets, 9294342 bytes
+- BPP_Struct_Traffic_S1_C: 12 assets, 304392 bytes
+- RuntimeVirtualTexture: 11 assets, 49910 bytes
+- HLODLayer: 11 assets, 24920 bytes
+- DialogueBlueprint: 11 assets, 556906 bytes
+- PCC_Road_Props_CD_C: 11 assets, 87092 bytes
+- BPP_StreetVendorCart_02a_C: 11 assets, 251630 bytes
+- BP_Signboard_04a_C: 11 assets, 72461 bytes
+- BPP_ClothPile_01a_C: 11 assets, 150726 bytes
+- NarrativePhysicalMaterial: 10 assets, 15054 bytes
+- BlendSpace1D: 10 assets, 355523 bytes
+- Landscape: 10 assets, 25027162 bytes
+- BP_Building_12a_C: 10 assets, 2367730 bytes
+- BP_DistantBuildings_C: 10 assets, 270685 bytes
+- BPP_Struct_Benches_S1_C: 10 assets, 114902 bytes
+- BP_Sign_C: 10 assets, 155402 bytes
+- NiagaraEmitter: 9 assets, 3020532 bytes
+- SoundAttenuation: 9 assets, 13984 bytes
+- VolumeTexture: 9 assets, 26759756 bytes
+- BP_Cables_01a_C: 9 assets, 96462 bytes
+- BP_Building_Regular_15a_C: 9 assets, 1632098 bytes
+- BPP_StreetVendorCart_03a_C: 9 assets, 192364 bytes
+- BPP_Struct_Mailboxes_C1_C: 9 assets, 97237 bytes
+- POIActor: 9 assets, 67309 bytes
+- ProceduralFoliageSpawner: 8 assets, 16810 bytes
+- NPCDefinition: 8 assets, 37864 bytes
+- PostProcessVolume: 8 assets, 113424 bytes
+- BP_Banners_01a_C: 8 assets, 43365 bytes
+- BP_MarketStall_Large_01a_C: 8 assets, 289304 bytes
+- BPP_Rock_CliffStructureSet1_C: 8 assets, 918366 bytes
+- ProceduralFoliageBlockingVolume: 8 assets, 102614 bytes
+- TerritoryCinematicLightRigProfile: 7 assets, 23981 bytes
+- HopDistrictProfile: 7 assets, 44752 bytes
+- PCC_Buildings_CD_C: 7 assets, 103395 bytes
+- MaterialFunctionMaterialLayer: 7 assets, 230658 bytes
+- TextureRenderTarget2D: 7 assets, 33831 bytes
+- ExponentialHeightFog: 7 assets, 27609 bytes
+- SkyLight: 7 assets, 26731 bytes
+- DirectionalLight: 7 assets, 34949 bytes
+- SkyAtmosphere: 7 assets, 27789 bytes
+- BP_Banners_02a_C: 7 assets, 38057 bytes
+- BPP_PLA_Building_Regular_06a_C: 7 assets, 1558425 bytes
+- LevelInstance: 7 assets, 27043 bytes
+- BP_LV_IndustrialProps_01a_C: 7 assets, 107709 bytes
+- BP_ParkedCars_C: 7 assets, 929128 bytes
+- BP_LootableChest_C: 7 assets, 61142 bytes
+- BP_InteractableSeat_Couch_C: 7 assets, 56478 bytes
+- BP_Cage_C: 7 assets, 165420 bytes
+- NavigationDataChunkActor: 7 assets, 17202498 bytes
+- BP_PCC_AlleyLayout_CD_C: 6 assets, 34459 bytes
+- SkeletalMeshLODSettings: 6 assets, 284905 bytes
+- UDS_Planet_Preset_C: 6 assets, 57698 bytes
+- VolumetricCloud: 6 assets, 22473 bytes
+- PCC_Plot_C: 6 assets, 746329 bytes
+- BPP_TrashPile_02a_C: 6 assets, 100372 bytes
+- BPP_MarketStall_01b_C: 6 assets, 144568 bytes
+- BP_InteractableSeat_Chair_C: 6 assets, 40738 bytes
+- VirtualTextureBuilder: 5 assets, 2852917 bytes
+- QuestBlueprint: 5 assets, 251123 bytes
+- InputMappingContext: 5 assets, 74989 bytes
+- IKRigDefinition: 5 assets, 1002199 bytes
+- IKRetargeter: 5 assets, 109747 bytes
+- TerritoryPlaceDefinition: 5 assets, 198561 bytes
+- BP_StorageFacility_Building_05a_C: 5 assets, 211586 bytes
+- BP_StorageFacility_Building_01a_C: 5 assets, 538017 bytes
+- BPP_MarketStall_02b_C: 5 assets, 158618 bytes
+- BPP_MarketStall_02a_C: 5 assets, 157914 bytes
+- BPP_ModernBuilding_Large_04a_C: 5 assets, 745599 bytes
+- BPV_Sedan_C: 5 assets, 95488 bytes
+- BP_Ambulance_C: 5 assets, 116435 bytes
+- BPP_Build_SKY2_Inside1_C: 5 assets, 1273564 bytes
+- BP_InteractableSeat_Bed_C: 5 assets, 34183 bytes
+- BP_NarrativeDemoButton_SpawnDynamic_C: 5 assets, 46022 bytes
+- BP_Tower2_C: 5 assets, 64053 bytes
+- TerritoryAchievementDefinition: 4 assets, 9723 bytes
+- ObjectRedirector: 4 assets, 8568 bytes
+- CharacterAppearance: 4 assets, 75013 bytes
+- TerritoryCollectibleDefinition: 4 assets, 9753 bytes
+- TerritoryQuestCascadeRecipe: 4 assets, 48795 bytes
+- CurveLinearColorAtlas: 4 assets, 22091 bytes
+- SubsurfaceProfile: 4 assets, 9588 bytes
+- PreviewMeshCollection: 4 assets, 6172 bytes
+- BehaviorTree: 4 assets, 107878 bytes
+- SoundClass: 4 assets, 7517 bytes
+- BP_Building_11a_C: 4 assets, 426022 bytes
+- BPP_StreetVendorCart_01a_C: 4 assets, 91516 bytes
+- PF_Pergola_01a_C: 4 assets, 32552 bytes
+- BP_Building_13a_C: 4 assets, 515950 bytes
+- BP_KB3D_NWD_BldgLgBungalow_A_Building_C: 4 assets, 622810 bytes
+- BP_WallLamp_01d_C: 4 assets, 22646 bytes
+- BP_KB3D_RFS_BldgMdNaturalGasStorage_A_C: 4 assets, 234854 bytes
+- BP_Flag_01a_C: 4 assets, 20588 bytes
+- BPP_Struct_Bus_Stop1_C: 4 assets, 52342 bytes
+- BP_WirePoles_C: 4 assets, 131886 bytes
+- BPP_Build_LH1_Inside3_C: 4 assets, 453051 bytes
+- BPP_Struct_Traffic_Divider_C1_C: 4 assets, 95894 bytes
+- BPP_Rock_WallCliffSet1_C: 4 assets, 250368 bytes
+- BPP_Build_SKY1_Inside1_C: 4 assets, 1483788 bytes
+- BPP_Struct_Traffic_S2_C: 4 assets, 77212 bytes
+- BPP_Build_LT1_1_C: 4 assets, 434845 bytes
+- BP_InteractableLever_GiveArmor_C: 4 assets, 31806 bytes
+- BP_AttackDummy_WeakSpot_C: 4 assets, 32846 bytes
+- BP_NarrativeDemoButton_OpenURL_C: 4 assets, 36895 bytes
+- BP_Windmill_C: 4 assets, 49625 bytes
+- BP_SampleShop1_C: 4 assets, 42968 bytes
+- TextureGraph: 3 assets, 53828 bytes
+- MoviePipelinePrimaryConfig: 3 assets, 14492 bytes
+- MetaHumanCharacter: 3 assets, 66352380 bytes
+- AnimMontage: 3 assets, 35750 bytes
+- NPCActivityConfiguration: 3 assets, 10565 bytes
+- TerritorySubjectDefinition: 3 assets, 7241 bytes
+- MoviePipelineQueue: 3 assets, 113436 bytes
+- DataLayerAsset: 3 assets, 4094 bytes
+- BlackboardData: 3 assets, 8921 bytes
+- TerritoryDialogueRecipe: 3 assets, 45464 bytes
+- Narrative_UDS_Sky_C: 3 assets, 272879 bytes
+- BP_Building_14a_C: 3 assets, 132465 bytes
+- BPP_SuburbanTable_01a_C: 3 assets, 50160 bytes
+- BP_PowerLineSystem_WoodPole_C: 3 assets, 320727 bytes
+- BPP_ModernBuilding_Large_03a_C: 3 assets, 651164 bytes
+- BP_ModernBuilding_Large_02a_C: 3 assets, 492905 bytes
+- BPP_Table_KeramikPots_01a_C: 3 assets, 50448 bytes
+- SM_Car_02c_C: 3 assets, 47233 bytes
+- BPP_WoodenStorageRack_01a_C: 3 assets, 46036 bytes
+- PCGWorldActor: 3 assets, 9038 bytes
+- BP_Refrigerator_C: 3 assets, 29945 bytes
+- BP_ConcreteBlocks_C: 3 assets, 99054 bytes
+- BPP_Build_SKY2_Inside3_C: 3 assets, 652380 bytes
+- BP_RoadBlocks_C: 3 assets, 79285 bytes
+- BPP_Build_LT1_3_C: 3 assets, 583278 bytes
+- ProceduralFoliageVolume: 3 assets, 37595 bytes
+- BPP_Build_LH1_Inside2_C: 3 assets, 297549 bytes
+- BPP_Build_AP1_Inside2_C: 3 assets, 364518 bytes
+- BPP_Build_LT1_2_C: 3 assets, 609644 bytes
+- BPP_Build_SKY2_Inside2_C: 3 assets, 694160 bytes
+- BPP_Build_Garage1_C: 3 assets, 59529 bytes
+- BP_Highway1_C: 3 assets, 1875850 bytes
+- BPP_Rock_WallCliffSet2_C: 3 assets, 205499 bytes
+- BPP_Build_SKY2_Inside4_C: 3 assets, 875868 bytes
+- BP_InteractableSeat_Anvil_C: 3 assets, 19725 bytes
+- BP_NarrativeDemoButton_AdvanceTime_C: 3 assets, 25860 bytes
+- BP_ToggleLight_C: 3 assets, 26567 bytes
+- BP_Tower_C: 3 assets, 42977 bytes
+- PhysicsVolume: 3 assets, 36380 bytes
+- BP_TODDemoBulb_Sunset_C: 3 assets, 17242 bytes
+- BP_SampleShop2_C: 3 assets, 41862 bytes
+- WaterBodyLake: 3 assets, 213773 bytes
+- BP_GenericBulb_C: 3 assets, 16286 bytes
+- NavModifierVolume: 3 assets, 312906 bytes
+- BP_SequenceChar_C: 3 assets, 15669 bytes
+- BP_WoodStorage_C: 3 assets, 37688 bytes
+- HopCoverPoint: 3 assets, 11388 bytes
+- FontFace: 2 assets, 37228 bytes
+- Font: 2 assets, 14885 bytes
+- CameraRigAsset: 2 assets, 21450 bytes
+- PlayerDefinition: 2 assets, 8216 bytes
+- ItemCollection: 2 assets, 6460 bytes
+- BP_WheelFXProfile_C: 2 assets, 9156 bytes
+- ControlRigRuntimeAsset: 2 assets, 149472 bytes
+- PCC_Shape_Description_List_CD_C: 2 assets, 211540 bytes
+- PCC_Plot_Props_CD_C: 2 assets, 36049 bytes
+- Rig: 2 assets, 143278 bytes
+- TerritoryDistrictDefinition: 2 assets, 8870 bytes
+- TerritoryFloorCombatPolicy: 2 assets, 4431 bytes
+- TerritoryProductionProfile: 2 assets, 9299 bytes
+- NiagaraParameterCollection: 2 assets, 37127 bytes
+- AudioBus: 2 assets, 3047 bytes
+- BP_Drivable_Ambulance_C: 2 assets, 72879 bytes
+- BP_StorageFacility_Building_03a_C: 2 assets, 187922 bytes
+- BP_StorageFacility_Building_02a_C: 2 assets, 206274 bytes
+- BP_Map_MilitaryCamp2_C: 2 assets, 153660 bytes
+- BP_PlasterBuilding_01a_C: 2 assets, 84358 bytes
+- BP_StorageFacility_Building_04a_C: 2 assets, 212106 bytes
+- PF_ClothPile_01a_C: 2 assets, 14048 bytes
+- BP_Apartment07_C: 2 assets, 574175 bytes
+- BP_KB3D_NWD_BldgLgBungalow_A_UnqTurretA_C: 2 assets, 15974 bytes
+- NiagaraActor: 2 assets, 16064 bytes
+- BP_KB3D_WHS_BldgLgDW_A_C: 2 assets, 572709 bytes
+- BP_ModernBuilding_Large_01a_C: 2 assets, 328214 bytes
+- BP_SewerTower_01a_C: 2 assets, 24438 bytes
+- BP_KB3D_NWD_BldgLgBungalow_A_UnqTurretB_C: 2 assets, 15974 bytes
+- BP_KB3D_CSZ_BldgMdTelecommHQ_A_C: 2 assets, 242707 bytes
+- ZoneGraphData: 2 assets, 6752314 bytes
+- Narrative_UDS_Weather_C: 2 assets, 54767 bytes
+- BP_KB3D_AMC_BldgMdGasStation_A_C: 2 assets, 134062 bytes
+- BP_KB3D_NDB_BldgSM_H_C: 2 assets, 178704 bytes
+- Ultra_Dynamic_Sky_C: 2 assets, 171567 bytes
+- BP_KitchenSink_C: 2 assets, 26334 bytes
+- BPP_Build_LH1_Inside4_C: 2 assets, 200560 bytes
+- BP_VendingMachine_C: 2 assets, 71587 bytes
+- BPP_Build_SKY1_Inside2_C: 2 assets, 447494 bytes
+- BP_Diner_Door_C: 2 assets, 14196 bytes
+- BP_Garage_Door2_C: 2 assets, 14140 bytes
+- BP_PostVan_C: 2 assets, 46841 bytes
+- BPP_Rock_FlatSet1_C: 2 assets, 91892 bytes
+- BP_Building_CityBase_C: 2 assets, 843086 bytes
+- BP_ParkMeters_C: 2 assets, 38181 bytes
+- BPP_Rock_FlatSet2_C: 2 assets, 110438 bytes
+- BPP_Build_AP1_Inside3_C: 2 assets, 355954 bytes
+- BP_RoofLights_C: 2 assets, 36550 bytes
+- BPP_Build_AP1_Inside4_C: 2 assets, 329532 bytes
+- BP_InteractableSeat_KingBed_C: 2 assets, 14660 bytes
+- LevelSequenceActor: 2 assets, 8447 bytes
+- MapTileBounds: 2 assets, 34596 bytes
+- NavMeshBoundsVolume: 2 assets, 24361 bytes
+- RecastNavMesh: 2 assets, 4607115 bytes
+- BP_InteractableLever_LightExample_C: 2 assets, 17324 bytes
+- AmbientSound: 2 assets, 8472 bytes
+- BP_CineCharacter_C: 2 assets, 20422 bytes
+- MassSpawner: 2 assets, 9632 bytes
+- WaterBrushManager: 2 assets, 13710 bytes
+- SMBlueprint: 1 assets, 467008 bytes
+- TerritoryAchievementSet: 1 assets, 2177 bytes
+- BP_VehicleSpeedLinesProfile_C: 1 assets, 1597 bytes
+- TaggedDialogueSet: 1 assets, 2311 bytes
+- TerritoryCollectibleSet: 1 assets, 2193 bytes
+- FoleyAudioBank: 1 assets, 15345 bytes
+- GeometryCollection: 1 assets, 979240 bytes
+- TerritorySubjectRegistry: 1 assets, 2033 bytes
+- NiagaraEffectType: 1 assets, 4432 bytes
+- ControlRigShapeLibrary: 1 assets, 4385 bytes
+- Texture2DArray: 1 assets, 2519635 bytes
+- FoliageType_Actor: 1 assets, 8066 bytes
+- PCC_PBG_Prefabs_List_CD_C: 1 assets, 3673 bytes
+- PCC_Road_Network_CD_C: 1 assets, 3265 bytes
+- VectorFieldStatic: 1 assets, 34490 bytes
+- WeaponItemBlueprint: 1 assets, 12481 bytes
+- TerritoryGuardPostDefinition: 1 assets, 1547 bytes
+- TerritoryDiplomacyDialogueProfile: 1 assets, 2217 bytes
+- NarrativeDataTask: 1 assets, 1408 bytes
+- TriggerSet: 1 assets, 3194 bytes
+- TaggedMusicSet: 1 assets, 3979 bytes
+- TerritoryDialogueShotPackSpec: 1 assets, 8282 bytes
+- TerritoryCounterAttackProfile: 1 assets, 6839 bytes
+- TerritoryCityDefinition: 1 assets, 5460 bytes
+- TerritoryReplyTimeoutProfile: 1 assets, 1418 bytes
+- TerritorySituationProfile: 1 assets, 1708 bytes
+- TerritoryConversationProfile: 1 assets, 1640 bytes
+- TerritoryStealthProfile: 1 assets, 2050 bytes
+- TerritoryUpgradeBalanceProfile: 1 assets, 1446 bytes
+- TerritoryUpgradeDefinition: 1 assets, 3823 bytes
+- UDS_Calendar_C: 1 assets, 2140 bytes
+- UDS_CloudProfile_Data_C: 1 assets, 5107 bytes
+- UDS_Configuration_Array_C: 1 assets, 1976 bytes
+- UDS_VersionInfo_C: 1 assets, 1955 bytes
+- UDS_DispatcherTunnel_C: 1 assets, 1902 bytes
+- CurveVector: 1 assets, 2530 bytes
+- UDS_DLWE_Interaction_Settings_C: 1 assets, 2240 bytes
+- UDW_Dispatcher_Tunnel_C: 1 assets, 1984 bytes
+- UDS_Environment_Sound_C: 1 assets, 2045 bytes
+- TextureRenderTargetVolume: 1 assets, 3917 bytes
+- RectLight: 1 assets, 4587 bytes
+- CR_Beautifier_C: 1 assets, 16439 bytes
+- BP_KB3D_DMZ_Watchtower_A_C: 1 assets, 76627 bytes
+- LightmassImportanceVolume: 1 assets, 10762 bytes
+- BP_Map_MilitaryCamp5_C: 1 assets, 73323 bytes
+- BP_KB3D_WHS_BldgSmDW_A_C: 1 assets, 165725 bytes
+- MassVehicleSpawner: 1 assets, 4951 bytes
+- BP_KB3D_HOK_SmCondoBlock_A_C: 1 assets, 581475 bytes
+- BP_KB3D_SIN_IntBakery_A_C: 1 assets, 217627 bytes
+- BPP_Building_1_C: 1 assets, 72551 bytes
+- BP_L_GasStation_C: 1 assets, 71457 bytes
+- BP_Apartment08_C: 1 assets, 263041 bytes
+- BP_KB3D_MIL_BldgLG_M_C: 1 assets, 8155 bytes
+- BPP_Mosque_01a_C: 1 assets, 47799 bytes
+- BP_Map_MilitaryCamp3_C: 1 assets, 147875 bytes
+- BP_Commercial02_C: 1 assets, 30121 bytes
+- BP_Commercial01_C: 1 assets, 100669 bytes
+- BP_Apartment05_C: 1 assets, 56530 bytes
+- SM_Car_02d_C: 1 assets, 7841 bytes
+- BP_KB3D_HOK_MdCorporateBlock_A_C: 1 assets, 525678 bytes
+- BP_KB3D_SIN_IntPawnShop_A_C: 1 assets, 252400 bytes
+- BP_KB3D_MIL_BldgLG_K_C: 1 assets, 13071 bytes
+- BP_L_Knucks2_C: 1 assets, 392620 bytes
+- BP_BusStation_5_C: 1 assets, 14587 bytes
+- BP_KB3D_HOK_SmStorageBlock_A_C: 1 assets, 645683 bytes
+- BP_EasyGlobalLightSystem_C: 1 assets, 5486 bytes
+- BP_Apartment09_C: 1 assets, 146108 bytes
+- BP_PlasterBuilding_02a_C: 1 assets, 32959 bytes
+- CullDistanceVolume: 1 assets, 12120 bytes
+- BP_Apartment10_C: 1 assets, 117126 bytes
+- BP_L_ModernHospital_C: 1 assets, 436092 bytes
+- BP_KB3D_CSZ_BldgLgShoppingMall_A_C: 1 assets, 77796 bytes
+- BP_Apartment02_C: 1 assets, 210986 bytes
+- BP_KB3D_HOK_SmRenovationBlock_A_C: 1 assets, 327220 bytes
+- BPP_WoodenStorageRack_02a_C: 1 assets, 19782 bytes
+- BP_VehicleBase_C: 1 assets, 16860 bytes
+- LocationVolume: 1 assets, 9079 bytes
+- BP_KB3D_WDC_BldgMdMuseum_A_C: 1 assets, 142195 bytes
+- BP_KB3D_NDB_BldgSM_B_C: 1 assets, 40916 bytes
+- BP_KB3D_HAN_BldgLgCastillo_A_C: 1 assets, 78512 bytes
+- BP_KB3D_WAR_BldgSmBunker_A_C: 1 assets, 64324 bytes
+- BP_KB3D_NDB_BldgSM_C_C: 1 assets, 47493 bytes
+- BP_KB3D_WDC_BldgSmLawOffice_A_C: 1 assets, 78192 bytes
+- BP_KB3D_WAR_BldgLgHelicopterHangar_A_C: 1 assets, 64406 bytes
+- OmniScapeGenerator_C: 1 assets, 21374 bytes
+- BP_KB3D_NDB_BldgSM_E_C: 1 assets, 46262 bytes
+- BP_KB3D_RFS_BldgMdNaturalGasPlant_A_C: 1 assets, 81151 bytes
+- BPP_PLA_Embassy_Interior_01a_C: 1 assets, 175152 bytes
+- BP_KB3D_WDC_BldgSmModernOffice_A_C: 1 assets, 169969 bytes
+- BPP_PLA_Embassy_01a_C: 1 assets, 123993 bytes
+- OmniScapeVolume_C: 1 assets, 21414 bytes
+- CineCameraActor: 1 assets, 4238 bytes
+- BP_KitchenDesk_C: 1 assets, 13056 bytes
+- BP_IceCabins_C: 1 assets, 25071 bytes
+- BPP_Struct_Sign_Quarantine_C: 1 assets, 10509 bytes
+- BPP_Build_Shop1_Inside1_C: 1 assets, 100374 bytes
+- BPP_Build_CYL1_Inside2_C: 1 assets, 200351 bytes
+- BP_Quarantine_Tent_C: 1 assets, 42946 bytes
+- BPP_Rock_CliffIslandSet2_C: 1 assets, 53531 bytes
+- BP_EnvironmentController_C: 1 assets, 5762 bytes
+- BP_Drivable_Pickup_C: 1 assets, 34040 bytes
+- BP_Drivable_Hatchback_C: 1 assets, 36572 bytes
+- BPP_Build_ShopPentice1_C: 1 assets, 20716 bytes
+- BPP_Rock_CliffIslandSet4_C: 1 assets, 44447 bytes
+- BPP_Struct_Sign_Regulations_C: 1 assets, 10906 bytes
+- BP_Drivable_StationWagon_C: 1 assets, 36823 bytes
+- BP_SidewalkBenches_C: 1 assets, 27259 bytes
+- BPP_Build_LH2_Inside1_C: 1 assets, 99924 bytes
+- BPP_Build_CYL1_Inside1_C: 1 assets, 512052 bytes
+- SpatialHashRuntimeGridInfo: 1 assets, 4013 bytes
+- BP_Garage_Door1_C: 1 assets, 7070 bytes
+- BP_Shop_Door_C: 1 assets, 7893 bytes
+- BPP_Build_Diner1_Inside1_C: 1 assets, 76391 bytes
+- RuntimeVirtualTextureVolume: 1 assets, 4190 bytes
+- BP_InteractableLever_AddCapacity_C: 1 assets, 7549 bytes
+- BP_AttackDummy_C: 1 assets, 8045 bytes
+- SkeletalMeshActor: 1 assets, 3925 bytes
+- Ultra_Dynamic_Weather_C: 1 assets, 24918 bytes
+- BP_InteractableLever_GiveMoney_C: 1 assets, 7448 bytes
+- BP_TODDemoText_C: 1 assets, 5146 bytes
+- AudioVolume: 1 assets, 12550 bytes
+- BP_SkySettings_C: 1 assets, 4028 bytes
+- BP_TODDemoBulb_C: 1 assets, 5811 bytes
+- NavLinkProxy: 1 assets, 7006 bytes
+- BP_WallClimbNavLink_C: 1 assets, 4929 bytes
+- BP_Beggar_C: 1 assets, 7182 bytes
+- WaterBodyOcean: 1 assets, 108855 bytes
+- BP_Heli_C: 1 assets, 12475 bytes
+- WaterZone: 1 assets, 3610 bytes
+- WaterBodyRiver: 1 assets, 67456 bytes
+- BP_NarrativeSky_C: 1 assets, 8795 bytes
+- HopCatenaryActor: 1 assets, 10033 bytes
+- HopPowerlineActor: 1 assets, 11684 bytes
+- PCGVolume: 1 assets, 18602 bytes
+
+## Fan-in / fan-out
+
+- fanIn: min 0, p50 1, p90 4, p99 33, max 16143
+- fanOut: min 0, p50 3, p90 5, p99 27, max 16154
+- investigation threshold used: fanIn >= 33 (derived, not fixed)
+
+### Highest fan-in
+
+- /Game/HOPTRENDY/Map/L_AlMalik — fanIn 16143, loaded false
+- /Game/ProceduralCityCreator/PCC_Module/PCC_OptiZ — fanIn 7846, loaded false
+- /Game/Modern_Hospital_Leartes/Maps/Level_Instances/Building_1 — fanIn 2084, loaded false
+- /Game/Modern_Hospital_Leartes/Maps/Level_Instances/Building_2 — fanIn 1424, loaded false
+- /Game/MiddleEast_Meshingun/Environment/PackedLevelActors/PLA_Embassy_Interior_01a — fanIn 1346, loaded false
+- /Game/Cargo/Master/Materials/M_KB3D_Master_Standard — fanIn 1218, loaded true
+- /Game/PostCity/Maps/ExampleWorld_01 — fanIn 1005, loaded false
+- /Game/MiddleEast_Meshingun/Environment/PackedLevelActors/PLA_Embassy_01a — fanIn 969, loaded false
+- /Game/UltraDynamicSky/Blueprints/Utilities/Light_Day-Night_Toggle — fanIn 929, loaded true
+- /Game/MiddleEast_Meshingun/Environment/PackedLevelActors/PLA_Building_Regular_06a — fanIn 880, loaded false
+
+### Largest on-disk packages
+
+- /Game/GasStation/Meshes/SM_Terrain03 — 413984052 bytes, loaded false
+- /Game/Rendertale/BuildingGenerator/Textures/T_RooftopFacade01_C_Normal — 319185195 bytes, loaded true
+- /Game/Modern_Hospital_Leartes/Maps/L_Showcase — 286912124 bytes, loaded false
+- /Game/GasStation/Meshes/SM_Terrain01 — 282216050 bytes, loaded false
+- /Game/Rendertale/BuildingGenerator/Textures/T_FoundationModules_Normal — 276424087 bytes, loaded true
+- /Game/Rendertale/BuildingGenerator/Textures/T_2F_LargeShelter_D_Normal — 270946588 bytes, loaded true
+- /Game/Rendertale/BuildingGenerator/Textures/T_2F_LargeShelter_C_Normal — 270778906 bytes, loaded true
+- /Game/Rendertale/BuildingGenerator/Textures/T_RooftopFacade01_D_Normal — 257712362 bytes, loaded true
+- /Game/Fab/Megascans/3D/Quarry_Cliff_uchwaffda/Raw/uchwaffda_tier_0/StaticMeshes/uchwaffda_tier_0 — 257326776 bytes, loaded false
+- /Game/Cargo/KB3D_Stadiums/StaticMeshes/SM_KB3D_SDM_BldgMdFootball_A_SeatsA_Main — 256664775 bytes, loaded false
+
+## Investigation candidates (evidence only, not a verdict)
+
+- /Game/Brushify/Materials/Landscape/Textures/Mud/T_Mud_D — loaded, fanIn 35, 42494297 bytes on disk
+- /Game/UltraDynamicSky/Blueprints/Ultra_Dynamic_Sky — loaded, fanIn 42, 34950538 bytes on disk
+- /Game/MiddleEast_Meshingun/Environment/Asset/Texture/Seamless/T_BrickPlaster_N — loaded, fanIn 64, 32846148 bytes on disk
+- /Game/MiddleEast_Meshingun/Environment/Asset/Texture/Seamless/T_Plaster_Wall_02a_ALB — loaded, fanIn 52, 30040911 bytes on disk
+- /Game/MiddleEast_Meshingun/Environment/Asset/Texture/Seamless/T_Platser_01a_ORM — loaded, fanIn 108, 23873553 bytes on disk
+- /Game/MiddleEast_Meshingun/Environment/Asset/Texture/Seamless/T_DamagedPlaster_01a_N — loaded, fanIn 42, 11281223 bytes on disk
+- /Game/MiddleEast_Meshingun/Environment/Asset/Texture/Seamless/T_Plaster_D — loaded, fanIn 84, 8783703 bytes on disk
+- /Game/ModularVictorianCity/Epic_Content/Texture/T_Perlin_Noise_M — loaded, fanIn 49, 6796302 bytes on disk
+- /Game/MetaHumans/Common/Materials/Textures/T_SkinMicroNormal — loaded, fanIn 41, 2534851 bytes on disk
+- /Game/UltraDynamicSky/Textures/3D_Clouds/3D_Cells_64 — loaded, fanIn 35, 702151 bytes on disk
+- /Game/UltraDynamicSky/Blueprints/Weather_Effects/System/UDS_Weather_Settings — loaded, fanIn 44, 688021 bytes on disk
+- /Game/MiddleEast_Meshingun/Library_Meshingun/MMCollection_Meshingun/MasterMaterial_Meshingun/Material/MM_MasterMaterial — loaded, fanIn 34, 563887 bytes on disk
+- /Game/UltraDynamicSky/Blueprints/Utilities/Light_Day-Night_Toggle — loaded, fanIn 929, 388151 bytes on disk
+- /Game/MetaHumans/Common/Female/Medium/NormalWeight/Body/metahuman_base_skel — loaded, fanIn 198, 230149 bytes on disk
+- /Game/ModularVictorianCity/Material/Master_Materials/Master_Material — loaded, fanIn 173, 107672 bytes on disk
+- /Game/Cargo/Master/Materials/M_KB3D_Master_Translucent — loaded, fanIn 85, 66000 bytes on disk
+- /Game/EasyGlobalLightSystem/Blueprints/Lights/BP_StreetLightSingle — loaded, fanIn 496, 65908 bytes on disk
+- /Game/Chameleon/MaterialFunctions/MF_SetBlending — loaded, fanIn 79, 63492 bytes on disk
+- /Game/Rendertale/BuildingGenerator/Materials/Masters/MM_PBR_VT — loaded, fanIn 51, 55091 bytes on disk
+- /Game/UltraDynamicSky/Textures/Sky/Stars_Noise — loaded, fanIn 35, 45441 bytes on disk
+- /Game/Cargo/Master/Materials/M_KB3D_Master_Masked — loaded, fanIn 194, 40910 bytes on disk
+- /Game/Cargo/Master/Materials/M_KB3D_Master_Standard — loaded, fanIn 1218, 37107 bytes on disk
+- /Game/Brushify/Materials/M_NearMesh_Master — loaded, fanIn 54, 37084 bytes on disk
+- /Game/MiddleEast_Meshingun/Environment/Asset/Material/MIM_Brick — loaded, fanIn 111, 32634 bytes on disk
+- /Game/Cargo/kb3d_newdelhi/Materials/MI_KB3D_NWD_DecPlasterDamages — loaded, fanIn 107, 29972 bytes on disk
+
+## Anomalies
+
+- self-references: 0
+- redirectors: 4
+  - /Game/HOPTRENDY/BFL_TerritoryLibraries
+  - /Game/HOPTRENDY/BPV_Ambulance
+  - /Game/HOPTRENDY/BPV_Sedan1
+  - /Game/PCG/Generated/PCG_HopCityDistrict
+- packages without a file: 0
+- unresolved dependency paths: 6
+  - /Game/AK47/Textures/T_AK47_AO (exists: false)
+  - /Game/Brushify/Meshes/Roads/Textures/Pebbles/Pebbles_01/T_Pebbles_01_D (exists: false)
+  - /Game/Brushify/Meshes/Roads/Textures/Pebbles/Pebbles_01/T_Pebbles_01_H (exists: false)
+  - /Game/Brushify/Meshes/Roads/Textures/Pebbles/Pebbles_01/T_Pebbles_01_N (exists: false)
+  - /Game/Brushify/Meshes/Roads/Textures/Pebbles/Pebbles_01/T_Pebbles_01_O (exists: false)
+  - /Game/CalifornieCity/Materials/Base/M_Glass_Material (exists: false)
+- failed assets: 0
+
+## Provenance
+
+- graph edges, class and loaded flag: Asset Registry (`get_dependencies`, `get_referencers`, `is_asset_loaded`, `is_redirector`)
+- disk bytes: filesystem `stat` of the package file (`.uasset`, else `.umap`)
+- existence of dependency paths: `EditorAssetLibrary.does_asset_exist`
+- nothing in this audit loads, saves, renames or deletes an asset
+
+## Named checks
+
+### BFL_TerritoryLibraries self-reference
+
+not a self-dependency. /Game/HOPTRENDY/BFL_TerritoryLibraries is a redirector (isRedirector true, fanIn 0, 1 hard / 0 soft dependencies) and its own path appears in none of its lists. The self-reference seen in the 1.14.0 sample came from the folder-root row the audit used to measure, which 1.14.0 fixed by skipping folder roots.
+
+Evidence: 0 package(s) in this scan reference themselves; redirectors found: /Game/HOPTRENDY/BFL_TerritoryLibraries, /Game/HOPTRENDY/BPV_Ambulance, /Game/HOPTRENDY/BPV_Sedan1, /Game/PCG/Generated/PCG_HopCityDistrict
+
+### Fan-in threshold
+
+derived from the measured distribution, not fixed: fanIn min 0, p50 1, p90 4, p99 33, max 16143; the report uses p99 = 33. World and level-instance assets dominate the top (7 of the top 10), and their fan-in means "this map places that package", not "code depends on it", so a World-only threshold must be read separately.
+
+Evidence: top fanIn: /Game/HOPTRENDY/Map/L_AlMalik (16143), /Game/ProceduralCityCreator/PCC_Module/PCC_OptiZ (7846), /Game/Modern_Hospital_Leartes/Maps/Level_Instances/Building_1 (2084), /Game/Modern_Hospital_Leartes/Maps/Level_Instances/Building_2 (1424), /Game/MiddleEast_Meshingun/Environment/PackedLevelActors/PLA_Embassy_Interior_01a (1346), /Game/Cargo/Master/Materials/M_KB3D_Master_Standard (1218), /Game/PostCity/Maps/ExampleWorld_01 (1005), /Game/MiddleEast_Meshingun/Environment/PackedLevelActors/PLA_Embassy_01a (969), /Game/UltraDynamicSky/Blueprints/Utilities/Light_Day-Night_Toggle (929), /Game/MiddleEast_Meshingun/Environment/PackedLevelActors/PLA_Building_Regular_06a (880)
+
+### Cycle testing
+
+the single-hop audit never traverses, so a cycle cannot affect it: it asks get_dependencies/get_referencers for one package and reports the lists as returned. Recursive, cycle-safe traversal is a different capability and is tested on the `references` action of `unreal_project_scout` with a /A -> /B -> /C -> /A fixture that must not duplicate a node and stays bounded by depth 1-3.
+
+Evidence: test/smoke.mjs: "scout: reference depth, direction and cycles: OK"; the audit path has no traversal to cycle-test
+
+## Notes
+
+- 6 dependency path(s) do not resolve in the Asset Registry; listed as unresolved, not counted as edges
