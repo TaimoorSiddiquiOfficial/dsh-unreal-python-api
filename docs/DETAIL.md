@@ -341,6 +341,18 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### Status, dry runs and refused imports (1.32.0)
+
+Every knowledge action answers `status`/`code`/`retryable`. `partial` means a
+durable effect happened and something else did not (local append mirrored a
+failure; a sync queued a block; a stale remote block was refused). `dryRun`
+plans a sync and returns `would.import`/`would.append`/`would.refuse` without
+touching the note, the vault or the queue. A remote block is imported only when
+its recomputed hash matches its marker; a mismatched block is listed in
+`refused` and never reaches the local note. `diagnostics` reports the resolved
+directory, writability and remote configuration, with the key reduced to a
+boolean.
+
 ### Status honesty and live policy (1.31.0)
 
 A project name is reported only when `monolith_status` answered without

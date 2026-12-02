@@ -1,3 +1,17 @@
+## 1.32.0 - 2026-12-02
+
+- `unreal_knowledge_note` reports `status` (`ok`, `partial`, `failed`,
+  `skipped`), a stable `code` and `retryable` on every action. A local append
+  whose mirror failed is `partial`, not `failed`; a skipped sync is `skipped`.
+- `sync` accepts `dryRun`: it returns a `would` plan (import, append, refuse ids)
+  and writes nothing to the note, the vault or the queue.
+- A remote block whose marker hash disagrees with its own text is refused and
+  listed in `refused`; it is never imported, and the sync is `partial`.
+- New `diagnostics` action reports the resolved directory, existence and
+  writability, plus mirror/writer/URL host/key presence — never the key.
+- Tests: `test/knowledge-status.mjs` (diagnostics, dry run, refused stale
+  import, partial/retryable mapping).
+
 ## 1.31.0 - 2026-12-02
 
 - `status` no longer turns a failed project read into a project: an `isError`

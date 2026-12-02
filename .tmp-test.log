@@ -1,11 +1,11 @@
 
-> dsh-unreal-python-api@1.31.0 test
-> node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/timeouts.mjs && node test/mirror-sync.mjs && node test/provenance.mjs && node test/execute-envelope.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs
+> dsh-unreal-python-api@1.32.0 test
+> node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/timeouts.mjs && node test/mirror-sync.mjs && node test/provenance.mjs && node test/execute-envelope.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs && node test/knowledge-status.mjs
 
-consistency: version 1.31.0, 13 tools, 5 scout actions: OK
+consistency: version 1.32.0, 13 tools, 5 scout actions: OK
 MIRROR SMOKE OK
 cache dir: C:\Users\Taimoor\AppData\Local\dsh-unreal-python-api
-inventory: version=5.8 symbols=66849 source=cache in 52ms
+inventory: version=5.8 symbols=66849 source=cache in 51ms
 inventory url: https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/objects.inv
 kinds: method=17896 property=17099 doc=11678 class=11675 attribute=8441 function=50 label=10
 
@@ -326,3 +326,8 @@ sync: a cleartext vault URL is refused before the network: OK
 locks: the maps drain to zero: OK
 SYNC GATE OK
 SYNC MIRROR CONCURRENCY OK
+knowledge status: diagnostics is accurate and key-free: OK
+knowledge status: a dry run plans without writing: OK
+knowledge status: a stale remote block is refused, not imported: OK
+knowledge status: partial and retryable are distinct: OK
+KNOWLEDGE STATUS OK

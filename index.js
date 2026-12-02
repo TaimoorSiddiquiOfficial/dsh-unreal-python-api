@@ -40,6 +40,8 @@ import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resol
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
+import { describeKnowledge } from './lib/knowledge-diagnostics.js'
+import { appendStatus, readStatus, syncStatus } from './lib/knowledge-status.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1845,12 +1847,13 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read, sync or test. "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      action: { type: 'string', required: true, description: 'append, read, sync, test or diagnostics. "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
       tags: { type: 'array', items: { type: 'string' }, description: 'Tags recorded in the block comment.' },
       source: { type: 'string', description: 'Where the knowledge came from, for example a project path or a symbol name.' },
+      dryRun: { type: 'boolean', description: 'Plan a sync without writing anything: the result carries a "would" block with the block ids it would import, append and refuse, and the local note, the vault and the queue stay untouched.' },
     },
     output: {
       schema: {
@@ -1865,10 +1868,24 @@ function renderSettings(value) {
           content: nullableString(),
           note: nullableString(),
           remote: { type: 'json' },
+          status: nullableString(),
+          code: nullableString(),
+          retryable: { type: 'boolean' },
+          would: { type: 'json' },
+          refused: { type: 'json' },
+          diagnostics: { type: 'json' },
         },
       },
       render: (_args, value) => {
-        const lines = [`${value.action} ${value.path} (${value.bytes} bytes${value.created ? ', created' : ''}${value.truncated ? ', truncated' : ''})`]
+        const label = value.path === '' ? value.action : `${value.action} ${value.path}`
+        const head = value.status ? `${label} [${value.status}/${value.code}]` : label
+        const lines = [`${head} (${value.bytes} bytes${value.created ? ', created' : ''}${value.truncated ? ', truncated' : ''})`]
+        if (value.diagnostics) {
+          const report = value.diagnostics
+          lines.push(`knowledge: ${report.enabled ? 'enabled' : 'disabled'}, ${report.directory} (${report.exists ? 'exists' : 'missing'}, ${report.writable ? 'writable' : 'not writable'})`)
+          lines.push(`remote: ${report.vaultUrl ?? 'not configured'}, mirror ${report.mirror}, writer ${report.appendTool || 'auto'}, key ${report.keyStored ? 'stored' : 'missing'}`)
+        }
+        if (value.would) lines.push(`would: import ${value.would.import.length}, append ${value.would.append.length}, refuse ${value.would.refuse.length}`)
         if (value.content) lines.push(value.content.slice(0, 2000))
         if (value.note) lines.push(value.note)
         if (value.remote !== null && typeof value.remote === 'object') {
@@ -1913,6 +1930,9 @@ function renderSettings(value) {
           bytes: 0,
           truncated: false,
           content: null,
+          status: remote.ok ? 'ok' : 'failed',
+          code: remote.ok ? 'ok' : String(remote.reason ?? 'remote-failed'),
+          retryable: remote.ok ? false : true,
           note: remote.ok ? 'the remote accepted the key' : 'the remote is not usable yet',
           remote: { ...remote, workspace: workspaceDirectory, vaultPath: scopedVault },
         }
@@ -1923,8 +1943,25 @@ function renderSettings(value) {
         directory: workspaceDirectory,
         workspaceFolders,
       })
-      if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
+      if (args.action === 'diagnostics') {
+        const report = await describeKnowledge({ enabled: status.enabled, directory: root, config, workspaceFolders })
+        return {
+          action: 'diagnostics',
+          path: root,
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          status: 'ok',
+          code: report.enabled ? (report.writable ? 'ok' : 'not-writable') : 'disabled',
+          retryable: false,
+          note: report.note,
+          diagnostics: report,
+          remote: null,
+        }
+      }
+      if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
       if (args.action === 'append') {
         // `config` is the copy the Host loaded at startup; the card and the
         // settings tool can change the mirror mode or the writer name after
@@ -1942,7 +1979,20 @@ function renderSettings(value) {
               fetchImpl: effectiveConfig.fetchImpl,
             })
           : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
-        return { action: 'append', path: result.path, created: result.created, bytes: result.bytes, truncated: false, content: null, note: result.created ? 'note created' : 'block appended', remote: mirrored }
+        const outcome = appendStatus(result, mirrored)
+        return {
+          action: 'append',
+          path: result.path,
+          created: result.created,
+          bytes: result.bytes,
+          truncated: false,
+          content: null,
+          status: outcome.status,
+          code: outcome.code,
+          retryable: outcome.retryable,
+          note: `${result.created ? 'note created' : 'block appended'}${mirrored.ok === true ? ', mirrored' : mirrored.attempted === true ? `, mirror ${mirrored.reason ?? 'failed'}` : ', mirror off'}`,
+          remote: mirrored,
+        }
       }
       if (args.action === 'sync') {
         // The sync reads the note itself, inside its per-note lock; reading it
@@ -1955,8 +2005,11 @@ function renderSettings(value) {
           vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }),
           signal: exec.signal,
           fetchImpl: config.fetchImpl,
+          dryRun: args.dryRun === true,
         })
         const noteName = args.name.endsWith('.md') ? args.name : `${args.name}.md`
+        const outcome = syncStatus(result)
+        const plan = result.would
         return {
           action: 'sync',
           path: `${root}/${noteName}`,
@@ -1964,17 +2017,25 @@ function renderSettings(value) {
           bytes: 0,
           truncated: result.truncated === true,
           content: null,
-          note: result.ok
-            ? `imported ${result.imported.length}, appended ${result.appended.length}, ${result.conflicts.length} conflict(s), ${result.queued} queued`
-            : `${result.reason}: ${result.note ?? ''}`,
+          status: outcome.status,
+          code: outcome.code,
+          retryable: outcome.retryable,
+          would: plan ?? null,
+          refused: result.refused ?? [],
+          note: result.dryRun === true && plan !== null
+            ? `dry run: would import ${plan.import.length}, append ${plan.append.length}, refuse ${plan.refuse.length}; nothing was written`
+            : result.ok
+              ? `imported ${result.imported.length}, appended ${result.appended.length}, ${result.conflicts.length} conflict(s), ${result.queued} queued`
+              : `${result.reason}: ${result.note ?? ''}`,
           remote: result,
         }
       }
       if (args.action === 'read') {
         const result = await readNote({ root, name: args.name })
-        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, note: null, remote: null }
+        const outcome = readStatus(result)
+        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, note: null, remote: null }
       }
-      throw new Error('action must be append, read, sync or test')
+      throw new Error('action must be append, read, sync, test or diagnostics')
     },
   }))
 
