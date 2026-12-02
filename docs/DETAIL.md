@@ -76,6 +76,17 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### The read surface (1.33.0)
+
+The shared `READ_ONLY_ACTIONS` set is deliberately small: it covers the
+gameplay tools that existed when the gateway was written. `mesh_query` (241
+actions) and `ai_query` (160) therefore failed even for reads. Both tools now
+carry their own explicit read-only lists in `lib/monolith.js`
+(`READ_ONLY_TOOL_ACTIONS`), checked when a per-tool list exists. A new action is
+unreachable until it is added by hand, and `mcpAllowMutations` still admits the
+mutations the list excludes — except `editor_query.run_python`, which stays
+refused. `test/read-surface.mjs` proves the boundary in both directions.
+
 ### Gateway policy (1.26.0)
 
 `lib/mcp-policy.js` is the one place that decides whether a gateway call may

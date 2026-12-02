@@ -1,3 +1,8 @@
+## 1.33.0 - 2026-12-02
+
+- **The gateway can read mesh and AI state.** `mesh_query` and `ai_query` were refused by the shared read-only action set even for pure reads (`query_raycast`, `get_actor_info`, `runtime_get_bb_value`). Each now has its own explicit allowlist: 100 read actions for mesh, 58 for AI, so analysis and navigation queries work while `spawn_actor`, `delete_actors`, `runtime_set_bb_value` and `create_blackboard` stay refused.
+- The per-tool lists are unit-tested against `READ_ONLY_TOOLS`, and a mutation flag still admits a deliberate mutation — `editor_query.run_python` remains refused even then.
+
 ## 1.32.0 - 2026-12-02
 
 - `unreal_knowledge_note` reports `status` (`ok`, `partial`, `failed`,
