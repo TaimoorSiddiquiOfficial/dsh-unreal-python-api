@@ -1,3 +1,10 @@
+## 1.27.3 - 2026-12-02
+
+- Fixed: `unreal_python_settings action:"metrics"` returned the provenance
+  summary but the text renderer dropped it, so a restart looked like the lanes
+  were not wired. The renderer now prints the counts and any unverified-mutation
+  warning.
+
 ## 1.27.2 - 2026-12-02
 
 - Added: `lib/provenance.js`, one listener for the agent/reviewer boundary. It

@@ -1385,6 +1385,12 @@ function renderSettings(value) {
   if (value.changed) lines.push('written: yes')
   if (value.value !== null) lines.push(`value: ${JSON.stringify(maskSettingsValue(value.value))}`)
   if (value.metrics) lines.push(renderMetrics(value.metrics))
+  if (value.provenance) {
+    const p = value.provenance
+    lines.push(`provenance: ${p.verification ?? 0} verification, ${p.review ?? 0} review, ${p.external ?? 0} external, ${p.pending ?? 0} pending`)
+    lines.push(`provenance events: ${p.calls ?? 0} call(s), ${p.duplicates ?? 0} duplicate(s) folded, ${p.dropped ?? 0} evicted`)
+    if ((p.unverifiedMutations ?? 0) > 0) lines.push(`warning: ${p.unverifiedMutations} mutation call(s) have no verification`)
+  }
   if (value.note) lines.push(value.note)
   return lines.join('\n')
 }
