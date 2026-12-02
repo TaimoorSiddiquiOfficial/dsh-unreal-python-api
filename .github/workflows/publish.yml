@@ -31,7 +31,7 @@ jobs:
           node-version: "20"
 
       - name: Install the Host packages the suites import
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Tag matches the manifest version
         run: |

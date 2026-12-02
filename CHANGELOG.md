@@ -1,3 +1,8 @@
+## 1.35.0 - 2026-12-02
+
+- **CI installs exactly what the repository pins.** `package-lock.json` is now committed (generated in a clean directory, so it records registry paths, not this machine's `C:/Users/...` node_modules), and both workflows use `npm ci` instead of `npm install`.
+- The lockfile pins the two Host packages the tests need (`@deepseek-ai/dsh-tools@0.2.2-rc.5`, `@deepseek-ai/schemastery@3.19.0`) so a drifting transitive dependency cannot change test behaviour silently.
+
 ## 1.34.0 - 2026-12-02
 
 - Every `unreal_knowledge_note` answer now carries `nextActions`: one concrete step per state (`queued` says to run sync again when the vault is reachable, `auth` says to replace the key, `local-note-truncated` says to split the note), and an unknown code falls back to "read the reason before retrying" instead of guessing.
