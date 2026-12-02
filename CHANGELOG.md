@@ -1,3 +1,8 @@
+## 1.40.0 - 2026-12-02
+
+- **Coverage is a gate on one CI job, not a slogan.** `c8` (pinned in the lockfile) wraps the suite with `--all`, and the ubuntu/Node 22 job fails when lines drop under 72 %, branches under 70 % or functions under 73 % — just under the measured baseline (73.97 / 71.77 / 75.22), so a real regression trips the gate while cross-platform noise does not.
+- `npm run coverage` reproduces the same gate locally; `npm test` stays the fast path for every other job.
+
 ## 1.39.0 - 2026-12-02
 
 - **Mirror then sync is proven not to duplicate a block.** A new `test/vault-e2e.mjs` runs one fake vault through the real sequence: the mirror writes the first block, sync imports nothing and appends only the second block, a second sync is a no-op, and the queue file never appears. This closes the gap the 1.24.9 review named ("no sync-vs-mirror duplicate test").

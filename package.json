@@ -1,6 +1,6 @@
 {
   "name": "dsh-unreal-python-api",
-  "version": "1.39.0",
+  "version": "1.40.0",
   "type": "module",
   "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and tool scaffolding in four styles (ToolsetRegistry toolset, editor script, MCP tool descriptors, DSH defineTool module).",
   "license": "MIT",
@@ -61,10 +61,12 @@
     "url": "https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api/issues"
   },
   "scripts": {
+    "coverage": "c8 --all --reporter=text-summary --check-coverage --lines 72 --branches 70 --functions 73 npm test",
     "test": "node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/timeouts.mjs && node test/mirror-sync.mjs && node test/provenance.mjs && node test/execute-envelope.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs && node test/knowledge-status.mjs && node test/read-surface.mjs && node test/vault-e2e.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/schemastery": "3.19.0"
+    "@deepseek-ai/schemastery": "3.19.0",
+    "c8": "12.0.0"
   }
 }

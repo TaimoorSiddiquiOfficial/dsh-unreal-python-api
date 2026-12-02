@@ -27,4 +27,7 @@ jobs:
           node --check index.js
           node --check client.js
           npm test
+      - name: Measure coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: npm run coverage
 
