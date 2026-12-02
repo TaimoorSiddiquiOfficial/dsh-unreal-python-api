@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - name: Install the Host packages the suites import
+        run: npm install --no-audit --no-fund
       - name: Prove the suites still pass
         run: |
           node --check index.js

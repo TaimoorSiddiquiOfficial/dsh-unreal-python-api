@@ -62,5 +62,9 @@
   },
   "scripts": {
     "test": "node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/mirror-sync.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0"
   }
 }
