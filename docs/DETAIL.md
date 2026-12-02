@@ -360,6 +360,21 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### The read surface is per tool (1.38.0)
+
+`READ_ONLY_ACTIONS` was a flat superset: `assertMonolithCall` checked membership
+without asking which tool would receive the action, so `project_query.get_mesh_info`
+was admitted and failed later inside the editor. The allowlist is now
+`READ_ONLY_TOOL_ACTIONS`, one explicit set per tool:
+
+- `editor_query`, `project_query`, `source_query`, `describe_query` — generated
+  from `monolith_discover` against the running catalog and committed as
+  `lib/monolith-read-actions.js` (524 actions).
+- `mesh_query`, `ai_query` — the hand-written sets, unioned with the generated
+  catalog so a narrower generator regex cannot drop a tested capability.
+- `monolith_status`, `monolith_discover`, `monolith_guide` — take no action, and
+  only an undefined action is admitted.
+
 ### The queue is a ledger, not a scheduler (1.37.0)
 
 `unreal_knowledge_note action:"queue"` reports one note's failed mirror records:

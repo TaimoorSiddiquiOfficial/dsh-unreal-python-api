@@ -1,3 +1,9 @@
+## 1.38.0 - 2026-12-02
+
+- **The read-only allowlist is per tool, not a cross-tool superset.** The flat set accepted a read name from one namespace on a different tool (for example `project_query.get_mesh_info`), so those pairs failed at the editor with a misleading error. `editor_query`, `project_query`, `source_query` and `describe_query` now have explicit sets generated from the live Monolith catalog (`lib/monolith-read-actions.js`, 524 actions across 25 namespaces); `mesh_query` and `ai_query` keep their hand-written sets and gain whatever the catalog adds.
+- The policy accepts an undefined action only for tools that take none (`monolith_status`, `monolith_discover`, `monolith_guide`); every other allowlisted tool must name a member of its own set.
+- Regression test: cross-tool names are refused, `describe_query.schema` still passes, and a status tool cannot take an action.
+
 ## 1.37.1 - 2026-12-02
 
 - **A publish race is no longer a red run.** A tag push and a release event can start two `publish.yml` runs that both pass the "already published" check before either finishes; the loser gets npm `E409`. The publish step is now `continue-on-error`, and a verification step treats a failed publish as success only when the registry actually serves that exact version (retried for up to a minute). A genuine failure is still red.

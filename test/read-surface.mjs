@@ -33,4 +33,11 @@ ok('editor_query read still passes', () => assertMonolithCall('editor_query', { 
 refused('run_python stays refused even with mutations enabled', () => assertMonolithCall('editor_query', { action: 'run_python' }, { allowMutations: true }), /run_python/)
 ok('mutations flag admits a mesh mutation', () => assertMonolithCall('mesh_query', { action: 'spawn_actor' }, { allowMutations: true }))
 
+ok('cross-tool read names are refused', () => {
+  // The old flat set accepted a read name from one namespace on another tool.
+  assert.throws(() => assertMonolithCall('project_query', { action: 'get_mesh_info' }), /not on the plugin's read-only allowlist/)
+  assert.throws(() => assertMonolithCall('source_query', { action: 'query_raycast' }), /not on the plugin's read-only allowlist/)
+  assert.doesNotThrow(() => assertMonolithCall('describe_query', { action: 'schema' }))
+  assert.throws(() => assertMonolithCall('monolith_status', { action: 'get_stats' }), /not on the plugin's read-only allowlist/)
+})
 process.stdout.write(`READ SURFACE OK (${passed} checks)\n`)
