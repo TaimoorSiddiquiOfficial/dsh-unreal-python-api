@@ -341,6 +341,16 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### Status honesty and live policy (1.31.0)
+
+A project name is reported only when `monolith_status` answered without
+`isError`; otherwise `project.name` is null and the note carries the failure.
+The Epic endpoint locks only after it has answered, not when its client object
+is created, so a dead default port cannot strand discovery. The mutation policy
+is a property of the hub, not of the constructor: `setAllowMutations()` is
+applied after a settings write, so revocation is immediate. The deadline remains
+a construction-time value and needs a reload to change.
+
 ### What the envelope proves (1.30.0)
 
 A result line is accepted only when it carries the token generated for that

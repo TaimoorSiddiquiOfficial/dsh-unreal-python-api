@@ -357,4 +357,47 @@ const toolsetsText =
   console.log('mcp hub: status carries the open project and the endpoint source: OK')
 }
 
+
+// 19. A failed project read is a note, never a name: status cannot borrow the
+//     last project it saw when monolith_status answers with isError.
+{
+  const monolith = await startServer({ tools: monolithTools, errorName: 'monolith_status' })
+  const hub = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp' })
+  const status = await hub.status()
+  assert.equal(status.project.name, null, 'a failed read yields no project name')
+  assert.match(status.project.note, /failed in the fake server/, 'the failure text is reported')
+  await monolith.close()
+  console.log('mcp hub: a failed project read is reported, not invented: OK')
+}
+
+// 20. Creating an Epic client is not a session: a failed status at the default
+//     endpoint must not lock discovery out of the editor's real port.
+{
+  const epic = await startServer({ tools: epicTools, toolsets: '- FabToolset: Fab content\n' })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: 'http://127.0.0.1:1/mcp' })
+  const before = await hub.status()
+  assert.equal(before.servers.find((row) => row.server === 'epic').reachable, false)
+  assert.equal(hub.setEpicUrl(epic.url, 'editor'), true, 'an unused client can still move')
+  const listed = await hub.list('epic')
+  assert.equal(listed.count, 1, 'the discovered port answers')
+  assert.throws(() => hub.setEpicUrl('http://127.0.0.1:2/mcp', 'editor'), (error) => error.code === 'epic-locked')
+  await epic.close()
+  console.log('mcp hub: a dead default port does not lock discovery: OK')
+}
+
+// 21. Revoking mutations takes effect on the next call, without a new hub.
+{
+  const epic = await startServer({ tools: epicTools, callText: '{"ok":true}' })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url })
+  const mutate = () => hub.call('epic', 'AddItem', {}, { toolset: 'InventoryToolset', toolName: 'AddItem' })
+  await assert.rejects(mutate, (error) => error.code === 'refused', 'mutations are refused by default')
+  assert.equal(hub.setAllowMutations(true), true)
+  const allowed = await mutate()
+  assert.equal(allowed.tool, 'AddItem', 'the opt-in allows the call')
+  assert.equal(hub.setAllowMutations(false), false)
+  await assert.rejects(mutate, (error) => error.code === 'refused', 'revocation applies immediately')
+  await epic.close()
+  console.log('mcp hub: the mutation policy is live, not boot-time: OK')
+}
+
 console.log('MCP HUB OK')

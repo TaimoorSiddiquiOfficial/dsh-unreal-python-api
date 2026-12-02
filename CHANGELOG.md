@@ -1,3 +1,18 @@
+## 1.31.0 - 2026-12-02
+
+- `status` no longer turns a failed project read into a project: an `isError`
+  answer from `monolith_status` leaves `project.name` null and puts the server's
+  own text in `project.note`.
+- Creating an Epic client is not a session. A dead default port (or a failed
+  status) no longer locks `setEpicUrl`, so discovery can still move the endpoint
+  before the first successful answer; once the endpoint answers, it locks.
+- The mutation policy is live: `setAllowMutations()` changes the hub in place,
+  and the settings action applies the row it just wrote, so revoking mutations
+  takes effect on the next call instead of the next host restart. The transport
+  deadline still needs a restart, because a client cannot change one mid-life.
+- New hub tests: failed project read, dead-default discovery, and live policy
+  revocation.
+
 ## 1.30.0 - 2026-12-02
 
 - The execution envelope carries a per-call token, and the parser accepts only

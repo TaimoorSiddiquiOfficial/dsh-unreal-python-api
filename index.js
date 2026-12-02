@@ -39,7 +39,7 @@ import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, rende
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
-import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
+import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1529,6 +1529,11 @@ function renderSettings(value) {
     if (ops.length === 0) throw new Error('set needs scope, workspaces, exclude, knowledgeEnabled, knowledgeDir or any obsidian* field; reset takes no fields')
     await service.mutate(row.ns, ops, row.revision)
     const after = settingsRow(await service.describe())
+    // Apply the gateway policy from the row we just wrote. The connection keeps
+    // its deadline (a client cannot change one mid-life), but revocation of
+    // mutations takes effect on the next call.
+    const gateway = gatewaySettingsFromRow(await service.describe(), config)
+    mcpHub.setAllowMutations(gateway.mcpAllowMutations === true)
     return {
       exposed: true,
       namespaces: [row.ns],

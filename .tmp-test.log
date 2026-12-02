@@ -1,0 +1,328 @@
+
+> dsh-unreal-python-api@1.31.0 test
+> node test/consistency.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/timeouts.mjs && node test/mirror-sync.mjs && node test/provenance.mjs && node test/execute-envelope.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs
+
+consistency: version 1.31.0, 13 tools, 5 scout actions: OK
+MIRROR SMOKE OK
+cache dir: C:\Users\Taimoor\AppData\Local\dsh-unreal-python-api
+inventory: version=5.8 symbols=66849 source=cache in 52ms
+inventory url: https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/objects.inv
+kinds: method=17896 property=17099 doc=11678 class=11675 attribute=8441 function=50 label=10
+
+search "set_actor_scale3d": 1 matches
+  unreal.Actor.set_actor_scale3d [method] https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/Actor.html#unreal.Actor.set_actor_scale3d
+
+search "save_asset" (methods only): 2 matches, first=unreal.EditorAssetLibrary.save_asset
+
+unreal.EditorAssetLibrary: 39 direct members (method=39)
+  unreal.EditorAssetLibrary.checkout_asset [method]
+  unreal.EditorAssetLibrary.checkout_directory [method]
+  unreal.EditorAssetLibrary.checkout_loaded_asset [method]
+  unreal.EditorAssetLibrary.checkout_loaded_assets [method]
+  unreal.EditorAssetLibrary.consolidate_assets [method]
+  unreal.EditorAssetLibrary.delete_asset [method]
+  unreal.EditorAssetLibrary.delete_directory [method]
+  unreal.EditorAssetLibrary.delete_loaded_asset [method]
+
+syntax unreal.Actor.set_actor_scale3d (resolved=true)
+  signature: set_actor_scale3d ( new_scale3d ) → None
+  summary: Set the Actor’s world-space scale.
+  returns: 
+  url: https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/Actor.html#unreal.Actor.set_actor_scale3d
+
+absent symbol reported unresolved: the documentation page does not carry an anchor for this symbol; open the URL for its page
+frozen-argument regression: ok
+
+scaffold: verified=2 unresolved=1
+  note: Tool bodies raise NotImplementedError; implement them before registering.
+  note: A Python-defined toolset registers as PythonTypes.<ClassName>_<hex>; find the exact name with unreal.ToolsetRegistry.get_all_toolset_json_schemas().
+  note: Register a toolset once per editor session. UE 5.8 crashed (report UECC-Windows-6B36342448E788E4759C70A844586372) after a session that unregistered and re-registered the same UClass; the log showed "already registered" then "Unable to register" just before the fault. Prefer unreal.ToolsetRegistry.reload_module() over an unregister/re-register cycle.
+  note: Registry decorator import: from toolset_registry import tool_call.
+  note: Base class: unreal.ToolsetDefinition.
+  note: 1 requested symbol(s) are not in the published inventory and were not written into the code; confirm them against the editor before use.
+  note: Registry decorator import and base class are the UE 5.8 ToolsetRegistry defaults (from toolset_registry import tool_call); change registry_import or base_class when your plugin differs.
+scope: an Unreal project (a .uproject file in the working directory or one of its parents)
+audit: coverage is counted from the envelope: OK
+audit: an unreported coverage metric prints as unknown: OK
+audit: unknown states stay separate from known ones: OK
+audit: incomplete scans fail with a named code: OK
+audit: hard/soft/combined edges reconcile: OK
+audit: self-references are reported, not silently counted: OK
+audit: overlap comes from the uncapped counters, not the capped lists: OK
+audit: self-references are counted before the lists are capped: OK
+audit: script, parse, paging, sizes, summary and envelope guard: OK
+monolith: a failed handshake is retried: OK
+scope + configuration defaults: OK
+apply(): general tier always on, development tier scoped: OK
+apply(): exclude alone gates the development tier: OK
+settings tool: show + revision-fenced set: OK
+scout: reference depth, direction and cycles: OK
+scout: hard caps hold on a 1000-reference asset: OK
+scout: graph endpoints, caps and determinism across the fixtures: OK
+execute: ordinary delete/save/os APIs are classified: OK
+execute: a destructive expect cannot ride in on a low risk class: OK
+execute: code and expect share one namespace: OK
+execution ladder: classes enforced, expect required, unverified never reported as success: OK
+project scout: pinned params, tolerant normalisation, unknown action refused: OK
+scout: search and references pinned to the live schema: OK
+knowledge notes: append-only, extension added, traversal and absolute paths refused: OK
+knowledge notes: default location and symlink containment: OK
+runtime: fixed probe, parse and the runProbe allowlist: OK
+  engine: 5.4 project, 5.4 installation, editor unreachable, documentation unavailable_for_version: OK
+  engine conflict reported: the installation is 5.4 but the running editor reports 5.8 | the project asks for 5.4 but the running editor reports 5.8
+  epic: the MCP port and autostart flag are read from project settings: OK
+  project: declared modules/plugins counted, no indexed counts without an editor: OK
+  project: indexed counts and health separated from declared facts: OK
+  project: flat Source/ layout counted too: OK
+parse checks:
+  toolset module: parses as py
+  toolset test module: parses as py
+  mcp handler module: parses as py
+  dsh tool module: parses as mjs
+  dsh test module: parses as mjs
+extra styles: mcp_tool + dsh_tool OK
+
+--- generated MCP descriptors ---
+{
+  "tools": [
+    {
+      "name": "save_dirty_assets",
+      "description": "Save every dirty asset in the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "only_if_is_dirty": {
+            "type": "boolean",
+            "description": "Skip clean assets."
+          }
+        },
+        "required": [
+          "only_if_is_dirty"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
+
+--- generated DSH tool module ---
+/**
+ * Manage TerritoryFramework territory state from the editor.
+ *
+ * Scaffold generated by dsh-unreal-python-api from the published Unreal Python API
+ * inventory. Call registerTools(ctx) from a plugin apply() body; every execute
+ * body throws until it is implemented.
+ */
+
+import { defineTool } from '@deepseek-ai/dsh-tools'
+
+export const tools = [
+  defineTool({
+    name: 'save_dirty_assets',
+    description: 'Save every dirty asset in the project.',
+    parameters: {
+      only_if_is_dirty: { type: 'boolean', description: 'Skip clean assets.', required: true },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean', required: true }, detail: { type: 'string', required: true } } },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+    },
+    async execute(_args) {
+      // Unreal Python API calls this tool needs, verified in the published inventory:
+      //   unreal.EditorAssetLibrary.save_asset https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorAssetLibrary.html#unreal.EditorAssetLibrary.save_asset
+      throw new Error('save_dirty_assets is not implemented')
+    },
+  }),
+]
+
+export const toolNames = tools.map((tool) => tool.name)
+
+/** Register every tool above with a DSH plugin tool registry. */
+export function registerTools(ctx) {
+  for (const tool of tools) ctx.tools.register(tool)
+  return toolNames.length
+}
+
+
+--- generated toolset code ---
+"""Smoke-test toolset for the Unreal Python API plugin.
+
+Scaffold generated by dsh-unreal-python-api from the published Unreal Python API
+inventory. Tool bodies raise NotImplementedError until they are implemented.
+"""
+
+import unreal
+
+from toolset_registry import tool_call
+
+
+@unreal.uclass()
+class SmokeTestTools(unreal.ToolsetDefinition):
+    """Smoke-test toolset for the Unreal Python API plugin."""
+
+    @tool_call
+    @staticmethod
+    def read_actor_scale(actor: unreal.Actor) -> unreal.Vector:
+        """Reads an actor scale through the documented API.
+
+        Args:
+            actor: Actor to read.
+        """
+        # Unreal Python API calls this tool needs, verified in the published inventory:
+        #   unreal.Actor.get_actor_scale3d https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/Actor.html#unreal.Actor.get_actor_scale3d
+        raise NotImplementedError('read_actor_scale is not implemented')
+
+    @tool_call
+    @staticmethod
+    def save_dirty() -> None:
+        """Saves every dirty package."""
+        # Unreal Python API calls this tool needs, verified in the published inventory:
+        #   unreal.EditorAssetLibrary.save_asset https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorAssetLibrary.html#unreal.EditorAssetLibrary.save_asset
+        raise NotImplementedError('save_dirty is not implemented')
+
+
+def register_toolsets() -> None:
+    """Register SmokeTestTools with the ToolsetRegistry."""
+    unreal.ToolsetRegistry.register_toolset_class(SmokeTestTools)
+
+
+def unregister_toolsets() -> None:
+    """Unregister SmokeTestTools from the ToolsetRegistry."""
+    unreal.ToolsetRegistry.unregister_toolset_class(SmokeTestTools)
+
+--- generated test code ---
+"""Tests for SmokeTestTools, covering each tool's success and failure path."""
+
+from smoke_test_tools import SmokeTestTools
+# Import the project's ToolCallTestCase base from its ToolsetRegistry plugin.
+
+
+class SmokeTestToolsTestCase(ToolCallTestCase):
+    """Tests SmokeTestTools."""
+
+    def test_read_actor_scale_returns_expected(self) -> None:
+        """Reads an actor scale through the documented API."""
+        raise NotImplementedError('assert the read_actor_scale result')
+
+    def test_save_dirty_returns_expected(self) -> None:
+        """Saves every dirty package."""
+        raise NotImplementedError('assert the save_dirty result')
+
+builder: a docstring delimiter in the text cannot break the module: OK
+transport: a plain body and an SSE stream both decode: OK
+storage: every workspace gets its own notes and vault folder: OK
+review: failed pages, filtered totals and concurrent appends: OK
+audit: manifest scan, checkpoint resume and run comparison: OK
+
+SMOKE OK
+client: module id and factory shape: OK
+client: declared services and constants: OK
+client: draft to atomic write ops: OK
+client: registration into the bundle configuration slot: OK
+client: summary view: OK
+client: page view fields and controls: OK
+client: read-only profile disables every control: OK
+CLIENT SMOKE OK
+knowledge: append obeys a live switch from append to off: OK
+knowledge: append obeys a live switch from off to append: OK
+knowledge: a live switch to readwrite does not run the legacy mirror: OK
+knowledge: append uses a live writer-name change: OK
+KNOWLEDGE LIVE SETTINGS OK
+verify policy: an approved read-only query: OK
+verify policy: comparisons and boolean operators: OK
+verify policy: indexing a value the code computed: OK
+verify policy: a direct destructive call: OK
+verify policy: a destructive callable behind a benign name: OK
+verify policy: a destructive callable inside a dictionary: OK
+verify policy: a callable resolved with getattr: OK
+verify policy: eval inside the expect: OK
+verify policy: exec inside the expect: OK
+verify policy: a lambda: OK
+verify policy: an assignment expression: OK
+verify policy: attribute assignment: OK
+verify policy: invalid syntax: OK
+verify policy: a comprehension: OK
+verify policy: a bare alias value: OK
+verify policy: a failed run skips its expect: OK
+VERIFY POLICY OK (python, 16 envelopes)
+regressions: a link cannot carry an audit write outside the project: OK
+regressions: destructive aliases are inferred as R4 and reads stay R0: OK
+REGRESSIONS OK
+docstring: 9 generated modules (3 styles x 3 awkward strings) parse as Python: OK
+DOCSTRING PARSE OK
+obsidian: settings defaults and normalisation: OK
+obsidian: auth header and vault path: OK
+obsidian: url policy refuses cleartext keys: OK
+obsidian: both accepted auth shapes: OK
+obsidian: capabilities come from the schema, not a guessed name: OK
+obsidian: credentials are redacted from messages: OK
+obsidian: a reachable server reports its tools and mapping: OK
+obsidian: a rejected key is reported as auth rejected: OK
+obsidian: an unreachable server is not reported as an auth problem: OK
+obsidian: the live mirror row is parsed without the Host packages: OK
+obsidian: a failed handshake is retried, never cached: OK
+OBSIDIAN SMOKE OK
+session: the handshake issues an id and every later call echoes it: OK
+session: a forgotten session is re-established for an idempotent call: OK
+session: a tool call is reported, never replayed, after a session loss: OK
+session: a response whose id does not match is a protocol error: OK
+
+SESSION SMOKE OK
+TELEMETRY SMOKE OK
+timeouts: a caller deadline longer than the client default is honoured: OK
+timeouts: the client default still cuts a slow call: OK
+timeouts: a caller signal aborts the call: OK
+TIMEOUTS OK
+blocks: id and hash round-trip: OK
+blocks: hash ignores layout but not content: OK
+sync: remote-only imports, local-only appends, counts are separate: OK
+sync: one id with two texts is one conflict entry: OK
+sync: legacy markers are not v2 blocks: OK
+sync: three attempts, two delays, then dead; permanent refusals are terminal: OK
+queue: valid records kept, partial record quarantined: OK
+lock: one note at a time, and a failure does not block the next: OK
+SYNC SMOKE OK
+provenance: one call folds start+end into one verification: OK
+provenance: duplicate events do not inflate the count: OK
+provenance: out-of-order start/end merge: OK
+provenance: agent:pr reviewer never triggers verification: OK
+provenance: user mutations stay external and unverified: OK
+provenance: attach/detach works on a plain emitter: OK
+provenance: malformed events and the report stay bounded: OK
+provenance: mode alone cannot claim verification: OK
+PROVENANCE OK
+EXECUTE ENVELOPE OK
+mcp hub: a URL with credentials or a non-http scheme is refused: OK
+mcp hub: the Epic URL can be discovered once, then locks: OK
+mcp hub: status carries the open project and the endpoint source: OK
+mcp hub: a failed project read is reported, not invented: OK
+mcp hub: a dead default port does not lock discovery: OK
+mcp hub: the mutation policy is live, not boot-time: OK
+MCP HUB OK
+sync: a vault read envelope is unwrapped before block parsing: OK
+sync gate: exact name trusted, heuristics only when empty: OK
+sync: a configured replace tool is sent the whole note in one call: OK
+sync: a configured append tool receives only the new block: OK
+sync: a name the vault does not offer is still refused, by that name: OK
+sync: a tool that cannot carry path and content is refused: OK
+sync: an empty setting auto-detects an appender and refuses guesswork: OK
+sync: a JSON read envelope never becomes note text: OK
+sync: a note the vault does not have yet is created by the first sync: OK
+sync: an isError write is reported as failed and retains its queue record: OK
+sync: repeated refusals keep one terminal record, never duplicate it: OK
+sync: a retryable failure stays pending: OK
+sync: a queue record needs the exact id and hash to be confirmed: OK
+sync: a refused replace write is a refused sync: OK
+sync: a truncated local note is refused instead of re-importing its tail: OK
+sync: a failed read stops the sync instead of writing blind: OK
+sync: a hand-edited block is detected as a conflict: OK
+redact: an echoed key never reaches the message: OK
+sync: a replace tool is refused unless replaces are explicitly allowed: OK
+sync: an edit after the read refuses the whole-note replace: OK
+sync: user HTML comments are content, not canonicalization noise: OK
+sync: an append and a sync of the same note serialise on the shared lock: OK
+sync: a lying vault leaves a queue record, not a success: OK
+sync: a cleartext vault URL is refused before the network: OK
+locks: the maps drain to zero: OK
+SYNC GATE OK
+SYNC MIRROR CONCURRENCY OK
