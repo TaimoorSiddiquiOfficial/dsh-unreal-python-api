@@ -41,7 +41,8 @@ import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import { describeKnowledge } from './lib/knowledge-diagnostics.js'
-import { appendStatus, nextActions, readStatus, syncStatus } from './lib/knowledge-status.js'
+import { appendStatus, describeQueue, nextActions, readStatus, syncStatus } from './lib/knowledge-status.js'
+import { queuePath, readQueue } from './lib/blocks.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1847,7 +1848,7 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read, sync, test or diagnostics. "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      action: { type: 'string', required: true, description: 'append, read, sync, queue, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
@@ -1874,6 +1875,7 @@ function renderSettings(value) {
           would: { type: 'json' },
           refused: { type: 'json' },
           diagnostics: { type: 'json' },
+          queue: { type: 'json' },
           nextActions: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -1964,6 +1966,28 @@ function renderSettings(value) {
         }
       }
       if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
+      if (args.action === 'queue') {
+        const notePath = `${root}/${args.name.endsWith('.md') ? args.name : `${args.name}.md`}`
+        const queue = await readQueue(queuePath(root, notePath))
+        const report = describeQueue(queue, Date.now())
+        return {
+          action: 'queue',
+          path: notePath,
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          status: 'ok',
+          code: report.records.length === 0 ? 'queue-empty' : 'queue-records',
+          retryable: report.pending > 0,
+          nextActions: report.pending > 0
+            ? ['call action "sync" with this note name; a pending block is re-read from the local note and retried then']
+            : ['nothing to do; no failed block is waiting for this note'],
+          note: report.note,
+          queue: report,
+          remote: null,
+        }
+      }
       if (args.action === 'append') {
         // `config` is the copy the Host loaded at startup; the card and the
         // settings tool can change the mirror mode or the writer name after
@@ -2039,7 +2063,7 @@ function renderSettings(value) {
         const outcome = readStatus(result)
         return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, nextActions: nextActions({ status: 'ok', code: outcome.code }), note: null, remote: null }
       }
-      throw new Error('action must be append, read, sync, test or diagnostics')
+      throw new Error('action must be append, read, sync, queue, test or diagnostics')
     },
   }))
 

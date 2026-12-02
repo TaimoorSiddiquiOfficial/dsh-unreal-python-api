@@ -1,3 +1,9 @@
+## 1.37.0 - 2026-12-02
+
+- **The mirror queue is now readable from the tool, with an honest contract.** `unreal_knowledge_note action:"queue"` returns this note's records (`blockId`, `hash`, `state`, `attempts`, `due`, `nextAttemptAt`, `lastError`), pending/dead/quarantined counts, and a `nextActions` line. It writes nothing.
+- The contract is explicit: the queue is a failure ledger, not a scheduler. A pending record is retried by the next `sync` (which re-reads the local note and re-appends any block the vault still lacks); `due` only says the advisory retry time has passed, and no timer exists. Dead records stay visible as evidence and are not revived by time.
+- No block text is stored in the queue. A retry rebuilds the payload from the local note, so duplicating user content into a second on-disk file would add privacy risk without enabling anything.
+
 ## 1.36.0 - 2026-12-02
 
 - The gateway text no longer promises port 8000. Tool descriptions, the routing instructions and the README now say the Epic port is discovered from the open project's `EditorPerProjectUserSettings.ini`, with 8000 only as the fallback — which is what the code has done since 1.28.1.

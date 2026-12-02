@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { renderBlockV2 } from '../lib/block-format.js'
 import { describeKnowledge } from '../lib/knowledge-diagnostics.js'
-import { appendStatus, nextActions, syncStatus } from '../lib/knowledge-status.js'
+import { appendStatus, describeQueue, nextActions, syncStatus } from '../lib/knowledge-status.js'
 import { syncNote } from '../lib/sync.js'
 
 /** One fake vault with a read and an append tool. */
@@ -150,6 +150,34 @@ const config = (url) => ({
   assert.match(nextActions({ status: 'failed', code: 'something-new' })[0], /read the note field/i)
   assert.match(nextActions({ status: 'partial', code: 'also-new' })[0], /per-side fields/i)
   console.log('knowledge status: every state names a next step: OK')
+}
+
+
+// 6. The queue is a failure ledger: `due` is advisory, dead records stay
+//    visible, and the note never promises a timer that does not exist.
+{
+  const empty = describeQueue({ records: [], quarantined: 0 }, 1000)
+  assert.equal(empty.pending, 0)
+  assert.equal(empty.dead, 0)
+  assert.match(empty.note, /no failed block/i)
+
+  const report = describeQueue({
+    quarantined: 2,
+    records: [
+      { blockId: 'a', hash: 'h1', state: 'pending', attempts: 2, nextAttemptAt: 500, lastError: 'timeout' },
+      { blockId: 'b', hash: 'h2', state: 'pending', attempts: 1, nextAttemptAt: 5000, lastError: 'http 502' },
+      { blockId: 'c', hash: 'h3', state: 'dead', attempts: 3, nextAttemptAt: 0, lastError: 'refused' },
+    ],
+  }, 1000)
+  assert.equal(report.pending, 2)
+  assert.equal(report.dead, 1)
+  assert.equal(report.quarantined, 2)
+  assert.equal(report.records[0].due, true)
+  assert.equal(report.records[1].due, false)
+  assert.equal(report.records[2].due, false)
+  assert.equal(report.records[0].attempts, 2)
+  assert.match(report.note, /retried by the next sync, not by a timer/i)
+  console.log('knowledge status: the queue is described honestly: OK')
 }
 
 console.log('KNOWLEDGE STATUS OK')

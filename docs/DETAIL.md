@@ -360,6 +360,22 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### The queue is a ledger, not a scheduler (1.37.0)
+
+`unreal_knowledge_note action:"queue"` reports one note's failed mirror records:
+
+- `records[]` — `blockId`, `hash`, `state` (`pending` or dead), `attempts`, `due`,
+  `nextAttemptAt`, `lastError`.
+- `pending`, `dead`, `quarantined` counts.
+- `nextActions` — one step, normally "call sync again".
+
+The contract is deliberately small. `due` is advisory: the plugin starts no
+timer, so a pending record is retried when the next `sync` re-reads the local
+note and finds the block still missing remotely. A dead record is terminal —
+time does not revive it — and stays visible as evidence. Records contain no
+block text: the retry payload is rebuilt from the local note, so user content is
+not duplicated into a second file.
+
 ### Status, dry runs and refused imports (1.32.0)
 
 Every knowledge action answers `status`/`code`/`retryable`. `partial` means a
