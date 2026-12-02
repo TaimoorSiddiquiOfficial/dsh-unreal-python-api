@@ -1,3 +1,10 @@
+## 1.45.1 - 2026-12-03
+
+- A note the vault does not have yet can now be created by the first replace: the
+  revision fence compares against a recorded sync, and a missing note has no
+  revision to compare. The live proof showed the chicken-and-egg directly —
+  `replace-unfenced` on a note that did not exist yet.
+
 ## 1.45.0 - 2026-12-02
 
 - **A replace needs the revision it read.** The vault has no compare-and-swap, so `sync` now records a `remoteHash` in `.upapi-seen.json` after every successful sync. With `obsidianAllowReplace` enabled, a replace only proceeds when the vault still serves exactly that text: a missing record refuses with `replace-unfenced`, an external Obsidian edit refuses with `remote-changed-since-sync`, and the existing in-request re-read still refuses `remote-changed`. The residual window (an edit after the fence check but before the write) is documented, not hidden.

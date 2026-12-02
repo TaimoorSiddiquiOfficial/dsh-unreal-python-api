@@ -12,8 +12,9 @@ import { join } from 'node:path'
 import { appendNote } from '../lib/knowledge.js'
 import { syncNote } from '../lib/sync.js'
 
-async function startVault(initial = '') {
+async function startVault(initial = '', { missing = false } = {}) {
   let stored = initial
+  let absent = missing
   let writes = 0
   const server = createServer((request, response) => {
     let raw = ''
@@ -32,9 +33,13 @@ async function startVault(initial = '') {
       ] })
       if (message.method === 'tools/call') {
         const args = message.params?.arguments ?? {}
-        if (message.params?.name === 'vault_read') return answer({ content: [{ type: 'text', text: JSON.stringify({ content: stored }) }] })
+        if (message.params?.name === 'vault_read') {
+          if (absent) return answer({ isError: true, content: [{ type: 'text', text: 'File not found: note.md' }] })
+          return answer({ content: [{ type: 'text', text: JSON.stringify({ content: stored }) }] })
+        }
         writes += 1
         stored = String(args.content ?? '')
+        absent = false
         return answer({ content: [{ type: 'text', text: 'ok' }] })
       }
       response.writeHead(404); response.end()
@@ -112,6 +117,21 @@ async function freshRoot() {
     assert.match(vault.text(), /third/)
     assert.equal(vault.writes(), 1)
     console.log('fence: unchanged revision allows the replace: OK')
-    console.log('REPLACE FENCE OK')
   } finally { await vault.close() }
 }
+
+// A missing remote note has nothing to overwrite: the first replace seeds it.
+{
+  const root = await freshRoot()
+  const vault = await startVault('', { missing: true })
+  try {
+    await appendNote({ root, name: 'fence4', title: 'First', body: 'seed' })
+    const first = await syncNote({ config: config(vault.url), root, noteName: 'fence4', vaultPath: 'DSH/Unreal/_f/fence4.md', now: Date.now() })
+    assert.equal(first.ok, true, JSON.stringify(first))
+    assert.equal(first.writeMode, 'replace')
+    assert.equal(first.appended.length, 1)
+    assert.match(vault.text(), /seed/)
+    console.log('fence: a missing note is created by the first replace: OK')
+  } finally { await vault.close() }
+}
+console.log('REPLACE FENCE OK')
