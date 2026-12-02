@@ -1,3 +1,8 @@
+## 1.41.0 - 2026-12-02
+
+- **An import is reversible for five steps.** Before sync appends an imported block to the local note, it writes the pre-import text to `<knowledge dir>/.upapi-backups/<note>-<timestamp>.md` and prunes to the five newest snapshots. The vault can still be the source of truth, but the local copy no longer changes without a local record of what it was.
+- Backups are only written when the local note is about to change (`imported.length > 0`), so an idle sync does not create files. `test/backups.mjs` proves the snapshot equals the previous note, excludes the imported block, and that seven snapshots prune to five.
+
 ## 1.40.0 - 2026-12-02
 
 - **Coverage is a gate on one CI job, not a slogan.** `c8` (pinned in the lockfile) wraps the suite with `--all`, and the ubuntu/Node 22 job fails when lines drop under 72 %, branches under 70 % or functions under 73 % — just under the measured baseline (73.97 / 71.77 / 75.22), so a real regression trips the gate while cross-platform noise does not.
