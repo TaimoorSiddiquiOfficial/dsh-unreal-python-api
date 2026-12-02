@@ -137,6 +137,7 @@ export const Config = z.object({
   obsidianUrl: z
     .string()
     .default('')
+    .pattern(/^(|https:\/\/.+|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/.*)?)$/i)
     .description('MCP endpoint of a self-hosted Obsidian server, for example https://notes-api.hoptrendy.io/mcp. Empty keeps notes local only.')
     .volatile(),
   obsidianApiKey: z

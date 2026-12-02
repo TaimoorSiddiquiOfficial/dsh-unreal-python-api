@@ -102,7 +102,13 @@ const dead = advanceRecord(third, 3_000, 'timeout')
 assert.equal(dead.state, 'dead')
 assert.equal(dueRecords([{ ...second, nextAttemptAt: 0 }], 10).length, 1)
 assert.equal(dueRecords([{ ...second, nextAttemptAt: 5_000 }], 10).length, 0)
-console.log('sync: three attempts, two delays, then dead: OK')
+// A permanent refusal is terminal on its first failure, and a dead record never
+// comes back to life: retrying it would repeat the same refusal forever.
+const permanent = advanceRecord(first, 1_000, 'tool-error')
+assert.equal(permanent.state, 'dead', 'a tool refusal is terminal')
+assert.equal(permanent.attempts, 1, 'a terminal record does not accrue attempts')
+assert.equal(advanceRecord(dead, 4_000, 'timeout').state, 'dead', 'a dead record stays dead')
+console.log('sync: three attempts, two delays, then dead; permanent refusals are terminal: OK')
 
 // --- queue -------------------------------------------------------------------
 const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))

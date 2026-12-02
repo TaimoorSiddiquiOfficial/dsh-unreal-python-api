@@ -1,3 +1,22 @@
+## 1.29.0 - 2026-12-02
+
+- A write reply is not proof: sync and mirror read the note back and confirm
+  the exact `(blockId, hash)` pair (or the mirror marker) is actually present.
+  A vault that answers success and stores nothing now returns `ok: false` with
+  `remote-acceptance-unverified` (sync) or `unverified` (mirror), and the block
+  keeps its queue record instead of being deleted as if it had landed.
+- One `createVaultClient()` factory now enforces the endpoint rule for every
+  vault connection: `https://`, or plain `http://` only for localhost. Sync and
+  mirror return a `config` refusal before any request, so the key is never sent
+  in cleartext by a call path that skipped the connection test.
+- Queue rows are terminal where the failure is: a tool refusal dies on the
+  first attempt, a dead row stays dead, and only retryable transport failures
+  stay pending. `advanceRecord` no longer revives a dead record.
+- The per-note lock maps release an entry once its queue drains, so a process
+  that touched many notes no longer keeps one promise per note forever.
+- Tests: lying-vault read-back, cleartext refusal with zero requests, permanent
+  vs retryable queue rows, lock-map drain, terminal state.
+
 ## 1.28.1 - 2026-12-02
 
 - Fixed: the Epic MCP port discovery read only `Saved/Config/<platform>/UserSettings.ini`.

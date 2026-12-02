@@ -12,7 +12,9 @@ import { blockMarker, mirrorNote } from '../lib/mirror.js'
 const NOTE_PATH = 'DSH/Unreal/alpha-12345678/DSH Knowledge Layer.md'
 
 /** One scripted MCP server; `tools` decides what the mirror may do. */
-async function startServer({ tools, noteText = '', failWrites = false, refuseWrites = false, readError = false, missingNote = false, calls = [] }) {
+async function startServer({ tools, noteText = '', failWrites = false, refuseWrites = false, readError = false, missingNote = false, persist = true, calls = [] }) {
+  let stored = noteText
+  let missing = missingNote
   const server = createServer((request, response) => {
     let raw = ''
     request.on('data', (chunk) => (raw += chunk))
@@ -38,10 +40,11 @@ async function startServer({ tools, noteText = '', failWrites = false, refuseWri
         }
         if (name === 'vault_read') {
           if (readError) return answer({ isError: true, content: [{ type: 'text', text: 'EACCES: permission denied' }] })
-          if (missingNote) return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${path}` }] })
-          return answer({ content: [{ type: 'text', text: noteText }] })
+          if (missing) return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${path}` }] })
+          return answer({ content: [{ type: 'text', text: stored }] })
         }
         if (refuseWrites) return answer({ isError: true, content: [{ type: 'text', text: 'Permission denied: the note is read-only' }] })
+        if (persist) { stored += `${message.params?.arguments?.content ?? ''}`; missing = false }
         return answer({ content: [{ type: 'text', text: `wrote ${path}` }] })
       }
       response.writeHead(404)
@@ -219,6 +222,31 @@ assert.notEqual(blockMarker('x'), blockMarker('y'), 'different content gets a di
   assert.equal(answer.reason, 'capability-unverified')
   assert.match(answer.note, /vault_nope/)
   await server.close()
+}
+
+// 11. A vault that answers success and stores nothing is not a success: the
+//     marker must be read back before the block counts as mirrored.
+{
+  const server = await startServer({ tools: readWriteTools, persist: false })
+  const answer = await mirrorNote({ config: config(server.url), noteName: 'n.md', blockText: block })
+  assert.equal(answer.ok, false, 'a write the vault did not keep is not reported as done')
+  assert.equal(answer.reason, 'unverified', 'the refusal names the read-back check')
+  await server.close()
+}
+
+// 12. A cleartext URL is refused before any request, so the key never leaves
+//     the machine in the clear.
+{
+  let calls = 0
+  const answer = await mirrorNote({
+    config: config('http://vault.example.com/mcp'),
+    noteName: 'n.md',
+    blockText: block,
+    fetchImpl: async () => { calls += 1; throw new Error('must not be called') },
+  })
+  assert.equal(answer.ok, false)
+  assert.equal(answer.reason, 'config', 'the URL rule is a configuration refusal')
+  assert.equal(calls, 0, 'no request was attempted')
 }
 
 console.log('MIRROR SMOKE OK')

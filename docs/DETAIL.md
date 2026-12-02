@@ -341,6 +341,29 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### A reply is not evidence (1.29.0)
+
+The sync and the mirror both used to treat a non-error tool reply as a finished
+write. A vault can answer success and store nothing, so that reply deleted the
+queue record and reported `ok: true` for a block that never landed. Both paths now
+read the note back after writing: sync confirms the exact `(blockId, hash)` pair,
+the mirror confirms its content-addressed marker. Anything missing returns
+`ok: false` with `remote-acceptance-unverified` / `unverified` and keeps the queue
+record as the evidence.
+
+The HTTPS-only rule moved from the connection test into `createVaultClient()`, the
+one factory sync and mirror use, so a caller cannot skip it; `http://` is accepted
+only for localhost. A cleartext endpoint is a `config` refusal before any request.
+
+Queue rows are now terminal where the failure is. A tool refusal is `dead` on the
+first attempt, a dead row stays dead, and only retryable transport failures stay
+`pending` with an advanced attempt count. Lock map entries are deleted when their
+queue drains, so the maps do not grow with every note the process has ever touched.
+
+Limits that remain: the read-back is a second request, not a transaction — a vault
+that lies on write can still lie on read; replace mode has no revision-conditional
+write; locks are in-process; and the queue is still a ledger with no timer.
+
 ### Endpoint discovery and the project the editor has open (1.28.0)
 
 The Epic MCP port is a default, not a promise. Unreal records

@@ -495,8 +495,10 @@ advances the attempt count (1 → 2 → 3), and a further failure marks it `dead
 `nextAttemptAt` is advisory metadata that no timer reads in this version; retries
 happen only on the next sync, and dead rows are kept as evidence. A valid but
 partial queue record is recovered, an invalid one is quarantined, and the record
-is deleted once the exact `(blockId, hash)` pair is confirmed remotely — an id alone
-is not enough, because the vault may hold a newer version of the same block.
+is deleted once the exact `(blockId, hash)` pair is confirmed **by reading the note
+back** — an id alone is not enough, because the vault may hold a newer version of
+the same block, and a reply alone is not enough, because a vault can answer
+success and store nothing.
 
 One canonical lock per note serialises the local append writer, the sync reader
 and the sync writer, and a second lock per vault note serialises the remote
@@ -511,7 +513,13 @@ it — an appending tool remains the safer configuration.
 
 A write the vault refuses with `isError` is a failed sync (`ok: false`,
 `reason: "append-refused"`), not a success with a note on the side; its queue row
-stays. A local note larger than the 1 MB read limit is refused with
+stays, and a permanent refusal is marked `dead` on the first failure rather than
+pretending a retry is scheduled. A write the vault accepts but does not keep is
+also a failure (`remote-acceptance-unverified`), caught by the read-back.
+
+Every vault connection is built by one factory that refuses a non-`https://`
+endpoint before the first request (plain `http://` is allowed only for
+localhost), so no writer can skip the rule the connection test enforces. A local note larger than the 1 MB read limit is refused with
 `local-note-truncated` before anything is written, and the result reports
 `truncated: true`, because writing the visible prefix of a truncated note would
 append its tail again on every sync. Blocks are matched by a hash recomputed from

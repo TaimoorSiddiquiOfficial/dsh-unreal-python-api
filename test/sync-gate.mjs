@@ -18,6 +18,7 @@ import { appendNote } from '../lib/knowledge.js'
 import { redact } from '../lib/mcp-client.js'
 import { reconcile, syncNote } from '../lib/sync.js'
 import { noteTextOf, pickCapabilities, verifyAppendCapability, writeMode } from '../lib/obsidian.js'
+import { lockStats } from '../lib/note-lock.js'
 
 /** Tools shaped like the live obsidian-local-rest-api server. */
 const APPEND_TOOLS = [
@@ -30,8 +31,9 @@ const WRITE_TOOLS = [
 ]
 const BOTH_TOOLS = [...WRITE_TOOLS, APPEND_TOOLS[1]]
 
-async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, readError = false, mutateAfterRead = null, persist = false }) {
+async function startServer({ tools, noteText = '', wrapJson = false, missingNote = false, failWrite = false, rpcWrite = false, readError = false, mutateAfterRead = null, persist = true }) {
   let currentNote = noteText
+  let missing = missingNote
   let reads = 0
   const writes = []
   const server = createServer((request, response) => {
@@ -56,7 +58,7 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
           if (readError) {
             return answer({ isError: true, content: [{ type: 'text', text: 'EACCES: permission denied' }] })
           }
-          if (missingNote) {
+          if (missing) {
             return answer({ isError: true, content: [{ type: 'text', text: `File not found: ${args.path}` }] })
           }
           const text = wrapJson ? JSON.stringify({ path: args.path, content: currentNote, tags: [], stat: { size: currentNote.length } }) : currentNote
@@ -65,10 +67,18 @@ async function startServer({ tools, noteText = '', wrapJson = false, missingNote
           return answer({ content: [{ type: 'text', text }] })
         }
         writes.push({ name, args })
+        if (rpcWrite) {
+          response.writeHead(200, { 'content-type': 'application/json' })
+          return response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'temporary vault failure' } }))
+        }
         if (failWrite) {
           return answer({ isError: true, content: [{ type: 'text', text: 'Permission denied: the note is read-only' }] })
         }
-        if (persist) currentNote += String(args.content ?? '')
+        if (persist) {
+          const content = String(args.content ?? '')
+          currentNote = /write|replace|myown/i.test(String(name)) ? content : currentNote + content
+          missing = false
+        }
         return answer({ content: [{ type: 'text', text: 'OK' }] })
       }
       response.writeHead(404)
@@ -92,9 +102,9 @@ const config = (url, appendTool, allowReplace = false) => ({
   obsidianTimeoutMs: 5000,
 })
 
-async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, readError = false, localTruncated = false, allowReplace = false, mutateAfterRead = null }) {
+async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, rpcWrite = false, readError = false, localTruncated = false, allowReplace = false, mutateAfterRead = null, persist = true }) {
   const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
-  const server = await startServer({ tools, noteText, wrapJson, missingNote, failWrite, readError, mutateAfterRead })
+  const server = await startServer({ tools, noteText, wrapJson, missingNote, failWrite, rpcWrite, readError, mutateAfterRead, persist })
   try {
     const result = await syncNote({
       config: config(server.url, appendTool, allowReplace),
@@ -273,11 +283,24 @@ console.log('sync: an isError write is reported as failed and retains its queue 
   assert.equal(second.ok, false)
   const queue = await readQueue(queuePath(root, path.join(root, 'DSH Knowledge Layer.md')))
   assert.equal(queue.records.length, 1, 'the second failure does not add a second record')
-  assert.equal(queue.records[0].attempts, 2, 'the attempt count advanced')
+  assert.equal(queue.records[0].attempts, 1, 'a permanent refusal is not retried')
+  assert.equal(queue.records[0].state, 'dead', 'a refused write is terminal evidence')
   await server.close()
   await rm(root, { recursive: true, force: true })
 }
-console.log('sync: repeated failures advance one queue record, never duplicate it: OK')
+console.log('sync: repeated refusals keep one terminal record, never duplicate it: OK')
+
+// A retryable failure (JSON-RPC error) is the one case that advances the count.
+{
+  const { result, root } = await run({ tools: APPEND_TOOLS, noteText: remoteText, appendTool: 'vault_append', localText, rpcWrite: true })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'append-retry-scheduled', 'a transport failure is retryable')
+  const queue = await readQueue(queuePath(root, path.join(root, 'DSH Knowledge Layer.md')))
+  assert.equal(queue.records.length, 1)
+  assert.equal(queue.records[0].state, 'pending', 'a retryable failure stays pending')
+  await rm(root, { recursive: true, force: true })
+}
+console.log('sync: a retryable failure stays pending: OK')
 
 // --- a queue record is confirmed by its exact (id, hash) pair, not its id ----
 {
@@ -434,5 +457,48 @@ console.log('sync: user HTML comments are content, not canonicalization noise: O
   await server.close()
 }
 console.log('sync: an append and a sync of the same note serialise on the shared lock: OK')
+
+// A vault that accepts the write and stores nothing must not be reported as a
+// finished sync; the block's queue record is the evidence that it never landed.
+{
+  const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
+  await writeFile(path.join(root, 'note.md'), localText)
+  const server = await startServer({ tools: APPEND_TOOLS, noteText: remoteText, persist: false })
+  try {
+    const lying = await syncNote({ config: config(server.url, 'vault_append'), root, noteName: 'note', vaultPath: 'DSH/Unreal/lying-12345678', now: Date.now() })
+    assert.equal(lying.ok, false, 'a write the vault did not keep is a failed sync')
+    assert.equal(lying.reason, 'remote-acceptance-unverified', 'the failure names the read-back check')
+    const { records } = await readQueue(queuePath(root, path.join(root, 'note.md')))
+    assert.equal(records.length, 1, 'the unverified block keeps its queue record')
+    assert.equal(records[0].state, 'dead', 'an unverified write is not retried forever')
+    assert.equal(records[0].reason, 'unverified', 'the record names the read-back refusal')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await server.close()
+  }
+}
+console.log('sync: a lying vault leaves a queue record, not a success: OK')
+
+// A cleartext endpoint is refused before any request reaches the network.
+{
+  let calls = 0
+  const refused = await syncNote({
+    config: config('http://vault.example.com/mcp', 'vault_append'),
+    root: await mkdtemp(path.join(tmpdir(), 'upapi-sync-')),
+    noteName: 'note',
+    fetchImpl: async () => { calls += 1; throw new Error('must not be called') },
+  })
+  assert.equal(refused.attempted, false)
+  assert.equal(refused.reason, 'config', 'the URL rule is a configuration refusal')
+  assert.equal(calls, 0, 'no request was attempted')
+}
+console.log('sync: a cleartext vault URL is refused before the network: OK')
+
+// The lock maps release their entries once the queued work drains.
+await new Promise((resolve) => setTimeout(resolve, 10))
+const stats = lockStats()
+assert.equal(stats.local, 0, 'no local note lock is left behind')
+assert.equal(stats.remote, 0, 'no remote note lock is left behind')
+console.log('locks: the maps drain to zero: OK')
 
 console.log('SYNC GATE OK')
