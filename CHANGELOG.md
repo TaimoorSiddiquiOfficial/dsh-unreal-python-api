@@ -1,3 +1,7 @@
+## 1.37.1 - 2026-12-02
+
+- **A publish race is no longer a red run.** A tag push and a release event can start two `publish.yml` runs that both pass the "already published" check before either finishes; the loser gets npm `E409`. The publish step is now `continue-on-error`, and a verification step treats a failed publish as success only when the registry actually serves that exact version (retried for up to a minute). A genuine failure is still red.
+
 ## 1.37.0 - 2026-12-02
 
 - **The mirror queue is now readable from the tool, with an honest contract.** `unreal_knowledge_note action:"queue"` returns this note's records (`blockId`, `hash`, `state`, `attempts`, `due`, `nextAttemptAt`, `lastError`), pending/dead/quarantined counts, and a `nextActions` line. It writes nothing.
