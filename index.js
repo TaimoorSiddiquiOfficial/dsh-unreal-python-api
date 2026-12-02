@@ -1869,6 +1869,7 @@ function renderSettings(value) {
           servers: { type: 'json' },
           reachable: { type: 'boolean' },
           server: nullableString(),
+          name: nullableString(),
           kind: nullableString(),
           count: { type: 'integer' },
           tools: { type: 'json' },
@@ -1901,11 +1902,11 @@ function renderSettings(value) {
     timeoutMs: 20_000,
     async execute(args) {
       if (args.action === 'instructions') {
-        return { action: 'instructions', servers: null, reachable: false, server: null, kind: null, count: 0, tools: null, toolsets: null, text: MCP_INSTRUCTIONS, note: null }
+        return { action: 'instructions', servers: null, reachable: false, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: MCP_INSTRUCTIONS, note: null }
       }
       if (args.action === 'status') {
         const status = await mcpHub.status()
-        return { action: 'status', servers: status.servers, reachable: status.reachable, server: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
+        return { action: 'status', servers: status.servers, reachable: status.reachable, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
       }
       if (args.action === 'list') {
         const listed = await mcpHub.list(String(args.server ?? ''))
@@ -1914,6 +1915,7 @@ function renderSettings(value) {
           servers: null,
           reachable: true,
           server: listed.server,
+          name: null,
           kind: listed.kind,
           count: listed.count,
           tools: listed.tools ?? null,
@@ -1929,6 +1931,7 @@ function renderSettings(value) {
           servers: null,
           reachable: true,
           server: described.server,
+          name: described.name,
           kind: null,
           count: 0,
           tools: null,

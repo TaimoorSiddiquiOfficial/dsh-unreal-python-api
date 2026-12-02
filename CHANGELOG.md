@@ -1,3 +1,11 @@
+## 1.25.2 - 2026-12-02
+
+- Fixed: `describe` on Epic printed an empty name (`epic/`) because the tool
+  output schema had no `name` field. The toolset or tool name is now returned
+  and rendered next to the server.
+- Fixed: the gateway instructions hard-coded "65 toolsets" from one editor
+  session; they now say the live count is whatever `list` reports.
+
 ## 1.25.1 - 2026-12-02
 
 - Fixed: the Epic toolset list parser treated indented continuation lines and
