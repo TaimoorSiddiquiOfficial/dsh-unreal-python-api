@@ -26,7 +26,7 @@ import {
 } from './lib/inventory.js'
 import { readSymbolDoc } from './lib/docs.js'
 import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
-import { detectEngine, findProjectFile, readBuildVersion } from './lib/engine.js'
+import { detectEngine, epicMcpEndpoint, findProjectFile, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { MCP_INSTRUCTIONS, createMcpHub } from './lib/mcp-hub.js'
 import { inspectProject } from './lib/project.js'
@@ -269,31 +269,6 @@ function countSchema() {
 }
 
 /** A string that may be absent in the source data. @returns {object} Value spec. */
-/**
- * Read `ServerPortNumber` from a project's per-user settings.
- *
- * Unreal writes the Epic MCP port there when the editor is launched with
- * `--unreal-mcp-port`; absent means the editor uses its default (8000).
- *
- * @param {string} directory Project directory or any directory inside it.
- * @returns {number | null}
- */
-function epicPortFromConfig(directory) {
-  const projectFile = findProjectFile(directory)
-  if (projectFile === null) return null
-  const root = dirname(projectFile)
-  for (const platform of ['WindowsEditor', 'Windows', 'Linux', 'Mac']) {
-    const candidate = join(root, 'Saved', 'Config', platform, 'UserSettings.ini')
-    if (!existsSync(candidate)) continue
-    const match = /^\s*ServerPortNumber\s*=\s*(\d{2,5})\s*$/m.exec(readFileSync(candidate, 'utf8'))
-    if (match !== null) {
-      const port = Number(match[1])
-      if (Number.isInteger(port) && port > 0 && port <= 65535) return port
-    }
-  }
-  return null
-}
-
 function nullableString() {
   return { oneOf: [{ type: 'string' }, { type: 'null' }] }
 }
@@ -505,11 +480,11 @@ export function apply(ctx, config) {
     const configured = process.env.DSH_UNREAL_EPIC_MCP_URL
     if (typeof configured === 'string' && configured.trim() !== '') return
     if (epicDiscovery.done) return
-    if (Date.now() - epicDiscovery.at < 30_000) return
+    if (Date.now() - epicDiscovery.at < 10_000) return
     epicDiscovery.at = Date.now()
-    const port = typeof directory === 'string' && directory !== '' ? epicPortFromConfig(directory) : null
-    if (port === null) return
-    mcpHub.setEpicUrl(`http://127.0.0.1:${port}/mcp`, 'editor-config')
+    const endpoint = typeof directory === 'string' && directory !== '' ? epicMcpEndpoint(directory) : null
+    if (endpoint === null) return
+    mcpHub.setEpicUrl(`http://127.0.0.1:${endpoint.port}/mcp`, 'project-settings')
     epicDiscovery.done = true
   }
 

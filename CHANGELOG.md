@@ -1,3 +1,16 @@
+## 1.28.1 - 2026-12-02
+
+- Fixed: the Epic MCP port discovery read only `Saved/Config/<platform>/UserSettings.ini`.
+  Unreal records `ServerPortNumber` (and `bAutoStartServer`) in
+  `EditorPerProjectUserSettings.ini`, so a project that moved the server off
+  8000 was never discovered. `lib/engine.js` now exposes
+  `epicMcpEndpoint(directory)`, which reads both files across the known
+  platform folders and returns `{ port, autoStart }` (or null when neither
+  file carries the setting). Covered by `test/smoke.mjs`.
+- The status line keeps reporting the project the editor has open, so a
+  discovery failure is visible as `epic ... ECONNREFUSED` next to a healthy
+  monolith rather than a silent fallback.
+
 ## 1.28.0 - 2026-12-02
 
 - The Epic endpoint is no longer a fixed guess. When the project's

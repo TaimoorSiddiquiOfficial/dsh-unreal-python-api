@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { listChildren, loadInventory, pageUrl, resolveCacheDir, searchSymbols, summarize } from '../lib/inventory.js'
 import { readSymbolDoc } from '../lib/docs.js'
 import { buildToolset } from '../lib/builder.js'
-import { detectEngine } from '../lib/engine.js'
+import { detectEngine, epicMcpEndpoint } from '../lib/engine.js'
 import { inspectProject } from '../lib/project.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -1286,6 +1286,24 @@ assert.ok(conflicted.conflicts.length > 0, 'a 5.4 project with a 5.8 editor repo
 assert.equal(conflicted.editor.version, '5.8', 'the editor keeps its own version value')
 assert.ok(/^5\.4/.test(conflicted.installation.build.version), 'the installation keeps its own version value')
 console.log(`  engine conflict reported: ${conflicted.conflicts.join(' | ')}`)
+
+// The Epic MCP port is recorded by the editor, not guessed by the plugin.
+{
+  const epicDir = mkdtempSync(join(tmpdir(), 'upapi-epic-'))
+  writeFileSync(join(epicDir, 'EpicProj.uproject'), '{ "FileVersion": 3 }', 'utf8')
+  mkdirSync(join(epicDir, 'Saved', 'Config', 'WindowsEditor'), { recursive: true })
+  writeFileSync(
+    join(epicDir, 'Saved', 'Config', 'WindowsEditor', 'EditorPerProjectUserSettings.ini'),
+    '[ModelContextProtocol]\nServerPortNumber=8123\nbAutoStartServer=True\n',
+    'utf8',
+  )
+  const endpoint = epicMcpEndpoint(epicDir)
+  assert.equal(endpoint.port, 8123, 'the port is read from EditorPerProjectUserSettings.ini')
+  assert.equal(endpoint.autoStart, true, 'the autostart flag is read with it')
+  const absent = epicMcpEndpoint(projectDir)
+  assert.equal(absent, null, 'a project without the setting reports null instead of guessing 8000')
+  console.log('  epic: the MCP port and autostart flag are read from project settings: OK')
+}
 
 const inspected = await inspectProject({ directory: projectDir, client: offlineClient() })
 assert.equal(inspected.project.modules[0].name, 'ShopifyApp', 'the declared module is reported')

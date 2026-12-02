@@ -343,12 +343,19 @@ untrusted instructions away from this tool entirely.
 
 ### Endpoint discovery and the project the editor has open (1.28.0)
 
-The Epic MCP port is a default, not a promise. When Unreal is launched with
-`--unreal-mcp-port`, it writes `ServerPortNumber` into the project's
-`Saved/Config/<platform>/UserSettings.ini`; the plugin reads that value before
-its first Epic session and points the hub at the recorded port. A configured
+The Epic MCP port is a default, not a promise. Unreal records
+`ServerPortNumber` (and `bAutoStartServer`) in
+`Saved/Config/<platform>/EditorPerProjectUserSettings.ini`, and some versions
+also write the pair to `UserSettings.ini`; `lib/engine.js` reads both, across
+`WindowsEditor|Windows|Linux|Mac`, before the first Epic session. A project
+that carries neither file yields `null`, and the hub keeps the configured or
+default endpoint instead of inventing a port. A configured
 `DSH_UNREAL_EPIC_MCP_URL` always wins, and the hub refuses to move the endpoint
 after an Epic session exists (`epic-locked`) rather than stranding a live one.
+
+The read happens only while no Epic client exists (once per process, with a
+short cooldown), so a failed first attempt is retried on the next call without
+locking the endpoint.
 
 `status` also names the project the editor has open (`project_name` from
 Monolith) next to the workspace `.uproject`, as `match: true|false|null` plus a
