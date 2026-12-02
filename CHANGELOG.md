@@ -1,3 +1,9 @@
+## 1.45.0 - 2026-12-02
+
+- **A replace needs the revision it read.** The vault has no compare-and-swap, so `sync` now records a `remoteHash` in `.upapi-seen.json` after every successful sync. With `obsidianAllowReplace` enabled, a replace only proceeds when the vault still serves exactly that text: a missing record refuses with `replace-unfenced`, an external Obsidian edit refuses with `remote-changed-since-sync`, and the existing in-request re-read still refuses `remote-changed`. The residual window (an edit after the fence check but before the write) is documented, not hidden.
+- `ci.yml` gained `workflow_dispatch`. GitHub dropped the push event for 1.44.0 (two pushes, one empty retrigger, no run), so the matrix was reachable only by inventing a file change; a manual dispatch now runs the same four jobs.
+- Tests: `test/replace-fence.mjs` proves the unfenced refusal, the stale-fence refusal with zero writes, and an allowed replace that records the new revision. The old code failed the first case (RED proof).
+
 ## 1.44.0 - 2026-12-02
 
 - **Cancelling a knowledge call cancels the vault request.** `sync`, `mirror`, `read` and `test` now pass the host's `AbortSignal` into every vault request (initialize, read, write, read-back), so a tool call that the host abandons stops waiting on the network instead of finishing the write after the caller moved on. The deadline still applies: the caller's signal and the client timeout are combined with `AbortSignal.any`, so neither removes the other.

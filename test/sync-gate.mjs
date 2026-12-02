@@ -18,6 +18,8 @@ import { appendNote } from '../lib/knowledge.js'
 import { redact } from '../lib/mcp-client.js'
 import { reconcile, syncNote } from '../lib/sync.js'
 import { noteTextOf, pickCapabilities, verifyAppendCapability, writeMode } from '../lib/obsidian.js'
+import { contentHash } from '../lib/block-format.js'
+import { writeSeen } from '../lib/tombstones.js'
 import { lockStats } from '../lib/note-lock.js'
 
 /** Tools shaped like the live obsidian-local-rest-api server. */
@@ -102,8 +104,9 @@ const config = (url, appendTool, allowReplace = false) => ({
   obsidianTimeoutMs: 5000,
 })
 
-async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, rpcWrite = false, readError = false, localTruncated = false, allowReplace = false, mutateAfterRead = null, persist = true }) {
+async function run({ tools, noteText, appendTool, localText, wrapJson = false, missingNote = false, failWrite = false, rpcWrite = false, readError = false, localTruncated = false, allowReplace = false, mutateAfterRead = null, persist = true, seedRevision = false }) {
   const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
+  if (seedRevision) await writeSeen(root, 'DSH Knowledge Layer', {}, contentHash(noteText))
   const server = await startServer({ tools, noteText, wrapJson, missingNote, failWrite, rpcWrite, readError, mutateAfterRead, persist })
   try {
     const result = await syncNote({
@@ -152,7 +155,7 @@ console.log('sync gate: exact name trusted, heuristics only when empty: OK')
 
 // --- configured vault_write: one call carries the whole note ----------------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, allowReplace: true })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, allowReplace: true, seedRevision: true })
   assert.equal(result.ok, true, 'a trusted exact name passes the gate when replaces are allowed')
   assert.equal(result.writer, 'vault_write')
   assert.equal(result.writeMode, 'replace', 'vault_write is reported as a replace')
@@ -226,7 +229,7 @@ console.log('sync: an empty setting auto-detects an appender and refuses guesswo
 
 // --- a JSON read envelope does not corrupt the replace write ----------------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, wrapJson: true, allowReplace: true })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, wrapJson: true, allowReplace: true, seedRevision: true })
   assert.equal(result.ok, true)
   assert.equal(result.imported.length, 1, 'a remote block is found even behind the read envelope')
   assert.equal(writes.length, 1)
@@ -326,7 +329,7 @@ console.log('sync: a queue record needs the exact id and hash to be confirmed: O
 
 // --- a failed replace write is also a failed sync ---------------------------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, failWrite: true, allowReplace: true })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, failWrite: true, allowReplace: true, seedRevision: true })
   assert.equal(result.ok, false)
   assert.equal(result.reason, 'append-refused')
   const content = writes[0].args.content
@@ -382,7 +385,7 @@ console.log('redact: an echoed key never reaches the message: OK')
 
 // --- a whole-note replace is refused unless the operator opted in ----------
 {
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, seedRevision: true })
   assert.equal(result.ok, false, 'a replace tool is refused by default')
   assert.equal(result.reason, 'replace-not-fenced', 'the refusal names the missing revision fence')
   assert.match(result.note, /obsidianAllowReplace/)
@@ -394,7 +397,7 @@ console.log('sync: a replace tool is refused unless replaces are explicitly allo
 // --- an edit between the read and the replace stops the write --------------
 {
   const edited = `${remoteText}\n\nan edit made in Obsidian after the sync read\n`
-  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, allowReplace: true, mutateAfterRead: edited })
+  const { result, writes, root } = await run({ tools: BOTH_TOOLS, noteText: remoteText, appendTool: 'vault_write', localText, allowReplace: true, mutateAfterRead: edited, seedRevision: true })
   assert.equal(result.ok, false, 'a note that moved under the sync is not overwritten')
   assert.equal(result.reason, 'remote-changed', 'the refusal names the change')
   assert.equal(writes.length, 0, 'the stale whole-note write never ran')

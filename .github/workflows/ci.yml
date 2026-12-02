@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # GitHub sometimes drops a push event for this repository (observed 2026-12-02:
+  # two pushes and an empty retrigger produced no run). A manual dispatch keeps
+  # the matrix reachable without inventing a file change.
+  workflow_dispatch:
 
 jobs:
   test:
