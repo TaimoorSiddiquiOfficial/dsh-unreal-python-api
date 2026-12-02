@@ -341,6 +341,58 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### Deadlines that match the work (1.27.1)
+
+The Monolith client has a quick-call default (15 s in the plugin) so a detached
+editor fails fast. Long envelopes are different: one audit page or one
+execution can legitimately take longer. The client already accepted a per-call
+`timeoutMs`, but `lib/monolith.js` forwarded only `signal`, so every page died
+at the quick default while the tool advertised 90-120 seconds.
+
+Now `rpc()` forwards both, and each caller passes its own budget minus a margin:
+the execute tool uses its tool deadline minus 10 s, and the audit action uses
+the scout tool deadline minus 10 s. `scanScope` and `checkPaths` also carry the
+agent's `signal`, so cancelling `unreal_project_scout` stops the paging instead
+of leaving it to finish in the background.
+
+What this does not do: it does not add a whole-scan deadline. Each page has a
+deadline, and the tool's own timeout is the overall bound; a resumed audit is
+still many separately-deadlined calls.
+
+### The two-agent boundary (1.27.2)
+
+A session logs tool calls from several agents. `lib/provenance.js` turns that
+stream into two lanes:
+
+- `verify` — an agent source (`agent` or `agent:<id>`) that is not a reviewer,
+  with `mode: "verification"` (or an explicit marker). This is the only lane a
+  verification gate may read.
+- `review` — reviewers and auditors (`agent:pr-reviewer`, "reviewer",
+  "auditor", "critic"), plus any event whose mode is `review`/`audit`.
+- `external` — user, external, or unknown sources with a non-inspection mode.
+
+`unreal_python_execute` and `unreal_mcp_call` accept optional `source` and
+`mode` fields; every call records a start and an end with the same `callId`.
+The tracker folds duplicate end events, merges out-of-order start/end, and
+counts a call only after its end arrives.
+
+`createProvenanceTracker().attach(logger)` accepts any object with
+`on(name, handler)`/`off` or `removeListener`; it subscribes to
+`tool:start`, `tool:end`, `tool_call_start`, `tool_call_end` and `tool_call`.
+A plain callback can call `record(event)` directly.
+
+`unreal_python_settings action:"metrics"` returns the summary:
+
+```
+provenance: 1 verification, 0 review, 1 external, 0 pending
+duplicates folded: 0; evicted: 0
+warning: 1 mutation call(s) have no verification
+```
+
+Limits: the lanes are advisory. They do not authorize or block a tool call, and
+the plugin does not receive DSH's session event bus — `attach()` is the plug
+point for a logger the host exposes. Reviewer identity is a name heuristic.
+
 ### Auditing asset references (1.14.0)
 
 `unreal_project_scout` with `action: "audit"` returns, per asset:

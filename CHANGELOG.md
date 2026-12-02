@@ -1,3 +1,43 @@
+## 1.27.2 - 2026-12-02
+
+- Added: `lib/provenance.js`, one listener for the agent/reviewer boundary. It
+  folds duplicate and out-of-order tool events onto one call, classifies each
+  call as `verify`, `review` or `external`, and refuses to promote a reviewer
+  (`agent:pr-reviewer`, "auditor") or a non-agent source into the verification
+  lane even when the event claims `mode: "verification"`.
+- Added: optional `source` and `mode` fields on `unreal_python_execute` and
+  `unreal_mcp_call` (`agent|user|external|agent:<id>`, `inspection|verification|mutation`),
+  recorded as one start/end pair per call.
+- Added: `unreal_python_settings action:"metrics"` now returns a `provenance`
+  summary (verification/review/external/pending, duplicates folded, unverified
+  mutations) next to the counters.
+- Tests: `test/provenance.mjs` covers one-call folding, duplicate replay,
+  out-of-order events, the reviewer exclusion, external mutations, attach/detach
+  on a plain emitter, and malformed input. Wired into `npm test`.
+- Honest limits: the two lanes are advisory classification, not a permission
+  gate; the plugin does not receive DSH's session event bus, so `attach()` is a
+  plug point for a logger the host exposes. Reviewer detection is a name
+  heuristic; an agent id that hides "review" is treated as an agent.
+
+## 1.27.1 - 2026-12-02
+
+- Fixed: every Monolith RPC was cut at `min(fetchTimeoutMs, 15000)` because the
+  client accepted a per-call `timeoutMs` but `lib/monolith.js` dropped it. A
+  long audit page or execution envelope died at 15 seconds while its tool
+  advertised 90-120 seconds. `rpc()` now forwards both `signal` and
+  `timeoutMs`; `executePython` and `runAudit` accept the deadline, and the
+  execute tool and audit action pass their own budget minus a margin.
+- Fixed: the audit scan never forwarded the agent's cancellation, so a
+  cancelled `unreal_project_scout` kept paging. `scanScope`/`checkPaths` now
+  thread `signal` (and the deadline) into every page call.
+- Tests: new `test/timeouts.mjs` proves a caller deadline longer than the
+  client default is honoured, that the default still cuts a slow call (so the
+  test can fail), and that a caller signal aborts. Against the pre-fix
+  `lib/monolith.js` the first case fails; the suite is wired into `npm test`.
+- Honest limit: this bounds each page, not a whole scan. A 500-page audit is
+  still 500 separately-deadlined calls; the tool's own deadline is the overall
+  bound and it now reports before the transport gives up.
+
 ## 1.27.0 - 2026-12-02
 
 - Security: three ways around the R0-R4 classifier are closed. Console commands

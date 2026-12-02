@@ -33,6 +33,7 @@ import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
 import { createTelemetry, renderMetrics } from './lib/telemetry.js'
+import { createProvenanceTracker } from './lib/provenance.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
@@ -413,6 +414,8 @@ export function apply(ctx, config) {
   // gets the connection error instead of an empty result.
   // Process-lifetime counters: bounded names, no timer, never throws.
   const telemetry = createTelemetry()
+  // One listener for the agent/reviewer boundary; a session logger can attach to it.
+  const provenance = createProvenanceTracker()
 
   const monolith = createMonolithClient({
     url: monolithUrl,
@@ -1425,6 +1428,7 @@ function renderSettings(value) {
         value: { type: 'json' },
         changed: { type: 'boolean' },
         metrics: { type: 'json' },
+        provenance: { type: 'json' },
         note: { type: 'string' },
       },
     },
@@ -1442,7 +1446,17 @@ function renderSettings(value) {
     // Counters answer even when this profile exposes no row for the plugin.
     if (args.action === 'metrics') {
       const metrics = telemetry.snapshot()
-      return { exposed: false, namespaces: [], revision: -1, value: null, changed: false, metrics, note: 'process-lifetime counters; nothing is sent anywhere' }
+      const provenanceCounts = provenance.summary()
+      return {
+        exposed: false,
+        namespaces: [],
+        revision: -1,
+        value: null,
+        changed: false,
+        metrics,
+        provenance: provenanceCounts,
+        note: 'process-lifetime counters and the two-lane provenance summary; nothing is sent anywhere',
+      }
     }
     const forms = await service.describe()
     const row = settingsRow(forms)
@@ -1489,6 +1503,8 @@ function renderSettings(value) {
       risk: { type: 'string', required: true, description: `Risk class: ${RISK_CLASSES.join(', ')}. Declaring less than the code visibly does is refused.` },
       expect: { type: 'string', description: 'Python expression that must evaluate to True for the call to count as verified. Required for R2 and above.' },
       confirm: { type: 'string', description: 'Pass "apply" to run an R3 or R4 call, which saves or destroys editor state.' },
+      source: { type: 'string', description: 'Who asked for this run: "agent" (default), "user", "external", or an agent id such as "agent:pr-reviewer". Only an agent source can satisfy the verification lane.' },
+      mode: { type: 'string', description: 'What the run is for: "inspection" (default), "verification" (a check that proves behaviour, e.g. PIE or a read-back), or "mutation". A reviewer agent stays in the review lane even with verification here.' },
     },
     output: {
       schema: {
@@ -1516,13 +1532,29 @@ function renderSettings(value) {
       },
     },
     timeoutMs: Math.max(30_000, fetchTimeoutMs * 4),
-    async execute(args) {
+    async execute(args, exec) {
+      const callId = `execute-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      provenance.record({ callId, type: 'start', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection' })
       const result = await executePython({
         client: monolith,
         code: args.code,
         risk: args.risk,
         verify: args.expect,
         confirm: args.confirm,
+        signal: exec?.signal,
+        // The tool deadline is derived from the fetch timeout; hand the transport
+        // the same budget minus a margin, so a slow envelope is not cut at the
+        // quick-call default and the tool still reports before it gives up.
+        timeoutMs: Math.max(30_000, fetchTimeoutMs * 4) - 10_000,
+      })
+      provenance.record({
+        callId,
+        type: 'end',
+        tool: 'unreal_python_execute',
+        source: args.source ?? 'agent',
+        mode: args.mode ?? 'inspection',
+        result: { ok: result.ok, verified: result.verified, risk: result.risk },
+        done: true,
       })
       if (result.verified === false) {
         telemetry.bump('execute.unverified')
@@ -1653,6 +1685,10 @@ function renderSettings(value) {
           listed: 250,
           checkpointDir,
           resume: args.resume !== false,
+          signal: exec?.signal,
+          // The scout tool deadline is max(15s, fetch*3); the transport gets that
+          // budget minus a margin so one slow audit page cannot outlive the tool.
+          timeoutMs: Math.max(15_000, fetchTimeoutMs * 3) - 10_000,
         })
         telemetry.bump('audit.scans')
         telemetry.bump('audit.pages', scan.coverage?.pages ?? 0)
@@ -1668,7 +1704,14 @@ function renderSettings(value) {
           for (const path of row.softDependencies ?? []) dependencyPaths.add(path)
         }
         const toCheck = [...dependencyPaths].filter((path) => path.startsWith('/Game/')).sort().slice(0, 3000)
-        const answers = toCheck.length > 0 ? await checkPaths({ client: monolith, paths: toCheck }) : new Map()
+        const answers = toCheck.length > 0
+          ? await checkPaths({
+            client: monolith,
+            paths: toCheck,
+            signal: exec?.signal,
+            timeoutMs: Math.max(15_000, fetchTimeoutMs * 3) - 10_000,
+          })
+          : new Map()
         const summary = summarizeAudit(rows, { resolveAnswers: answers, coverage: scan.coverage })
         const generatedAt = new Date().toISOString()
         const written = []
@@ -1980,6 +2023,8 @@ function renderSettings(value) {
       tool: { type: 'string', required: true, description: 'Monolith tool name, or the Epic tool name (with toolset).' },
       toolset: { type: 'string', description: 'Epic only: the toolset name exactly as the list action reported it.' },
       arguments: { type: 'string', description: 'Optional tool arguments as a JSON object, for example {"action":"get_viewport_info"}.' },
+      source: { type: 'string', description: 'Who asked for this call: "agent" (default), "user", "external", or an agent id such as "agent:pr-reviewer". Only an agent source can satisfy the verification lane.' },
+      mode: { type: 'string', description: 'What the call is for: "inspection" (default), "verification" (a read-back that proves behaviour), or "mutation". A reviewer agent stays in the review lane even with verification here.' },
     },
     output: {
       schema: {
@@ -2001,6 +2046,10 @@ function renderSettings(value) {
     },
     timeoutMs: 120_000,
     async execute(args, exec) {
+      const callId = `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      const source = args.source ?? 'agent'
+      const mode = args.mode ?? 'inspection'
+      provenance.record({ callId, type: 'start', tool: 'unreal_mcp_call', source, mode })
       let parsed = {}
       if (typeof args.arguments === 'string' && args.arguments.trim() !== '') {
         try {
@@ -2012,11 +2061,21 @@ function renderSettings(value) {
           throw new Error('arguments must be a JSON object')
         }
       }
-      return mcpHub.call(String(args.server ?? ''), String(args.tool ?? ''), parsed, {
+      const result = await mcpHub.call(String(args.server ?? ''), String(args.tool ?? ''), parsed, {
         toolset: typeof args.toolset === 'string' ? args.toolset : undefined,
         toolName: typeof args.tool === 'string' ? args.tool : undefined,
         signal: exec.signal,
       })
+      provenance.record({
+        callId,
+        type: 'end',
+        tool: 'unreal_mcp_call',
+        source,
+        mode,
+        result: { ok: true, verified: mode === 'verification', risk: null },
+        done: true,
+      })
+      return result
     },
   }))
 
