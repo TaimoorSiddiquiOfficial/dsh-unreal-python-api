@@ -1,3 +1,8 @@
+## 1.34.0 - 2026-12-02
+
+- Every `unreal_knowledge_note` answer now carries `nextActions`: one concrete step per state (`queued` says to run sync again when the vault is reachable, `auth` says to replace the key, `local-note-truncated` says to split the note), and an unknown code falls back to "read the reason before retrying" instead of guessing.
+- Tests: the mapping is asserted in `test/knowledge-status.mjs`, including the fallback for codes the plugin does not know.
+
 ## 1.33.0 - 2026-12-02
 
 - **The gateway can read mesh and AI state.** `mesh_query` and `ai_query` were refused by the shared read-only action set even for pure reads (`query_raycast`, `get_actor_info`, `runtime_get_bb_value`). Each now has its own explicit allowlist: 100 read actions for mesh, 58 for AI, so analysis and navigation queries work while `spawn_actor`, `delete_actors`, `runtime_set_bb_value` and `create_blackboard` stay refused.

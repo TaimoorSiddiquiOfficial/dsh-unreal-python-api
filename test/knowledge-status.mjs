@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { renderBlockV2 } from '../lib/block-format.js'
 import { describeKnowledge } from '../lib/knowledge-diagnostics.js'
-import { appendStatus, syncStatus } from '../lib/knowledge-status.js'
+import { appendStatus, nextActions, syncStatus } from '../lib/knowledge-status.js'
 import { syncNote } from '../lib/sync.js'
 
 /** One fake vault with a read and an append tool. */
@@ -139,6 +139,17 @@ const config = (url) => ({
   assert.deepEqual(syncStatus({ attempted: true, ok: false, reason: 'replace-not-fenced' }), { status: 'failed', code: 'replace-not-fenced', retryable: false })
   assert.deepEqual(syncStatus({ attempted: false, ok: false, reason: 'mirror-not-readwrite' }), { status: 'skipped', code: 'mirror-not-readwrite', retryable: false })
   console.log('knowledge status: partial and retryable are distinct: OK')
+}
+
+// 5. Every status carries a concrete next step; unknown codes fall back to a
+//    warning that does not promise a retry is safe.
+{
+  assert.match(nextActions({ status: 'partial', code: 'queued' })[0], /sync.*again/i)
+  assert.match(nextActions({ status: 'failed', code: 'auth' })[0], /key/i)
+  assert.match(nextActions({ status: 'failed', code: 'local-note-truncated' })[0], /split the note/i)
+  assert.match(nextActions({ status: 'failed', code: 'something-new' })[0], /read the note field/i)
+  assert.match(nextActions({ status: 'partial', code: 'also-new' })[0], /per-side fields/i)
+  console.log('knowledge status: every state names a next step: OK')
 }
 
 console.log('KNOWLEDGE STATUS OK')

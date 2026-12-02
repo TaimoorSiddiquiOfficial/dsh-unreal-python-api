@@ -76,6 +76,14 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### One next step per state (1.34.0)
+
+`status`, `code` and `retryable` say *what* happened; they do not say what to do
+next. Every knowledge answer now includes `nextActions`, a short list derived
+from the code in `lib/knowledge-status.js`. The list never promises that a retry
+is safe — `partial` states already contain durable work — and an unknown code
+returns the instruction to read the reason field first.
+
 ### The read surface (1.33.0)
 
 The shared `READ_ONLY_ACTIONS` set is deliberately small: it covers the

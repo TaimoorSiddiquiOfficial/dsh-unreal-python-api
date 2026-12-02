@@ -41,7 +41,7 @@ import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import { describeKnowledge } from './lib/knowledge-diagnostics.js'
-import { appendStatus, readStatus, syncStatus } from './lib/knowledge-status.js'
+import { appendStatus, nextActions, readStatus, syncStatus } from './lib/knowledge-status.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1874,6 +1874,7 @@ function renderSettings(value) {
           would: { type: 'json' },
           refused: { type: 'json' },
           diagnostics: { type: 'json' },
+          nextActions: { type: 'array', items: { type: 'string' } },
         },
       },
       render: (_args, value) => {
@@ -1956,6 +1957,7 @@ function renderSettings(value) {
           status: 'ok',
           code: report.enabled ? (report.writable ? 'ok' : 'not-writable') : 'disabled',
           retryable: false,
+          nextActions: nextActions({ status: 'ok', code: report.enabled ? (report.writable ? 'ok' : 'not-writable') : 'disabled' }),
           note: report.note,
           diagnostics: report,
           remote: null,
@@ -1990,6 +1992,7 @@ function renderSettings(value) {
           status: outcome.status,
           code: outcome.code,
           retryable: outcome.retryable,
+          nextActions: nextActions(outcome),
           note: `${result.created ? 'note created' : 'block appended'}${mirrored.ok === true ? ', mirrored' : mirrored.attempted === true ? `, mirror ${mirrored.reason ?? 'failed'}` : ', mirror off'}`,
           remote: mirrored,
         }
@@ -2020,6 +2023,7 @@ function renderSettings(value) {
           status: outcome.status,
           code: outcome.code,
           retryable: outcome.retryable,
+          nextActions: nextActions(outcome),
           would: plan ?? null,
           refused: result.refused ?? [],
           note: result.dryRun === true && plan !== null
@@ -2033,7 +2037,7 @@ function renderSettings(value) {
       if (args.action === 'read') {
         const result = await readNote({ root, name: args.name })
         const outcome = readStatus(result)
-        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, note: null, remote: null }
+        return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, nextActions: nextActions({ status: 'ok', code: outcome.code }), note: null, remote: null }
       }
       throw new Error('action must be append, read, sync, test or diagnostics')
     },
