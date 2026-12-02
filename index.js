@@ -1535,7 +1535,9 @@ function renderSettings(value) {
     async execute(args, exec) {
       const callId = `execute-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       provenance.record({ callId, type: 'start', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection' })
-      const result = await executePython({
+      let result
+      try {
+        result = await executePython({
         client: monolith,
         code: args.code,
         risk: args.risk,
@@ -1546,7 +1548,13 @@ function renderSettings(value) {
         // the same budget minus a margin, so a slow envelope is not cut at the
         // quick-call default and the tool still reports before it gives up.
         timeoutMs: Math.max(30_000, fetchTimeoutMs * 4) - 10_000,
-      })
+        })
+      } catch (error) {
+        // A raised call still ends its lane; a pending call would look like work
+        // that never finished and would hide the failure from the summary.
+        provenance.record({ callId, type: 'end', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection', result: { ok: false, risk: null, error: String(error?.code ?? 'raised') }, done: true })
+        throw error
+      }
       provenance.record({
         callId,
         type: 'end',
@@ -2061,11 +2069,17 @@ function renderSettings(value) {
           throw new Error('arguments must be a JSON object')
         }
       }
-      const result = await mcpHub.call(String(args.server ?? ''), String(args.tool ?? ''), parsed, {
+      let result
+      try {
+        result = await mcpHub.call(String(args.server ?? ''), String(args.tool ?? ''), parsed, {
         toolset: typeof args.toolset === 'string' ? args.toolset : undefined,
         toolName: typeof args.tool === 'string' ? args.tool : undefined,
         signal: exec.signal,
-      })
+        })
+      } catch (error) {
+        provenance.record({ callId, type: 'end', tool: 'unreal_mcp_call', source, mode, result: { ok: false, risk: null, error: String(error?.code ?? 'raised') }, done: true })
+        throw error
+      }
       provenance.record({
         callId,
         type: 'end',
