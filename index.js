@@ -1379,7 +1379,12 @@ function maskSettingsValue(value) {
 
 /** Renderer for the settings tool. */
 function renderSettings(value) {
-  const lines = [value.exposed ? 'settings: the profile exposes this row' : 'settings: the profile does not expose this row']
+  // `metrics` never consults the settings service, so it must not claim the row
+  // is missing; only a real lookup may print an exposure line.
+  const lines = []
+  if (typeof value.exposed === 'boolean' && value.action !== 'metrics') {
+    lines.push(value.exposed ? 'settings: the profile exposes this row' : 'settings: the profile does not expose this row')
+  }
   if (value.namespaces.length > 0) lines.push(`namespaces: ${value.namespaces.join(', ')}`)
   if (value.revision >= 0) lines.push(`revision: ${value.revision}`)
   if (value.changed) lines.push('written: yes')
@@ -1433,6 +1438,7 @@ function renderSettings(value) {
         revision: { type: 'number' },
         value: { type: 'json' },
         changed: { type: 'boolean' },
+        action: { type: 'string' },
         metrics: { type: 'json' },
         provenance: { type: 'json' },
         note: { type: 'string' },
@@ -1459,6 +1465,7 @@ function renderSettings(value) {
         revision: -1,
         value: null,
         changed: false,
+        action: 'metrics',
         metrics,
         provenance: provenanceCounts,
         note: 'process-lifetime counters and the two-lane provenance summary; nothing is sent anywhere',

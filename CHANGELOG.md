@@ -1,3 +1,11 @@
+## 1.27.4 - 2026-12-02
+
+- Fixed: `unreal_python_settings action:"metrics"` printed "the profile does not
+  expose this row" because its answer hard-coded `exposed: false`; the metrics
+  action never consults the settings service. A metrics answer now omits the
+  exposure line, and `show` still reports the real lookup. No profile change was
+  involved; the row was always present.
+
 ## 1.27.3 - 2026-12-02
 
 - Fixed: `unreal_python_settings action:"metrics"` returned the provenance
