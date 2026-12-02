@@ -341,6 +341,21 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### What the envelope proves (1.30.0)
+
+A result line is accepted only when it carries the token generated for that
+call. The script prints `UPAPI_EXEC <token> <json>` at the end, so output that
+merely looks like a result (including a line printed before the envelope) is
+ignored, and a line carrying another call's token is refused. The token lives in
+the script's globals, which Python code can read, so this is not a sandbox; it
+removes the accidental and naive forgery the old first-line parser accepted.
+
+`executed` and `verified` are separate answers. `executed` says the code ran
+without raising. `verified` says an `expect` expression was supplied and
+returned True; a successful read with no assertion is executed, never verified.
+Provenance uses the same rule: `mode: "verification"` adds to the verification
+count only when the result carries that evidence.
+
 ### A reply is not evidence (1.29.0)
 
 The sync and the mirror both used to treat a non-error tool reply as a finished

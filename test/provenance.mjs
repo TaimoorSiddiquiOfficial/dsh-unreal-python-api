@@ -109,4 +109,19 @@ assert.match(tracker.report(), /duplicates folded/)
 assert.equal(isVerificationTool('pie_test'), false || isVerificationTool('editor_pie_test'))
 console.log('provenance: malformed events and the report stay bounded: OK')
 
+// 8. A caller's verification mode is not evidence on its own.
+{
+  tracker.reset()
+  tracker.record({ callId: 'V1', type: 'start', tool: 'unreal_python_execute', source: 'agent', mode: 'verification' })
+  tracker.record({ callId: 'V1', type: 'end', tool: 'unreal_python_execute', source: 'agent', mode: 'verification', result: { ok: true, executed: true, verified: false, risk: 'R1' } })
+  assert.equal(tracker.summary().verification, 0, 'executed without an assertion is not verification')
+  assert.equal(tracker.summary().review, 1, 'it stays in the review lane')
+
+  tracker.reset()
+  tracker.record({ callId: 'V2', type: 'start', tool: 'unreal_mcp_call', source: 'agent', mode: 'verification' })
+  tracker.record({ callId: 'V2', type: 'end', tool: 'unreal_mcp_call', source: 'agent', mode: 'verification', result: { ok: true } })
+  assert.equal(tracker.summary().verification, 1, 'an MCP verification call that ran counts')
+}
+console.log('provenance: mode alone cannot claim verification: OK')
+
 console.log('PROVENANCE OK')

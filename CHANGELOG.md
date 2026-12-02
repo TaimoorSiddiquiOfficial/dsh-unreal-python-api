@@ -1,3 +1,20 @@
+## 1.30.0 - 2026-12-02
+
+- The execution envelope carries a per-call token, and the parser accepts only
+  the line printed with that token. A script that prints `UPAPI_EXEC {...}` no
+  longer forges its own result; an unmarked or foreign-token line is a protocol
+  error. The token is visible to code that reads the script's globals, so it
+  stops naive forgery, not a determined script; the risk ladder and the caller's
+  authority remain the controls.
+- `unreal_python_execute` now reports `executed` apart from `verified`:
+  successful code with no `expect` is executed, not verified. `verified` is true
+  only when an assertion was supplied and passed, for every risk class.
+- Provenance counts a `mode: "verification"` call only when it carries evidence:
+  a Python execution needs `verified: true`, an MCP call needs the call to have
+  run. A mode name alone now stays in the review lane.
+- New `test/execute-envelope.mjs` proves the forged-line refusal, last-envelope
+  precedence, token uniqueness and the executed/verified split.
+
 ## 1.29.0 - 2026-12-02
 
 - A write reply is not proof: sync and mirror read the note back and confirm

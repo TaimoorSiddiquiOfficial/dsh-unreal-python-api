@@ -1013,11 +1013,21 @@ assert.equal((envelope.match(/_upapi_ns/g) ?? []).length, 4, 'the envelope share
 assert.ok(envelope.includes('_upapi_ns.clear()'), 'the envelope releases the run namespace before returning, so no Python-held UObject outlives the call')
 assert.ok(!envelope.includes('"__dsh_verify__"'), 'the expect must run in the same namespace as the code')
 console.log('execute: code and expect share one namespace: OK')
-const ladder = (payload) => ({ runScript: async () => ({ output: [{ type: 'info', output: `UPAPI_EXEC ${JSON.stringify(payload)}` }] }) })
+// The envelope is token-scoped: the fake editor answers with the token the
+// script generated, the way the real envelope prints it at the end.
+const tokenOf = (script) => {
+  const match = /_upapi_token = "([0-9a-f]+)"/.exec(script)
+  assert.ok(match, 'the envelope carries a per-call token')
+  return match[1]
+}
+const ladder = (payload) => ({
+  runScript: async (script) => ({ output: [{ type: 'info', output: `UPAPI_EXEC ${tokenOf(script)} ${JSON.stringify(payload)}` }] }),
+})
 
 const readOnly = await executePython({ client: ladder({ ok: true, error: null, verify: null }), code: 'print(unreal.SystemLibrary.get_engine_version())', risk: 'R0' })
 assert.equal(readOnly.ok, true, 'R0 ran')
-assert.equal(readOnly.verified, true, 'R0 with no expect is verified by success alone')
+assert.equal(readOnly.executed, true, 'R0 executed')
+assert.equal(readOnly.verified, false, 'a successful read without an expect is executed, not verified')
 
 const mutated = await executePython({ client: ladder({ ok: true, error: null, verify: true }), code: "actor.set_actor_label('X')", risk: 'R2', verify: 'True' })
 assert.equal(mutated.verified, true, 'R2 with a true expect is verified')

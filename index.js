@@ -1559,6 +1559,7 @@ function renderSettings(value) {
           risk: { type: 'string' },
           inferred: { type: 'string' },
           ok: { type: 'boolean' },
+          executed: { type: 'boolean' },
           verified: { type: 'boolean' },
           expect: { type: 'boolean' },
           error: nullableString(),
@@ -1568,7 +1569,7 @@ function renderSettings(value) {
       },
       render: (_args, value) => {
         const lines = [
-          `${value.risk} (code looks like ${value.inferred}): ${value.ok ? 'ran' : 'raised'} — ${value.verified ? 'verified' : 'NOT verified'}`,
+          `${value.risk} (code looks like ${value.inferred}): ${value.ok ? (value.executed ? 'executed' : 'ran') : 'raised'} — ${value.verified ? 'verified' : 'NOT verified'}`,
         ]
         if (value.error) lines.push(value.error.split('\n').filter(Boolean).slice(-3).join(' | '))
         if (value.verify) lines.push(`expect -> ${value.verify}`)
@@ -1606,7 +1607,7 @@ function renderSettings(value) {
         tool: 'unreal_python_execute',
         source: args.source ?? 'agent',
         mode: args.mode ?? 'inspection',
-        result: { ok: result.ok, verified: result.verified, risk: result.risk },
+        result: { ok: result.ok, executed: result.executed, verified: result.verified, risk: result.risk },
         done: true,
       })
       if (result.verified === false) {
@@ -1617,13 +1618,14 @@ function renderSettings(value) {
         risk: result.risk,
         inferred: result.inferred,
         ok: result.ok,
+        executed: result.executed,
         verified: result.verified,
         expect: result.expect === true,
         error: result.error,
         verify: result.verify === null ? null : JSON.stringify(result.verify),
         note: result.verified
           ? null
-          : `not verified: ${!result.ok ? 'the code raised' : 'the expect expression did not return True'}`,
+          : `not verified: ${!result.ok ? 'the code raised' : String(args.expect ?? '').trim() === '' ? 'no expect expression was supplied, so nothing was asserted' : 'the expect expression did not return True'}`,
       }
     },
   }))
