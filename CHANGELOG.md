@@ -1,3 +1,7 @@
+## 1.41.1 - 2026-12-02
+
+- **A registry idle timeout no longer reddens the build.** `ubuntu-latest / Node 22` failed 1.41.0 at `npm ci` with `EIDLETIMEOUT` (registry.npmjs.org:443, five minutes idle) while the other three jobs passed. Both workflows now retry the install once; the suites were unchanged and green on the rerun.
+
 ## 1.41.0 - 2026-12-02
 
 - **An import is reversible for five steps.** Before sync appends an imported block to the local note, it writes the pre-import text to `<knowledge dir>/.upapi-backups/<note>-<timestamp>.md` and prunes to the five newest snapshots. The vault can still be the source of truth, but the local copy no longer changes without a local record of what it was.
