@@ -1,3 +1,7 @@
+## 1.36.0 - 2026-12-02
+
+- The gateway text no longer promises port 8000. Tool descriptions, the routing instructions and the README now say the Epic port is discovered from the open project's `EditorPerProjectUserSettings.ini`, with 8000 only as the fallback — which is what the code has done since 1.28.1.
+
 ## 1.35.0 - 2026-12-02
 
 - **CI installs exactly what the repository pins.** `package-lock.json` is now committed (generated in a clean directory, so it records registry paths, not this machine's `C:/Users/...` node_modules), and both workflows use `npm ci` instead of `npm install`.

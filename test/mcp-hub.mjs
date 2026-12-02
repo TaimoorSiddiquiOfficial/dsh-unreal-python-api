@@ -233,7 +233,7 @@ const toolsetsText =
 // 11. The instructions name both servers and the safety rule.
 {
   assert.match(MCP_INSTRUCTIONS, /Monolith 9316/)
-  assert.match(MCP_INSTRUCTIONS, /Epic official 8000/)
+  assert.match(MCP_INSTRUCTIONS, /Epic official on its discovered port/)
   assert.match(MCP_INSTRUCTIONS, /never replayed/)
   assert.match(MCP_INSTRUCTIONS, /ue-mcp.*outside this gateway/)
 }
