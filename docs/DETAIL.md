@@ -90,7 +90,9 @@ tool per remote action: `unreal_mcp` (status, list, describe, instructions) and
   reachable, tools, note}`; an unreachable editor is reported, never thrown.
 - `list` on Monolith returns the 32 namespaced tools with one-line descriptions.
   Epic's server exposes only `list_toolsets`/`describe_toolset`/`call_tool`, so
-  its list is parsed from `list_toolsets` text into name+description rows.
+  its list is parsed from `list_toolsets` text into name+description rows; a row
+  starts with a single token and a colon, so wrapped description lines and `- `
+  bullets inside a description are not mistaken for toolsets.
 - `describe` returns one Monolith `inputSchema`, or forwards `describe_toolset`.
 - `call` forwards a Monolith tool unchanged; an Epic call is wrapped as
   `call_tool {toolset_name, tool_name, arguments}` and refuses without a toolset.

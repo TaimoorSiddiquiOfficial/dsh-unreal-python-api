@@ -91,7 +91,11 @@ const epicTools = [
   { name: 'describe_toolset', inputSchema: { type: 'object', properties: { toolset_name: { type: 'string' } } } },
   { name: 'call_tool', inputSchema: { type: 'object', properties: { toolset_name: { type: 'string' }, tool_name: { type: 'string' }, arguments: { type: 'object' } } } },
 ]
-const toolsetsText = '- ToolsetRegistry.AgentSkillToolset: Lists, reads and writes project skills.\n- FabToolset.FabToolset: Searches Fab and installs owned assets.\n'
+const toolsetsText =
+  '- ToolsetRegistry.AgentSkillToolset: Lists, reads and writes project skills.\n'
+  + '- FabToolset.FabToolset: Searches Fab, installs owned assets, and a long\n'
+  + "  description can wrap onto an indented line, or even use '- ' bullets.\n"
+  + '- "Set up spellcasting in my project" / "Add pickpocketing": a continuation bullet, not an entry.\n'
 
 // 1. Status reports both endpoints and their tool counts without failing.
 {
@@ -113,7 +117,7 @@ const toolsetsText = '- ToolsetRegistry.AgentSkillToolset: Lists, reads and writ
   const hub = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp' })
   const listed = await hub.list('monolith')
   assert.equal(listed.kind, 'tools')
-  assert.equal(listed.count, 2)
+  assert.equal(listed.count, 2, 'only real entries, not wrapped continuation bullets')
   assert.deepEqual(listed.tools.map((tool) => tool.name), ['blueprint_query', 'editor_query'])
   assert.equal(listed.tools[0].description, 'Read Blueprint graphs.')
   assert.match(listed.text, /^blueprint_query: Read Blueprint graphs\./)
@@ -126,7 +130,7 @@ const toolsetsText = '- ToolsetRegistry.AgentSkillToolset: Lists, reads and writ
   const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url })
   const listed = await hub.list('epic')
   assert.equal(listed.kind, 'toolsets')
-  assert.equal(listed.count, 2)
+  assert.equal(listed.count, 2, 'only real entries, not wrapped continuation bullets')
   assert.deepEqual(listed.toolsets.map((toolset) => toolset.name), ['ToolsetRegistry.AgentSkillToolset', 'FabToolset.FabToolset'])
   assert.match(listed.toolsets[1].description, /Searches Fab/)
   await epic.close()

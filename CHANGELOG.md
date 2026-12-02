@@ -1,3 +1,12 @@
+## 1.25.1 - 2026-12-02
+
+- Fixed: the Epic toolset list parser treated indented continuation lines and
+  `- ` bullets inside a description as toolsets (the live server wraps long
+  descriptions). A real entry must be a single token followed by a colon, so the
+  live list now reports 68 toolsets instead of 73 with five non-entries.
+- Tests: the fake `list_toolsets` text now includes a wrapped description and a
+  quoted continuation bullet, and the parser must return only the two entries.
+
 ## 1.25.0 - 2026-12-02
 
 - Added: the editor MCP gateway is built into the plugin. `unreal_mcp` reports
