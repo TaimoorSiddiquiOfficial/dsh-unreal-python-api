@@ -1,16 +1,23 @@
 name: publish
 
-# Tag pushes are the normal path. A manual dispatch is allowed only for a tag
-# ref, so a branch can never be published by accident.
+# Tag pushes are the normal path. A published GitHub release is a second
+# trigger, because tag-push events are not always delivered; a manual dispatch
+# is allowed only for a tag ref. Nothing here runs for a branch push.
 on:
   push:
     tags:
       - "v*"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -48,5 +55,11 @@ jobs:
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --access public --provenance
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "dsh-unreal-python-api@$version" version >/dev/null 2>&1; then
+            echo "dsh-unreal-python-api@$version is already published; nothing to do"
+            exit 0
+          fi
+          npm publish --access public --provenance
 

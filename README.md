@@ -100,7 +100,7 @@ a separate stdio server and stays outside this gateway.
 From the plugin market or an index source: install `dsh-unreal-python-api`.
 
 Live on npm since 2026-11-30 (every release is published with provenance from its
-`v<version>` tag):
+`v<version>` tag or its GitHub release, whichever event arrives):
 
 ```powershell
 dsh plugin --profile web add dsh-unreal-python-api
@@ -108,7 +108,9 @@ dsh plugin --profile web add dsh-unreal-python-api
 
 npm serves the newest release once its staged-review window passes, so
 `npm view dsh-unreal-python-api version` is the honest answer to "which version can
-I install right now" — the tag on GitHub can be one release ahead of it.
+I install right now" — the tag on GitHub can be one release ahead of it. The
+publish workflow skips the upload when that exact version is already on npm, so a
+duplicate tag/release event cannot fail the run.
 
 From a local checkout (no publish needed):
 
