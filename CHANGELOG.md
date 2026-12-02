@@ -1,3 +1,10 @@
+## 1.43.0 - 2026-12-02
+
+- **A block deleted locally cannot come back on its own.** After every successful sync the plugin records the note's block ids and hashes; a later sync notices ids that vanished from the local note, writes them to `<knowledge dir>/.upapi-tombstones.json`, and refuses to import those ids from the vault (`tombstoned` in the result). A repeated sync keeps refusing; `forgetTombstones: true` re-allows the import for that note, and action `tombstones` lists what is blocked without writing.
+- Tombstones are per note (normalised without `.md`) and store the last seen hash, so a block re-created with the same id in the local note is a new block, not a resurrection.
+- Honest limit: the snapshot is written only after a successful sync, so a deletion made before the first sync in this process has no snapshot to compare against; the first sync simply treats the vault copy as new.
+- Tests: `test/tombstones.mjs` proves the tombstone is written on local deletion, the next sync imports nothing, and an explicit `forgetTombstones` restores the vault copy.
+
 ## 1.42.0 - 2026-12-02
 
 - **Health is a counter, retries have a timer, and appends can be idempotent.** `unreal_knowledge_note action:"health"` reports pending/dead/quarantined records, due notes and the idempotency ledger size without writing anything. `obsidianRetryMinutes` (0-1440, default 0) starts a per-root timer after a sync leaves pending records; the timer retries only due notes and stops itself when the queue drains. Action `append` accepts `idempotencyKey`: the same key replays the first result with `duplicate:true` instead of writing the block twice (ledger keeps 200 keys).

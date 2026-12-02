@@ -38,6 +38,7 @@ import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
 import { healthReport } from './lib/knowledge-health.js'
+import { readTombstones } from './lib/tombstones.js'
 import { ensureRetryTimer } from './lib/retry-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
@@ -1863,7 +1864,7 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read, sync, queue, health, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      action: { type: 'string', required: true, description: 'append, read, sync, queue, health, tombstones, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
@@ -1893,6 +1894,7 @@ function renderSettings(value) {
           diagnostics: { type: 'json' },
           queue: { type: 'json' },
           health: { type: 'json' },
+          tombstones: { type: 'json' },
           nextActions: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -1904,6 +1906,11 @@ function renderSettings(value) {
           const report = value.diagnostics
           lines.push(`knowledge: ${report.enabled ? 'enabled' : 'disabled'}, ${report.directory} (${report.exists ? 'exists' : 'missing'}, ${report.writable ? 'writable' : 'not writable'})`)
           lines.push(`remote: ${report.vaultUrl ?? 'not configured'}, mirror ${report.mirror}, writer ${report.appendTool || 'auto'}, key ${report.keyStored ? 'stored' : 'missing'}`)
+        }
+        if (value.tombstones) {
+          const report = value.tombstones
+          lines.push(`tombstones: ${report.count} block(s) deleted locally and not importable${report.note ? `; ${report.note}` : ''}`)
+          for (const entry of report.entries.slice(0, 8)) lines.push(`  ${entry.id} (${entry.note})`)
         }
         if (value.health) {
           const report = value.health
@@ -1988,6 +1995,28 @@ function renderSettings(value) {
         }
       }
       if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
+      if (args.action === 'tombstones') {
+        const all = await readTombstones(root)
+        const noteName = args.name.replace(/\.md$/i, '')
+        const entries = Object.entries(all)
+          .filter(([, entry]) => entry.note === noteName || noteName === '')
+          .map(([id, entry]) => ({ id, note: entry.note, hash: entry.hash, at: entry.at }))
+        return {
+          action: 'tombstones',
+          path: `${root}/${noteName}`,
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          status: 'ok',
+          code: entries.length === 0 ? 'no-tombstones' : 'tombstones',
+          retryable: false,
+          nextActions: entries.length === 0 ? ['nothing was deleted locally'] : ['a sync with forgetTombstones:true re-allows importing these blocks for this note'],
+          note: entries.length === 0 ? 'no block is blocked from import' : `${entries.length} block(s) stay out of this note until forgotten`,
+          tombstones: { note: noteName, count: entries.length, entries },
+          remote: null,
+        }
+      }
       if (args.action === 'health') {
         const report = await healthReport(root, config)
         return {
@@ -2075,6 +2104,7 @@ function renderSettings(value) {
           signal: exec.signal,
           fetchImpl: config.fetchImpl,
           dryRun: args.dryRun === true,
+          forgetTombstones: args.forgetTombstones === true,
         })
         if (result.queued > 0 && config.obsidianRetryMinutes > 0) {
           ensureRetryTimer(root, {
@@ -2100,10 +2130,11 @@ function renderSettings(value) {
           nextActions: nextActions(outcome),
           would: plan ?? null,
           refused: result.refused ?? [],
+          tombstoned: result.tombstoned ?? [],
           note: result.dryRun === true && plan !== null
             ? `dry run: would import ${plan.import.length}, append ${plan.append.length}, refuse ${plan.refuse.length}; nothing was written`
             : result.ok
-              ? `imported ${result.imported.length}, appended ${result.appended.length}, ${result.conflicts.length} conflict(s), ${result.queued} queued`
+              ? `imported ${result.imported.length}, appended ${result.appended.length}, ${result.conflicts.length} conflict(s), ${result.queued} queued${result.tombstoned?.length ? `, ${result.tombstoned.length} tombstoned` : ''}`
               : `${result.reason}: ${result.note ?? ''}`,
           remote: result,
         }
@@ -2113,7 +2144,7 @@ function renderSettings(value) {
         const outcome = readStatus(result)
         return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, nextActions: nextActions({ status: 'ok', code: outcome.code }), note: null, remote: null }
       }
-      throw new Error('action must be append, read, sync, queue, health, test or diagnostics')
+      throw new Error('action must be append, read, sync, queue, health, tombstones, test or diagnostics')
     },
   }))
 
