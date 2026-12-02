@@ -2097,6 +2097,7 @@ function renderSettings(value) {
         // here as well would reopen the append-versus-sync window.
         const liveMirror = await liveMirrorSettings(ctx, config)
         const result = await syncNote({
+          signal: exec?.signal,
           config: { ...config, ...liveMirror },
           root,
           noteName: args.name,

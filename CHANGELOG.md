@@ -1,3 +1,9 @@
+## 1.44.0 - 2026-12-02
+
+- **Cancelling a knowledge call cancels the vault request.** `sync`, `mirror`, `read` and `test` now pass the host's `AbortSignal` into every vault request (initialize, read, write, read-back), so a tool call that the host abandons stops waiting on the network instead of finishing the write after the caller moved on. The deadline still applies: the caller's signal and the client timeout are combined with `AbortSignal.any`, so neither removes the other.
+- A signal that is already aborted sends nothing at all; an in-flight abort surfaces as `reason: "aborted"`, never as a successful sync.
+- Tests: `test/vault-signals.mjs` aborts a delayed vault read and asserts the call ends in under 2.5 s with `aborted` (the old code finished successfully after the fake 5 s delay), and that a pre-aborted signal sends zero requests.
+
 ## 1.43.0 - 2026-12-02
 
 - **A block deleted locally cannot come back on its own.** After every successful sync the plugin records the note's block ids and hashes; a later sync notices ids that vanished from the local note, writes them to `<knowledge dir>/.upapi-tombstones.json`, and refuses to import those ids from the vault (`tombstoned` in the result). A repeated sync keeps refusing; `forgetTombstones: true` re-allows the import for that note, and action `tombstones` lists what is blocked without writing.
