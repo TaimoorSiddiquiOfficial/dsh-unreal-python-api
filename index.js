@@ -37,7 +37,7 @@ import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, rende
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
-import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
+import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -48,9 +48,6 @@ import {
 } from './lib/scope.js'
 
 export const name = 'unreal-python-api'
-
-/** The settings namespaces this plugin may have been registered under. */
-const SETTINGS_NAMESPACES = ['dsh-unreal-python-api', 'unreal-python-api']
 
 export const inject = ['tools', 'systemPrompt', 'workingDirectory', 'settings']
 
@@ -326,14 +323,10 @@ function workspaceDirectoryOf(exec) {
  */
 async function liveMirrorSettings(ctx, config) {
   try {
-    const forms = await ctx.settings.describe()
-    const row = forms.find((form) => SETTINGS_NAMESPACES.includes(form.ns))
-    const value = row?.value ?? {}
-    return {
-      obsidianMirror: typeof value.obsidianMirror === 'string' ? value.obsidianMirror : config.obsidianMirror,
-      obsidianAppendTool: typeof value.obsidianAppendTool === 'string' ? value.obsidianAppendTool : config.obsidianAppendTool,
-      obsidianAllowReplace: typeof value.obsidianAllowReplace === 'boolean' ? value.obsidianAllowReplace : config.obsidianAllowReplace,
-    }
+    // Parsing lives in lib/obsidian.js so it is testable without the Host
+    // packages, and so the namespace list cannot drift back into a scope the
+    // helper cannot see.
+    return mirrorSettingsFromRow(await ctx.settings.describe(), config)
   } catch {
     return {
       obsidianMirror: config.obsidianMirror,

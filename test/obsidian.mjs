@@ -14,6 +14,7 @@ import {
 	normalizeAuthHeader,
 	normalizeVaultPath,
 	obsidianSettings,
+	mirrorSettingsFromRow,
 	pickCapabilities,
 	testConnection,
 } from '../lib/obsidian.js'
@@ -177,6 +178,23 @@ assert.equal(unreachable.ok, false)
 assert.equal(unreachable.reachable, false)
 assert.equal(unreachable.reason, 'disconnected')
 console.log('obsidian: an unreachable server is not reported as an auth problem: OK')
+
+// --- the live row parser: the append/sync setting must not fall back silently --
+const boot = { obsidianMirror: 'off', obsidianAppendTool: '', obsidianAllowReplace: false }
+const fromRow = mirrorSettingsFromRow(
+	[{ ns: 'dsh-unreal-python-api', value: { obsidianMirror: 'append', obsidianAppendTool: 'vault_append', obsidianAllowReplace: true } }],
+	boot,
+)
+assert.deepEqual(fromRow, { obsidianMirror: 'append', obsidianAppendTool: 'vault_append', obsidianAllowReplace: true })
+assert.deepEqual(
+	mirrorSettingsFromRow([{ ns: 'unreal-python-api', value: { obsidianMirror: 'readwrite' } }], boot),
+	{ obsidianMirror: 'readwrite', obsidianAppendTool: '', obsidianAllowReplace: false },
+	'the legacy namespace is accepted too, with the boot copy as fallback',
+)
+assert.deepEqual(mirrorSettingsFromRow([], boot), boot, 'a missing row falls back to the boot copy')
+assert.deepEqual(mirrorSettingsFromRow([{ ns: 'other', value: { obsidianMirror: 'append' } }], boot), boot, 'a foreign row is ignored')
+assert.deepEqual(mirrorSettingsFromRow([{ ns: 'dsh-unreal-python-api', value: { obsidianMirror: 7, obsidianAppendTool: null } }], boot), boot, 'wrong-typed values fall back')
+console.log('obsidian: the live mirror row is parsed without the Host packages: OK')
 
 // --- the shared client's handshake contract ----------------------------------
 const flaky = fakeServer({ failFirst: true })
