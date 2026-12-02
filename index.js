@@ -37,6 +37,8 @@ import { createProvenanceTracker } from './lib/provenance.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
+import { healthReport } from './lib/knowledge-health.js'
+import { ensureRetryTimer } from './lib/retry-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
@@ -178,6 +180,13 @@ export const Config = z.object({
     .boolean()
     .default(false)
     .description('Allow sync to use a tool whose description replaces the whole vault note. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; leave this off unless you accept that risk.')
+    .volatile(),
+  obsidianRetryMinutes: z
+    .number()
+    .min(0)
+    .max(1440)
+    .default(0)
+    .description('Minutes between automatic retries of pending blocks for a note that was synced in this session; 0 disables the timer. The timer only exists for a workspace root that has pending records and stops itself when the queue drains.')
     .volatile(),
   obsidianTimeoutMs: z
     .number()
@@ -1332,7 +1341,7 @@ function settingsOps(args) {
     return [
       ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'], ['workspaceScopedStorage'],
       ['obsidianUrl'], ['obsidianApiKey'], ['obsidianAuthHeader'], ['obsidianAuthScheme'],
-      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianAppendTool'], ['obsidianAllowReplace'], ['obsidianTimeoutMs'],
+      ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianAppendTool'], ['obsidianAllowReplace'], ['obsidianRetryMinutes'], ['obsidianTimeoutMs'],
       ['mcpAllowMutations'], ['mcpTimeoutMs'],
     ].map((path) => ({ op: 'unset', path }))
   }
@@ -1371,6 +1380,11 @@ function settingsOps(args) {
     }
     // "append" keeps the legacy marker inside the note; "readwrite" arms action:"sync".
     ops.push({ op: 'set', path: ['obsidianMirror'], value: mode })
+  }
+  if (Number.isInteger(args.obsidianRetryMinutes)) {
+    const minutes = args.obsidianRetryMinutes
+    if (minutes < 0 || minutes > 1440) throw new Error('obsidianRetryMinutes must be 0 to 1440')
+    ops.push(minutes === 0 ? { op: 'unset', path: ['obsidianRetryMinutes'] } : { op: 'set', path: ['obsidianRetryMinutes'], value: minutes })
   }
   if (typeof args.obsidianAppendTool === 'string') {
     const tool = args.obsidianAppendTool.trim()
@@ -1457,6 +1471,7 @@ function renderSettings(value) {
     obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
     obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
     obsidianMirror: { type: 'string', description: 'off, append or readwrite. append mirrors each append into the vault with the legacy marker; readwrite lets sync reconcile the note with its vault twin.' },
+    obsidianRetryMinutes: { type: 'number', description: 'Minutes between automatic retries of pending blocks, 0 to 1440; 0 disables the timer. Read at startup, so a change takes effect after a restart.' },
     obsidianAppendTool: { type: 'string', description: 'Exact name of the vault tool sync writes with. A name the vault offers is trusted; a tool whose own description says it replaces the note is sent the whole note in one call. Empty auto-detects an append-named tool only.' },
     obsidianAllowReplace: { type: 'boolean', description: 'Allow sync to use a whole-note replace tool. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; default false refuses replace tools.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
@@ -1848,13 +1863,14 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read, sync, queue, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      action: { type: 'string', required: true, description: 'append, read, sync, queue, health, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
       name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
       tags: { type: 'array', items: { type: 'string' }, description: 'Tags recorded in the block comment.' },
       source: { type: 'string', description: 'Where the knowledge came from, for example a project path or a symbol name.' },
       dryRun: { type: 'boolean', description: 'Plan a sync without writing anything: the result carries a "would" block with the block ids it would import, append and refuse, and the local note, the vault and the queue stay untouched.' },
+      idempotencyKey: { type: 'string', description: 'Optional key for action "append": repeating the same key returns the first result with duplicate:true instead of appending the block twice. The ledger lives at <notes dir>/.upapi-idempotency.json and keeps the last 200 keys.' },
     },
     output: {
       schema: {
@@ -1876,6 +1892,7 @@ function renderSettings(value) {
           refused: { type: 'json' },
           diagnostics: { type: 'json' },
           queue: { type: 'json' },
+          health: { type: 'json' },
           nextActions: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -1887,6 +1904,11 @@ function renderSettings(value) {
           const report = value.diagnostics
           lines.push(`knowledge: ${report.enabled ? 'enabled' : 'disabled'}, ${report.directory} (${report.exists ? 'exists' : 'missing'}, ${report.writable ? 'writable' : 'not writable'})`)
           lines.push(`remote: ${report.vaultUrl ?? 'not configured'}, mirror ${report.mirror}, writer ${report.appendTool || 'auto'}, key ${report.keyStored ? 'stored' : 'missing'}`)
+        }
+        if (value.health) {
+          const report = value.health
+          lines.push(`health: ${report.pending} pending, ${report.dead} dead, ${report.quarantined} quarantined, ${report.idempotencyEntries} idempotency key(s)`)
+          for (const row of report.notes.slice(0, 5)) lines.push(`  ${row.note}: ${row.pending} pending, ${row.dead} dead${row.due ? `, ${row.due} due` : ''}`)
         }
         if (value.would) lines.push(`would: import ${value.would.import.length}, append ${value.would.append.length}, refuse ${value.would.refuse.length}`)
         if (value.content) lines.push(value.content.slice(0, 2000))
@@ -1966,6 +1988,26 @@ function renderSettings(value) {
         }
       }
       if (!status.enabled) throw new Error('the knowledge layer is disabled: turn on knowledge notes in the plugin settings')
+      if (args.action === 'health') {
+        const report = await healthReport(root, config)
+        return {
+          action: 'health',
+          path: root,
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          status: report.ok ? 'ok' : 'partial',
+          code: report.ok ? 'healthy' : 'pending-blocks',
+          retryable: report.pending > 0,
+          nextActions: report.pending > 0
+            ? ['call action "sync" for each note listed here; the retry timer (obsidianRetryMinutes) is the automatic path']
+            : ['nothing is waiting for the vault'],
+          note: report.note,
+          health: report,
+          remote: null,
+        }
+      }
       if (args.action === 'queue') {
         const notePath = `${root}/${args.name.endsWith('.md') ? args.name : `${args.name}.md`}`
         const queue = await readQueue(queuePath(root, notePath))
@@ -1994,7 +2036,7 @@ function renderSettings(value) {
         // that. Read the live row before deciding whether and where to mirror.
         const liveMirror = await liveMirrorSettings(ctx, config)
         const effectiveConfig = { ...config, ...liveMirror }
-        const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source })
+        const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source, idempotencyKey: args.idempotencyKey })
         const mirrored = effectiveConfig.obsidianMirror === 'append'
           ? await mirrorNote({
               config: effectiveConfig,
@@ -2017,7 +2059,7 @@ function renderSettings(value) {
           code: outcome.code,
           retryable: outcome.retryable,
           nextActions: nextActions(outcome),
-          note: `${result.created ? 'note created' : 'block appended'}${mirrored.ok === true ? ', mirrored' : mirrored.attempted === true ? `, mirror ${mirrored.reason ?? 'failed'}` : ', mirror off'}`,
+          note: `${result.duplicate ? 'replayed from the idempotency ledger, nothing appended' : result.created ? 'note created' : 'block appended'}${mirrored.ok === true ? ', mirrored' : mirrored.attempted === true ? `, mirror ${mirrored.reason ?? 'failed'}` : ', mirror off'}`,
           remote: mirrored,
         }
       }
@@ -2034,6 +2076,14 @@ function renderSettings(value) {
           fetchImpl: config.fetchImpl,
           dryRun: args.dryRun === true,
         })
+        if (result.queued > 0 && config.obsidianRetryMinutes > 0) {
+          ensureRetryTimer(root, {
+            intervalMs: config.obsidianRetryMinutes * 60_000,
+            syncNote,
+            config: { ...config, ...liveMirror },
+            logger: (message) => ctx.logger?.warn?.(message),
+          })
+        }
         const noteName = args.name.endsWith('.md') ? args.name : `${args.name}.md`
         const outcome = syncStatus(result)
         const plan = result.would
@@ -2063,7 +2113,7 @@ function renderSettings(value) {
         const outcome = readStatus(result)
         return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, nextActions: nextActions({ status: 'ok', code: outcome.code }), note: null, remote: null }
       }
-      throw new Error('action must be append, read, sync, queue, test or diagnostics')
+      throw new Error('action must be append, read, sync, queue, health, test or diagnostics')
     },
   }))
 

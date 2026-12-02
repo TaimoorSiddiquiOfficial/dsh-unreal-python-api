@@ -1,3 +1,9 @@
+## 1.42.0 - 2026-12-02
+
+- **Health is a counter, retries have a timer, and appends can be idempotent.** `unreal_knowledge_note action:"health"` reports pending/dead/quarantined records, due notes and the idempotency ledger size without writing anything. `obsidianRetryMinutes` (0-1440, default 0) starts a per-root timer after a sync leaves pending records; the timer retries only due notes and stops itself when the queue drains. Action `append` accepts `idempotencyKey`: the same key replays the first result with `duplicate:true` instead of writing the block twice (ledger keeps 200 keys).
+- Honest limits: the retry timer lives in the plugin process and dies with it; it is read at startup, so a settings change needs a restart; it retries only notes whose queue file already exists, not a note the user never synced in this process.
+- Tests: `test/knowledge-health.mjs` proves one write per key, health counters and due rows, and a timer that retries once then stops.
+
 ## 1.41.1 - 2026-12-02
 
 - **A registry idle timeout no longer reddens the build.** `ubuntu-latest / Node 22` failed 1.41.0 at `npm ci` with `EIDLETIMEOUT` (registry.npmjs.org:443, five minutes idle) while the other three jobs passed. Both workflows now retry the install once; the suites were unchanged and green on the rerun.
