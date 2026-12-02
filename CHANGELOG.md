@@ -1,3 +1,22 @@
+## 1.28.0 - 2026-12-02
+
+- The Epic endpoint is no longer a fixed guess. When the project's
+  `Saved/Config/<platform>/UserSettings.ini` records a `ServerPortNumber` (the
+  editor was launched with `--unreal-mcp-port`), the hub points at that port
+  before its first Epic session; a configured `DSH_UNREAL_EPIC_MCP_URL` still
+  wins, and after the first Epic session a switch is refused (`epic-locked`)
+  instead of stranding a live session. This is the recurring
+  `[epic-shim] forwarding failed: fetch failed` source: a fixed 8000 when the
+  editor used another port.
+- `status` now reports the project the editor has open (read from Monolith's
+  project status) next to the workspace `.uproject`, with `match: true|false|null`
+  and a MISMATCH line. A caller can refuse to touch assets in the wrong project.
+- MCP endpoints carrying credentials in the URL (`user:pass@host`) are refused
+  before the first request; secrets belong in headers, never in a URL that error
+  text copies. Non-http(s) schemes are refused too.
+- Tests: hub suite now covers the credential/scheme guard, one-time Epic URL
+  discovery plus the lock, and project reporting with its source.
+
 ## 1.27.4 - 2026-12-02
 
 - Fixed: `unreal_python_settings action:"metrics"` printed "the profile does not

@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { MCP_INSTRUCTIONS, createMcpHub } from '../lib/mcp-hub.js'
+import { createMcpClient } from '../lib/mcp-client.js'
 
 /**
  * One scripted MCP endpoint.
@@ -67,6 +68,8 @@ async function startServer(options = {}) {
           return answer({ isError: true, content: [{ type: 'text', text: `${name} failed in the fake server` }] })
         }
         if (name === 'list_toolsets') return answer({ content: [{ type: 'text', text: options.toolsets ?? '' }] })
+        if (name === 'project_query') return answer({ content: [{ type: 'text', text: options.projectText ?? '' }] })
+        if (name === 'monolith_status') return answer({ content: [{ type: 'text', text: options.statusText ?? options.projectText ?? '' }] })
         if (name === 'describe_toolset') return answer({ content: [{ type: 'text', text: options.describeText ?? '' }] })
         if (name === 'call_tool') return answer({ content: [{ type: 'text', text: options.callText ?? '' }] })
         return answer({ content: [{ type: 'text', text: `ran ${name}` }] })
@@ -311,6 +314,47 @@ const toolsetsText =
   )
   assert.ok(Date.now() - started < 1000, 'the call returned at the transport deadline')
   await epic.close()
+}
+
+// 16. Credentials in a URL are refused before any request, so a logged error can
+//     never carry them; the operator passes secrets in headers instead.
+{
+  assert.throws(
+    () => createMcpClient({ url: 'http://operator:secret@127.0.0.1:1/mcp', label: 'Epic' }),
+    (error) => error.code === 'invalid-url' && /credentials/.test(error.message),
+  )
+  assert.throws(() => createMcpClient({ url: 'ftp://127.0.0.1:1/mcp' }), (error) => error.code === 'invalid-url')
+  console.log('mcp hub: a URL with credentials or a non-http scheme is refused: OK')
+}
+
+// 17. The Epic endpoint may be discovered after startup, but only before its
+//     first session; changing it afterwards would strand a live session.
+{
+  const first = await startServer({ tools: epicTools })
+  const second = await startServer({ tools: epicTools, toolsets: '- FabToolset: Fab content\n' })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: first.url })
+  assert.equal(hub.setEpicUrl(second.url, 'editor'), true)
+  assert.equal(hub.epicUrl, second.url)
+  const listed = await hub.list('epic')
+  assert.equal(listed.count, 1, 'the discovered endpoint answers')
+  assert.throws(() => hub.setEpicUrl(first.url, 'editor'), (error) => error.code === 'epic-locked')
+  await first.close()
+  await second.close()
+  console.log('mcp hub: the Epic URL can be discovered once, then locks: OK')
+}
+
+// 18. Status reports the editor's project and where the Epic URL came from, so a
+//     caller can refuse to work on the wrong project.
+{
+  const monolith = await startServer({ tools: monolithTools, statusText: JSON.stringify({ project_name: 'TDA' }) })
+  const epic = await startServer({ tools: epicTools })
+  const hub = createMcpHub({ monolithUrl: monolith.url, epicUrl: epic.url })
+  const status = await hub.status()
+  assert.equal(status.project.name, 'TDA')
+  assert.equal(status.servers.find((row) => row.server === 'epic').source, 'configured')
+  await monolith.close()
+  await epic.close()
+  console.log('mcp hub: status carries the open project and the endpoint source: OK')
 }
 
 console.log('MCP HUB OK')

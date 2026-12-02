@@ -341,6 +341,23 @@ safe". The tier (`unreal_python_execute` is development-only), the workspace
 scope, and R3/R4 confirmation remain the actual boundary; keep injected or
 untrusted instructions away from this tool entirely.
 
+### Endpoint discovery and the project the editor has open (1.28.0)
+
+The Epic MCP port is a default, not a promise. When Unreal is launched with
+`--unreal-mcp-port`, it writes `ServerPortNumber` into the project's
+`Saved/Config/<platform>/UserSettings.ini`; the plugin reads that value before
+its first Epic session and points the hub at the recorded port. A configured
+`DSH_UNREAL_EPIC_MCP_URL` always wins, and the hub refuses to move the endpoint
+after an Epic session exists (`epic-locked`) rather than stranding a live one.
+
+`status` also names the project the editor has open (`project_name` from
+Monolith) next to the workspace `.uproject`, as `match: true|false|null` plus a
+MISMATCH line. A caller can therefore refuse to touch assets when the editor is
+on a different project; `null` means one side could not be read, not "match".
+
+Endpoints that carry credentials in their URL are refused before the first
+request, and non-http(s) schemes with them; secrets belong in headers.
+
 ### Deadlines that match the work (1.27.1)
 
 The Monolith client has a quick-call default (15 s in the plugin) so a detached

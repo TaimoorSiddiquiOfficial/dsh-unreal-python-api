@@ -26,7 +26,7 @@ import {
 } from './lib/inventory.js'
 import { readSymbolDoc } from './lib/docs.js'
 import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
-import { detectEngine, readBuildVersion } from './lib/engine.js'
+import { detectEngine, findProjectFile, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { MCP_INSTRUCTIONS, createMcpHub } from './lib/mcp-hub.js'
 import { inspectProject } from './lib/project.js'
@@ -269,6 +269,31 @@ function countSchema() {
 }
 
 /** A string that may be absent in the source data. @returns {object} Value spec. */
+/**
+ * Read `ServerPortNumber` from a project's per-user settings.
+ *
+ * Unreal writes the Epic MCP port there when the editor is launched with
+ * `--unreal-mcp-port`; absent means the editor uses its default (8000).
+ *
+ * @param {string} directory Project directory or any directory inside it.
+ * @returns {number | null}
+ */
+function epicPortFromConfig(directory) {
+  const projectFile = findProjectFile(directory)
+  if (projectFile === null) return null
+  const root = dirname(projectFile)
+  for (const platform of ['WindowsEditor', 'Windows', 'Linux', 'Mac']) {
+    const candidate = join(root, 'Saved', 'Config', platform, 'UserSettings.ini')
+    if (!existsSync(candidate)) continue
+    const match = /^\s*ServerPortNumber\s*=\s*(\d{2,5})\s*$/m.exec(readFileSync(candidate, 'utf8'))
+    if (match !== null) {
+      const port = Number(match[1])
+      if (Number.isInteger(port) && port > 0 && port <= 65535) return port
+    }
+  }
+  return null
+}
+
 function nullableString() {
   return { oneOf: [{ type: 'string' }, { type: 'null' }] }
 }
@@ -455,6 +480,37 @@ export function apply(ctx, config) {
       // fall through to the explicit error below
     }
     throw new Error('directory is required: pass the project directory, or run this tool inside a workspace')
+  }
+
+  /** The workspace directory when there is one, otherwise null (no guessing). */
+  function discoveryDirectory(exec) {
+    try {
+      return projectDirectory({}, exec)
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Point the Epic client at the port the editor is configured to use.
+   *
+   * Port 8000 is the default, not a promise: an editor launched with
+   * `--unreal-mcp-port` writes `ServerPortNumber` into the project's
+   * `Saved/Config/<platform>/UserSettings.ini`, and a fixed 8000 then produces
+   * the recurring `[epic-shim] fetch failed`. The setting is read from disk
+   * because the console command's output only echoes the command.
+   */
+  const epicDiscovery = { at: 0, done: false }
+  async function discoverEpicEndpoint(directory) {
+    const configured = process.env.DSH_UNREAL_EPIC_MCP_URL
+    if (typeof configured === 'string' && configured.trim() !== '') return
+    if (epicDiscovery.done) return
+    if (Date.now() - epicDiscovery.at < 30_000) return
+    epicDiscovery.at = Date.now()
+    const port = typeof directory === 'string' && directory !== '' ? epicPortFromConfig(directory) : null
+    if (port === null) return
+    mcpHub.setEpicUrl(`http://127.0.0.1:${port}/mcp`, 'editor-config')
+    epicDiscovery.done = true
   }
 
   let loaded = null
@@ -1947,6 +2003,7 @@ function renderSettings(value) {
       action: { type: 'string', required: true, description: 'status, list, describe or instructions.' },
       server: { type: 'string', description: 'monolith or epic. Required for list and describe.' },
       name: { type: 'string', description: 'Tool name for monolith, toolset name for epic; required for describe.' },
+      directory: { type: 'string', description: 'Project directory for action "status"; the default is the agent workspace.' },
     },
     output: {
       schema: {
@@ -1956,6 +2013,7 @@ function renderSettings(value) {
           action: { type: 'string' },
           servers: { type: 'json' },
           reachable: { type: 'boolean' },
+          project: { type: 'json' },
           server: nullableString(),
           name: nullableString(),
           kind: nullableString(),
@@ -1973,6 +2031,18 @@ function renderSettings(value) {
             lines.push(`${row.reachable ? 'up' : 'down'} ${row.server} ${row.url} — ${row.reachable ? `${row.tools} tool(s)` : row.note}`)
           }
           if (lines.length === 0) lines.push('no MCP endpoint answered')
+          if (value.project) {
+            const project = value.project
+            if (project.expected === null && project.actual === null) {
+              lines.push('project: could not read the workspace project or the editor project')
+            } else if (project.match === true) {
+              lines.push(`project: ${project.actual} (matches the workspace)`)
+            } else if (project.match === false) {
+              lines.push(`project: MISMATCH — the editor has ${project.actual ?? 'an unreadable project'} open, the workspace is ${project.expected ?? 'unknown'}`)
+            } else {
+              lines.push(`project: workspace ${project.expected ?? 'unknown'}, editor ${project.actual ?? 'unknown'}`)
+            }
+          }
           return [{ type: 'text', text: lines.join('\n') }]
         }
         if (value.action === 'instructions') return [{ type: 'text', text: value.text ?? '' }]
@@ -1988,20 +2058,43 @@ function renderSettings(value) {
       },
     },
     timeoutMs: 20_000,
-    async execute(args) {
+    async execute(args, exec) {
       if (args.action === 'instructions') {
-        return { action: 'instructions', servers: null, reachable: false, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: MCP_INSTRUCTIONS, note: null }
+        return { action: 'instructions', servers: null, reachable: false, project: null, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: MCP_INSTRUCTIONS, note: null }
       }
       if (args.action === 'status') {
+        let directory = null
+        try {
+          directory = projectDirectory(args, exec)
+        } catch {
+          directory = null
+        }
+        await discoverEpicEndpoint(directory)
         const status = await mcpHub.status()
-        return { action: 'status', servers: status.servers, reachable: status.reachable, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
+        let expected = null
+        try {
+          const file = directory === null ? null : findProjectFile(directory)
+          if (file !== null) expected = (file.replace(/\\/g, '/').split('/').pop() ?? '').replace(/\.uproject$/i, '')
+        } catch {
+          expected = null
+        }
+        const actual = typeof status.project?.name === 'string' ? status.project.name : null
+        const project = {
+          expected,
+          actual,
+          match: expected !== null && actual !== null ? expected.toLowerCase() === actual.toLowerCase() : null,
+          note: status.project?.note ?? '',
+        }
+        return { action: 'status', servers: status.servers, reachable: status.reachable, project, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
       }
       if (args.action === 'list') {
+        await discoverEpicEndpoint(discoveryDirectory(exec))
         const listed = await mcpHub.list(String(args.server ?? ''))
         return {
           action: 'list',
           servers: null,
           reachable: true,
+          project: null,
           server: listed.server,
           name: null,
           kind: listed.kind,
@@ -2013,11 +2106,13 @@ function renderSettings(value) {
         }
       }
       if (args.action === 'describe') {
+        await discoverEpicEndpoint(discoveryDirectory(exec))
         const described = await mcpHub.describe(String(args.server ?? ''), String(args.name ?? ''))
         return {
           action: 'describe',
           servers: null,
           reachable: true,
+          project: null,
           server: described.server,
           name: described.name,
           kind: null,
@@ -2084,6 +2179,7 @@ function renderSettings(value) {
       }
       let result
       try {
+        if (String(args.server ?? '') === 'epic') await discoverEpicEndpoint(discoveryDirectory(exec))
         result = await mcpHub.call(String(args.server ?? ''), String(args.tool ?? ''), parsed, {
         toolset: typeof args.toolset === 'string' ? args.toolset : undefined,
         toolName: typeof args.tool === 'string' ? args.tool : undefined,
