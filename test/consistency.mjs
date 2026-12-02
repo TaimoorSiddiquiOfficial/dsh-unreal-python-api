@@ -52,7 +52,11 @@ const developmentTools = codeTier('Development')
 assert.equal(generalTools.length + developmentTools.length, new Set(registered).size, 'every registered tool belongs to exactly one tier')
 assert.deepEqual(documentedTier('General'), generalTools, 'docs/DETAIL.md general tier must list exactly the registerGeneral tools')
 assert.deepEqual(documentedTier('Development'), developmentTools, 'docs/DETAIL.md development tier must list exactly the registerDevelopment tools')
-assert.deepEqual(developmentTools, ['unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'], 'the gated set is the write path plus its own setting')
+assert.deepEqual(
+  developmentTools,
+  ['unreal_mcp_call', 'unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'],
+  'the gated set is the write path, the gateway call, and its own setting',
+)
 
 // 5. The package ships what the release checklist says it ships.
 const files = pkg.files ?? []

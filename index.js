@@ -28,6 +28,7 @@ import { readSymbolDoc } from './lib/docs.js'
 import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
 import { detectEngine, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
+import { MCP_INSTRUCTIONS, createMcpHub } from './lib/mcp-hub.js'
 import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
@@ -408,6 +409,16 @@ export function apply(ctx, config) {
     timeoutMs: Math.min(fetchTimeoutMs, 15_000),
     clientName: 'dsh-unreal-python-api',
     telemetry,
+  })
+
+  // Both editor MCP endpoints behind one plugin interface (1.25.0). The
+  // Monolith URL follows the existing setting; the Epic endpoint can be moved
+  // with DSH_UNREAL_EPIC_MCP_URL for a machine whose editor uses another port.
+  const mcpHub = createMcpHub({
+    monolithUrl,
+    epicUrl: process.env.DSH_UNREAL_EPIC_MCP_URL,
+    timeoutMs: Math.min(fetchTimeoutMs, 15_000),
+    fetchImpl: config.fetchImpl,
   })
 
   /**
@@ -1840,14 +1851,156 @@ function renderSettings(value) {
     },
   }))
 
+  registerGeneral(defineTool({
+    name: 'unreal_mcp',
+    description:
+      'Reach both Unreal editor MCP servers from this plugin: Monolith on 9316 (32 namespace tools such as blueprint_query and editor_query) and Epic\'s official ModelContextProtocol server on 8000 (three meta-tools: list_toolsets, describe_toolset, call_tool). Actions: status reports both endpoints without failing when one is closed; list returns Monolith tool names or Epic toolsets; describe reads one tool schema or one toolset description; instructions returns the routing and safety rules an agent should follow before calling either server. Calling a tool is the separate gated tool unreal_mcp_call.',
+    parameters: {
+      action: { type: 'string', required: true, description: 'status, list, describe or instructions.' },
+      server: { type: 'string', description: 'monolith or epic. Required for list and describe.' },
+      name: { type: 'string', description: 'Tool name for monolith, toolset name for epic; required for describe.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          action: { type: 'string' },
+          servers: { type: 'json' },
+          reachable: { type: 'boolean' },
+          server: nullableString(),
+          kind: nullableString(),
+          count: { type: 'integer' },
+          tools: { type: 'json' },
+          toolsets: { type: 'json' },
+          text: nullableString(),
+          note: nullableString(),
+        },
+      },
+      render: (_args, value) => {
+        const lines = []
+        if (value.action === 'status') {
+          for (const row of Array.isArray(value.servers) ? value.servers : []) {
+            lines.push(`${row.reachable ? 'up' : 'down'} ${row.server} ${row.url} — ${row.reachable ? `${row.tools} tool(s)` : row.note}`)
+          }
+          if (lines.length === 0) lines.push('no MCP endpoint answered')
+          return [{ type: 'text', text: lines.join('\n') }]
+        }
+        if (value.action === 'instructions') return [{ type: 'text', text: value.text ?? '' }]
+        if (value.action === 'list') {
+          lines.push(`${value.server}: ${value.count} ${value.kind ?? 'item(s)'} from ${value.count === 0 ? 'an empty answer' : 'the server'}`)
+          for (const row of Array.isArray(value.tools) ? value.tools : []) lines.push(`- ${row.name}: ${row.description}`)
+          for (const row of Array.isArray(value.toolsets) ? value.toolsets : []) lines.push(`- ${row.name}: ${row.description}`)
+          return [{ type: 'text', text: lines.join('\n') }]
+        }
+        lines.push(`${value.server}/${value.name ?? ''}`)
+        if (value.text) lines.push(value.text)
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    timeoutMs: 20_000,
+    async execute(args) {
+      if (args.action === 'instructions') {
+        return { action: 'instructions', servers: null, reachable: false, server: null, kind: null, count: 0, tools: null, toolsets: null, text: MCP_INSTRUCTIONS, note: null }
+      }
+      if (args.action === 'status') {
+        const status = await mcpHub.status()
+        return { action: 'status', servers: status.servers, reachable: status.reachable, server: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
+      }
+      if (args.action === 'list') {
+        const listed = await mcpHub.list(String(args.server ?? ''))
+        return {
+          action: 'list',
+          servers: null,
+          reachable: true,
+          server: listed.server,
+          kind: listed.kind,
+          count: listed.count,
+          tools: listed.tools ?? null,
+          toolsets: listed.toolsets ?? null,
+          text: listed.text,
+          note: null,
+        }
+      }
+      if (args.action === 'describe') {
+        const described = await mcpHub.describe(String(args.server ?? ''), String(args.name ?? ''))
+        return {
+          action: 'describe',
+          servers: null,
+          reachable: true,
+          server: described.server,
+          kind: null,
+          count: 0,
+          tools: null,
+          toolsets: null,
+          text:
+            described.inputSchema === undefined || described.inputSchema === null
+              ? described.text
+              : `${described.text}\n\n${JSON.stringify(described.inputSchema, null, 2)}`,
+          note: null,
+        }
+      }
+      throw new Error('action must be status, list, describe or instructions')
+    },
+  }))
+
+  registerDevelopment(defineTool({
+    name: 'unreal_mcp_call',
+    description:
+      'Call one tool on an Unreal editor MCP server through this plugin. Monolith calls name the tool (for example editor_query) and pass its own arguments. Epic official calls need the toolset and the tool name from the action "list" output, and pass the tool\'s arguments as a JSON object, because Epic exposes only the call_tool dispatcher. A call is never replayed after the server says the session expired: retry deliberately, since the editor may already have run it.',
+    parameters: {
+      server: { type: 'string', required: true, description: 'monolith or epic.' },
+      tool: { type: 'string', required: true, description: 'Monolith tool name, or the Epic tool name (with toolset).' },
+      toolset: { type: 'string', description: 'Epic only: the toolset name exactly as the list action reported it.' },
+      arguments: { type: 'string', description: 'Optional tool arguments as a JSON object, for example {"action":"get_viewport_info"}.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          server: { type: 'string' },
+          tool: { type: 'string' },
+          toolset: nullableString(),
+          text: { type: 'string' },
+          result: { type: 'json' },
+          note: nullableString(),
+        },
+      },
+      render: (_args, value) => {
+        const head = value.toolset ? `${value.server}/${value.toolset}.${value.tool}` : `${value.server}/${value.tool}`
+        return [{ type: 'text', text: value.text === '' ? `${head}: the tool returned no text` : `${head}\n${value.text}` }]
+      },
+    },
+    timeoutMs: 60_000,
+    async execute(args, exec) {
+      let parsed = {}
+      if (typeof args.arguments === 'string' && args.arguments.trim() !== '') {
+        try {
+          parsed = JSON.parse(args.arguments)
+        } catch {
+          throw new Error('arguments must be a JSON object, for example {"action":"get_viewport_info"}')
+        }
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('arguments must be a JSON object')
+        }
+      }
+      return mcpHub.call(String(args.server ?? ''), String(args.tool ?? ''), parsed, {
+        toolset: typeof args.toolset === 'string' ? args.toolset : undefined,
+        toolName: typeof args.tool === 'string' ? args.tool : undefined,
+        signal: exec.signal,
+      })
+    },
+  }))
+
 if (config.promptSection) {
   ctx.systemPrompt.section({
     name: 'plugin:unreal-python-api',
     order: 350,
     text:
       scope.scope === 'anywhere' && scope.exclude.length === 0
-        ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_python_execute runs Python in the editor under a risk class R0-R4 (R3/R4 need an explicit confirm and every class above R1 needs an expect expression), unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, unreal_project_scout reads the live project index (type, stats, search, references to depth 3, audit), unreal_runtime_capabilities asks the running editor which Python symbols actually exist there, unreal_python_settings reads or changes this plugin's own settings row, and unreal_knowledge_note appends a dated block to the configured notes folder. Documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
-        : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect, unreal_project_scout, unreal_runtime_capabilities and unreal_knowledge_note are available here; unreal_python_tool_builder, unreal_python_execute and unreal_python_settings are admitted only inside ${describeScope(scope)}, so they are absent when you work elsewhere (the plugin card edits the settings row with no gate). unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
+        ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_python_execute runs Python in the editor under a risk class R0-R4 (R3/R4 need an explicit confirm and every class above R1 needs an expect expression), unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, unreal_project_scout reads the live project index (type, stats, search, references to depth 3, audit), unreal_runtime_capabilities asks the running editor which Python symbols actually exist there, unreal_python_settings reads or changes this plugin's own settings row, and unreal_knowledge_note appends a dated block to the configured notes folder. unreal_mcp reads the editor MCP gateway built into this plugin (Monolith on 9316 and Epic's official server on 8000 — status, tool and toolset lists, one schema, or the routing instructions), and unreal_mcp_call performs one call on either server, so editor actions no longer need a separate MCP row. Documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
+        : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect, unreal_project_scout, unreal_runtime_capabilities, unreal_knowledge_note and unreal_mcp are available here; unreal_python_tool_builder, unreal_python_execute, unreal_python_settings and unreal_mcp_call are admitted only inside ${describeScope(scope)}, so they are absent when you work elsewhere (the plugin card edits the settings row with no gate). unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
   })
   }
 }

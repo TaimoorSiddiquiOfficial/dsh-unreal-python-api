@@ -1,3 +1,26 @@
+## 1.25.0 - 2026-12-02
+
+- Added: the editor MCP gateway is built into the plugin. `unreal_mcp` reports
+  both endpoints (status), lists Monolith's 32 namespaced tools or Epic
+  official's toolsets, returns one tool schema or toolset description, and
+  serves the routing/safety instructions. `unreal_mcp_call` performs one call
+  on either server; Epic calls are wrapped as `call_tool {toolset_name,
+  tool_name, arguments}` because that is the only tool Epic exposes. Epic lists
+  tools as `<toolset>.<tool>`, so a fully-qualified name is accepted and the
+  gateway strips the toolset prefix before calling (live-verified).
+- A profile no longer needs `mcp` rows for Monolith or Epic's
+  ModelContextProtocol server: the plugin opens both HTTP connections itself
+  (`lib/mcp-hub.js`), sharing `lib/mcp-client.js` with the Obsidian path.
+  `DSH_UNREAL_EPIC_MCP_URL` overrides the Epic endpoint.
+- A call is never replayed after `session-expired`; the editor may already have
+  run it. A closed editor is reported by `status`, never thrown as an error.
+- `unreal_mcp` is general-tier, `unreal_mcp_call` is development-tier, so the
+  write path keeps the same workspace gate as `unreal_python_execute`.
+- Tests: new `test/mcp-hub.mjs` (11 blocks) covers status up/down without
+  throwing, both list shapes, both describe paths, both call shapes, the
+  missing-toolset refusal, the no-replay rule and unknown servers. README and
+  DETAIL describe the gateway; consistency checks include the new tools.
+
 ## 1.24.10 - 2026-12-02
 
 - Fixed: the append action reads the mirror settings from the live row, not the

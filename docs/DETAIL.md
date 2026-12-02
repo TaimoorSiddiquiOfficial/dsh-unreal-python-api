@@ -76,12 +76,39 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### The editor MCP gateway (1.25.0)
+
+Two editor MCP servers are reached by the plugin itself rather than by profile
+rows: Monolith at `http://127.0.0.1:9316/mcp` and Epic's official
+ModelContextProtocol server at `http://127.0.0.1:8000/mcp`. DSH registers tools
+statically at plugin start, so the gateway is two tools instead of one registered
+tool per remote action: `unreal_mcp` (status, list, describe, instructions) and
+`unreal_mcp_call` (one call). `lib/mcp-hub.js` owns both clients and shares
+`lib/mcp-client.js` with the Obsidian path.
+
+- `status` asks each server for `tools/list` and reports `{server, label, url,
+  reachable, tools, note}`; an unreachable editor is reported, never thrown.
+- `list` on Monolith returns the 32 namespaced tools with one-line descriptions.
+  Epic's server exposes only `list_toolsets`/`describe_toolset`/`call_tool`, so
+  its list is parsed from `list_toolsets` text into name+description rows.
+- `describe` returns one Monolith `inputSchema`, or forwards `describe_toolset`.
+- `call` forwards a Monolith tool unchanged; an Epic call is wrapped as
+  `call_tool {toolset_name, tool_name, arguments}` and refuses without a toolset.
+  Epic lists a tool as `<toolset>.<tool>`, but `call_tool` resolves the short
+  name, so a fully-qualified name is reduced to its last segment.
+- A `tools/call` is never replayed after `session-expired`: the editor may have
+  run it, so the caller retries deliberately.
+
+`DSH_UNREAL_EPIC_MCP_URL` points the Epic side at another endpoint. Epic's server
+is started per editor session with `ModelContextProtocol.StartServer 8000`; the
+gateway never starts processes. `ue-mcp` is stdio and intentionally stays outside.
+
 ### Scope gate
 
 The tools form two tiers, and `scope` gates only the second one.
 
-General tier: `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`.
-Development tier: `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`.
+General tier: `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`, `unreal_mcp`.
+Development tier: `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`, `unreal_mcp_call`.
 
 The general tier registers unconditionally and stays available in every workspace. The
 development tier writes or reverses project state, so it is what `scope` and `exclude`

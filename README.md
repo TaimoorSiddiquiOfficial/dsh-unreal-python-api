@@ -23,6 +23,8 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), read one note back, or `test` a self-hosted Obsidian MCP server. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 | `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`, `workspaceScopedStorage`) with one revision-fenced write, or report that the profile exposes no form. |
+| `unreal_mcp` | The built-in editor MCP gateway. `status` reports Monolith (9316) and Epic's official ModelContextProtocol server (8000) without failing when one is closed, `list` returns Monolith's 32 tool names or Epic's toolset list, `describe` returns one Monolith tool schema or one Epic toolset, and `instructions` returns the routing and safety rules. |
+| `unreal_mcp_call` | Call one tool through the gateway: a Monolith tool by name, or an Epic official tool by `toolset` + `tool`. Arguments are a JSON object; a call is never replayed after a session expiry, because the editor may already have run it. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
 the published API instead of guessing names. Symbols that are not in the inventory
@@ -66,6 +68,26 @@ Do not expect:
 - **Version independence.** The inventory version follows Epic's published
   documentation for the URL in `docBaseUrl`; check it matches your engine when
   that matters.
+
+## Editor MCP gateway
+
+The editor tools are built in: the plugin talks to **Monolith** on
+`http://127.0.0.1:9316/mcp` and to **Epic's official ModelContextProtocol
+server** on `http://127.0.0.1:8000/mcp` itself, so a profile needs no
+`mcp` rows for either one.
+
+- `unreal_mcp action: "status"` reports both endpoints; a closed editor is a
+  state, never an error.
+- `unreal_mcp action: "list"` shows Monolith's 32 namespaced tools, or Epic's
+  toolsets (`list_toolsets`).
+- `unreal_mcp action: "instructions"` returns the routing and safety rules.
+- `unreal_mcp_call` performs one call. Epic exposes only `call_tool`, so its
+  calls need `toolset` and `tool` exactly as `list` reported them.
+
+Epic's server must be started once per editor session with
+`ModelContextProtocol.StartServer 8000` (the plugin does not start servers, and
+`DSH_UNREAL_EPIC_MCP_URL` points the gateway at another endpoint). `ue-mcp` is
+a separate stdio server and stays outside this gateway.
 
 ## Install
 
@@ -184,8 +206,8 @@ One profile install serves every workspace, so the tools come in two tiers:
 
 | Tier | Tools | Offered |
 |---|---|---|
-| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note` | every workspace, always |
-| development | `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings` | only where `scope` admits the workspace and `exclude` does not reject it |
+| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`, `unreal_mcp` | every workspace, always |
+| development | `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`, `unreal_mcp_call` | only where `scope` admits the workspace and `exclude` does not reject it |
 
 `unreal_python_settings` sits in the development tier on purpose: the settings that
 decide where the tier applies must not be changeable from a workspace where the

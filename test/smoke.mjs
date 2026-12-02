@@ -717,7 +717,7 @@ function fakeContext(directoryOf) {
 
 const openContext = fakeContext(() => PROJECT)
 plugin.apply(openContext, plugin.Config({}))
-assert.equal(openContext.registered.length, 11, 'default scope registers eleven tools')
+assert.equal(openContext.registered.length, 13, 'default scope registers thirteen tools')
 const registeredNames = openContext.registered.map((entry) => entry.definition.name)
 for (const expected of [
   'unreal_python_tools_list',
@@ -730,6 +730,8 @@ for (const expected of [
   'unreal_python_settings',
   'unreal_project_scout',
   'unreal_knowledge_note',
+  'unreal_mcp',
+  'unreal_mcp_call',
 ]) {
   assert.ok(registeredNames.includes(expected), `${expected} is registered`)
 }
@@ -738,10 +740,10 @@ assert.equal(openContext.sections.length, 1, 'default scope registers one prompt
 
 const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(PROJECT, 'Source') : 'D:\\elsewhere'))
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [PROJECT] }))
-assert.equal(scopedContext.registered.length, 11, 'a scoped install still registers eleven tools')
+assert.equal(scopedContext.registered.length, 13, 'a scoped install still registers thirteen tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
-assert.equal(gated.length, 3, 'only the development tier is gated')
-assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'], 'every development tool is gated')
+assert.equal(gated.length, 4, 'only the development tier is gated')
+assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_mcp_call', 'unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'], 'every development tool is gated')
 const general = scopedContext.registered
   .filter((entry) => entry.options.when === undefined)
   .map((entry) => entry.definition.name)
@@ -751,6 +753,7 @@ assert.deepEqual(
   [
     'unreal_engine_detect',
     'unreal_knowledge_note',
+    'unreal_mcp',
     'unreal_project_inspect',
     'unreal_project_scout',
     'unreal_python_search',
@@ -770,7 +773,7 @@ console.log('apply(): general tier always on, development tier scoped: OK')
 const excludedContext = fakeContext((session) => (session.id === 'inside' ? join(PROJECT, 'Source') : 'D:\\HOPRELAY'))
 plugin.apply(excludedContext, plugin.Config({ scope: 'anywhere', exclude: ['D:\\HOPRELAY'] }))
 const excludedGated = excludedContext.registered.filter((entry) => typeof entry.options.when === 'function')
-assert.equal(excludedGated.length, 3, 'exclude alone gates the development tier')
+assert.equal(excludedGated.length, 4, 'exclude alone gates the development tier')
 const excludedCondition = excludedGated[0].options.when
 assert.equal(await excludedCondition({ agent: { session: { id: 'inside' } } }), true, 'exclude still admits another workspace')
 assert.equal(await excludedCondition({ agent: { session: { id: 'outside' } } }), false, 'exclude rejects the excluded workspace')
