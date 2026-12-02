@@ -1,3 +1,26 @@
+## 1.27.0 - 2026-12-02
+
+- Security: three ways around the R0-R4 classifier are closed. Console commands
+  (`execute_console_command`, e.g. `SaveAll` or `QUIT_EDITOR`) are now R4:
+  their string argument cannot be read, so they are never treated as reads.
+  Dynamic lookup on the Unreal namespace (`getattr`/`setattr`/`vars` of
+  `unreal` or `type(unreal.*)`, and `__dict__[...]`) is R4, because a
+  runtime-assembled name can reach any mutator. A mutator referenced without a
+  direct call (`f = type(X).save_asset`, `X.save_asset.__call__`,
+  `functools.partial(X.save_asset)`) is still named, so `save_*`/`import_*`/
+  `move_*`/`copy_*`/`duplicate_*`/`rename_*`/`create_*` references are R3 and
+  `delete_*`/`destroy_*` references are R4.
+- Fixed: `save_directory(...)` had been raised to R4 by the new bare-name rule;
+  the class split keeps persisting calls at R3.
+- Tests: the execution block in `test/smoke.mjs` now covers the console,
+  dynamic lookup, `__dict__`, partial, `__call__` and type-held function shapes,
+  and still asserts that ordinary reads stay R0.
+- Honest limit: the ladder remains a lexical scan, not a Python sandbox. It
+  cannot see every computed callable (for example
+  `operator.attrgetter("save" + "_asset")(type(unreal.EditorAssetLibrary))`
+  still reads R0), so R0 is not proof that code is harmless; the tool's scope,
+  tier and confirmation gates remain the real boundary.
+
 ## 1.26.0 - 2026-12-02
 
 - Security: the gateway now enforces the plugin's safety boundary instead of

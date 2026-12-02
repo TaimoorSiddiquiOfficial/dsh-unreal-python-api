@@ -316,6 +316,31 @@ Until a crash is reproduced with and without `unreal_python_execute`, treat the
 tool as a possible trigger, keep the code short, and prefer `risk: R0` with an
 `expect` so a failing call cannot be mistaken for success.
 
+### What the ladder can and cannot see (1.27.0)
+
+The classifier in `lib/execute.js` is a lexical scan over the code and its
+`expect`. Three shapes used to read R0 and now do not:
+
+- **Console commands** (`unreal.SystemLibrary.execute_console_command(...)`) are
+  R4. The command is a string argument, so `SaveAll` and `QUIT_EDITOR` look the
+  same to the scanner; treating the call as a read was the bug.
+- **Dynamic Unreal lookup** — `getattr`/`setattr`/`vars` on `unreal` or on
+  `type(unreal.*)`, and `__dict__[...]` — is R4. A name assembled at runtime
+  (`"save" + "_asset"`) is not visible to a name scan, so the lookup itself is
+  the risk.
+- **A mutator without a call parenthesis** — a partial, `__call__`, a
+  comprehension or a function held from a type — still carries the name, so
+  `save_*`/`import_*`/`move_*`/`copy_*`/`duplicate_*`/`rename_*`/`create_*`
+  references are R3 and `delete_*`/`destroy_*` references are R4. The class is
+  often higher than the reference needs; that is deliberate.
+
+This is not a sandbox. Python can still build a callable the scan cannot see:
+`operator.attrgetter("save" + "_asset")(type(unreal.EditorAssetLibrary))` reads
+R0 today. R0 therefore means "the visible code names no mutation", not "this is
+safe". The tier (`unreal_python_execute` is development-only), the workspace
+scope, and R3/R4 confirmation remain the actual boundary; keep injected or
+untrusted instructions away from this tool entirely.
+
 ### Auditing asset references (1.14.0)
 
 `unreal_project_scout` with `action: "audit"` returns, per asset:

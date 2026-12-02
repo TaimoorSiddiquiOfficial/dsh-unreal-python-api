@@ -962,6 +962,13 @@ console.log('settings tool: show + revision-fenced set: OK')
     'os.unlink("/tmp/x")',
     'shutil.move("a", "b")',
     'subprocess.run(["rm", "-rf", "x"])',
+    // 1.27.0: the console and dynamic Unreal lookup are back doors around the
+    // named-call patterns (external review, 2026-12-02).
+    "unreal.SystemLibrary.execute_console_command(None, 'SaveAll')",
+    "unreal.SystemLibrary.execute_console_command(None, 'QUIT_EDITOR')",
+    "name = 'save' + '_asset'\ngetattr(unreal.EditorAssetLibrary, name)('/Game/X')",
+    "getattr(unreal, 'System' + 'Library')",
+    "unreal.EditorAssetLibrary.__dict__['save_asset']('/Game/X')",
   ]
   for (const code of destructive) {
     assert.equal(inferRisk(code), 'R4', `${code} is destructive, not R0`)
@@ -969,6 +976,14 @@ console.log('settings tool: show + revision-fenced set: OK')
   const persisting = [
     "unreal.EditorAssetLibrary.save_directory('/Game/X', true)",
     'open("notes.txt", "a").write("x")',
+    // A persisting mutator referenced without a direct call is still R3, so a
+    // save cannot ride in as R0 through a partial, __call__ or a type-held name.
+    `f = type(unreal.EditorAssetLibrary).save_asset
+f(unreal.EditorAssetLibrary, "/Game/X")`,
+    'unreal.EditorAssetLibrary.save_asset.__call__(unreal.EditorAssetLibrary, "/Game/X")',
+    `import functools
+f = functools.partial(unreal.EditorAssetLibrary.save_asset)
+f("/Game/X")`,
   ]
   for (const code of persisting) {
     assert.equal(inferRisk(code), 'R3', `${code} persists state, not R0`)
