@@ -1,3 +1,30 @@
+## 1.26.0 - 2026-12-02
+
+- Security: the gateway now enforces the plugin's safety boundary instead of
+  forwarding every name it is given. Monolith calls must be on the same
+  read-only allowlist as `lib/monolith.js` (`READ_ONLY_TOOLS` +
+  `READ_ONLY_ACTIONS`), and `editor_query.run_python` is never forwarded —
+  Python execution stays in `unreal_python_execute`, which enforces R0-R4,
+  confirmation and verification. Epic calls must start with a read verb and
+  contain no mutation verb; everything else is refused. The rules live in
+  `lib/mcp-policy.js`.
+- Added: `mcpAllowMutations` (default false) is the explicit opt-in for
+  mutating gateway calls. It never unblocks Python. The card in the settings
+  page carries the same switch and a visible risk warning, so the opt-in is not
+  tool-only.
+- Added: `mcpTimeoutMs` (default 60000, 5000-110000) is the gateway transport
+  deadline. The tool waits 120 seconds, so the configured deadline is reported
+  before the tool gives up; the old code silently capped transport at 15
+  seconds while advertising 60.
+- Fixed: an Epic metadata call that returned `isError:true` was parsed as an
+  empty toolset list and reported as reachable. Metadata and every dispatched
+  call now fail closed with `tool-error`.
+- Tests: `test/mcp-hub.mjs` gained five blocks — Python refused with zero
+  tool calls, mutating Monolith refused by default and allowed only on opt-in
+  (Python still refused), Epic mutation refused by default with a read call
+  allowed, `isError` metadata reported as `tool-error`, and a slow call cut off
+  at the configured deadline.
+
 ## 1.25.2 - 2026-12-02
 
 - Fixed: `describe` on Epic printed an empty name (`epic/`) because the tool

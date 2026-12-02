@@ -21,6 +21,8 @@ import { MCP_INSTRUCTIONS, createMcpHub } from '../lib/mcp-hub.js'
  *   toolsets?: string,
  *   describeText?: string,
  *   callText?: string,
+ *   errorName?: string,
+ *   delayMs?: number,
  *   invalidateCalls?: boolean,
  *   missingSessionHeader?: boolean,
  *   calls?: Array<{ method: string, params: unknown }>,
@@ -39,6 +41,7 @@ async function startServer(options = {}) {
     request.on('data', (chunk) => (raw += chunk))
     request.on('end', () => {
       const message = JSON.parse(raw || '{}')
+      const handle = () => {
       calls.push({ method: message.method, params: message.params })
       const answer = (result) => {
         const headers = { 'content-type': 'application/json' }
@@ -60,6 +63,9 @@ async function startServer(options = {}) {
           return response.end('Unknown session id; client should reinitialize')
         }
         const name = message.params?.name
+        if (options.errorName === name) {
+          return answer({ isError: true, content: [{ type: 'text', text: `${name} failed in the fake server` }] })
+        }
         if (name === 'list_toolsets') return answer({ content: [{ type: 'text', text: options.toolsets ?? '' }] })
         if (name === 'describe_toolset') return answer({ content: [{ type: 'text', text: options.describeText ?? '' }] })
         if (name === 'call_tool') return answer({ content: [{ type: 'text', text: options.callText ?? '' }] })
@@ -67,6 +73,12 @@ async function startServer(options = {}) {
       }
       response.writeHead(404)
       response.end()
+      }
+      if (options.delayMs !== undefined && message.method === 'tools/call') {
+        setTimeout(handle, options.delayMs)
+      } else {
+        handle()
+      }
     })
   })
   // Undici refuses the WHATWG "bad ports" (2049, 6665-6669, 10080, ...); an
@@ -174,7 +186,7 @@ const toolsetsText =
 // 7. An Epic call needs toolset + toolName and wraps them in call_tool.
 {
   const epic = await startServer({ tools: epicTools, callText: '{"ok":true}' })
-  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, allowMutations: true })
   await assert.rejects(() => hub.call('epic', 'AddItem', {}), (error) => error.code === 'arguments')
   const result = await hub.call('epic', 'NP_MCPToolset.InventoryToolset.AddItem', { RowName: 'Sword' }, { toolset: 'NP_MCPToolset.InventoryToolset', toolName: 'NP_MCPToolset.InventoryToolset.AddItem' })
   assert.equal(result.text, '{"ok":true}')
@@ -190,7 +202,7 @@ const toolsetsText =
 // 8. A lost session is reported as session-expired and the call is not repeated.
 {
   const epic = await startServer({ tools: epicTools, invalidateCalls: true })
-  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, allowMutations: true })
   await assert.rejects(
     () => hub.call('epic', 'AddItem', {}, { toolset: 'NP_MCPToolset.InventoryToolset', toolName: 'AddItem' }),
     (error) => error.code === 'session-expired',
@@ -221,6 +233,84 @@ const toolsetsText =
   assert.match(MCP_INSTRUCTIONS, /Epic official 8000/)
   assert.match(MCP_INSTRUCTIONS, /never replayed/)
   assert.match(MCP_INSTRUCTIONS, /ue-mcp.*outside this gateway/)
+}
+
+
+// 11. The gateway refuses Python execution and sends nothing.
+{
+  const monolith = await startServer({ tools: monolithTools })
+  const hub = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp' })
+  await assert.rejects(
+    () => hub.call('monolith', 'editor_query', { action: 'run_python', code: 'print(1)' }),
+    (error) => error.code === 'refused' && /unreal_python_execute/.test(error.message),
+  )
+  assert.equal(monolith.calls.filter((call) => call.method === 'tools/call').length, 0)
+  await monolith.close()
+}
+
+// 12. Mutating Monolith tools are refused by default and allowed only on opt-in.
+{
+  const monolith = await startServer({ tools: monolithTools })
+  const hub = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp' })
+  await assert.rejects(
+    () => hub.call('monolith', 'blueprint_query', { action: 'get_graph_data' }),
+    (error) => error.code === 'refused' && /read-only allowlist/.test(error.message),
+  )
+  await assert.rejects(
+    () => hub.call('monolith', 'editor_query', { action: 'save_packages' }),
+    (error) => error.code === 'refused',
+  )
+  assert.equal(monolith.calls.filter((call) => call.method === 'tools/call').length, 0)
+  const open = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp', allowMutations: true })
+  const result = await open.call('monolith', 'blueprint_query', { action: 'get_graph_data' })
+  assert.match(result.text, /ran blueprint_query/)
+  await assert.rejects(
+    () => open.call('monolith', 'editor_query', { action: 'run_python' }),
+    (error) => error.code === 'refused',
+    'Python stays blocked even when mutations are enabled',
+  )
+  await monolith.close()
+}
+
+// 13. Epic mutations are refused by default and allowed only on opt-in.
+{
+  const epic = await startServer({ tools: epicTools, callText: '{"ok":true}' })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url })
+  await assert.rejects(
+    () => hub.call('epic', 'InventoryToolset.AddItem', { RowName: 'Sword' }, { toolset: 'InventoryToolset', toolName: 'InventoryToolset.AddItem' }),
+    (error) => error.code === 'refused' && /mcpAllowMutations/.test(error.message),
+  )
+  assert.equal(epic.calls.filter((call) => call.method === 'tools/call').length, 0)
+  const readOnly = await hub.call('epic', 'SearchFabListings', { query: 'chair' }, { toolset: 'FabToolset', toolName: 'SearchFabListings' })
+  assert.equal(readOnly.text, '{"ok":true}')
+  const open = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, allowMutations: true })
+  const mutated = await open.call('epic', 'InventoryToolset.AddItem', {}, { toolset: 'InventoryToolset', toolName: 'AddItem' })
+  assert.equal(mutated.text, '{"ok":true}')
+  await epic.close()
+}
+
+// 14. An isError metadata result is a failure, not an empty list.
+{
+  const epic = await startServer({ tools: epicTools, errorName: 'list_toolsets' })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url })
+  await assert.rejects(
+    () => hub.list('epic'),
+    (error) => error.code === 'tool-error' && /failed in the fake server/.test(error.message),
+  )
+  await epic.close()
+}
+
+// 15. The configured transport deadline actually interrupts a slow call.
+{
+  const epic = await startServer({ tools: epicTools, callText: '{"ok":true}', delayMs: 500 })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, timeoutMs: 80 })
+  const started = Date.now()
+  await assert.rejects(
+    () => hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset', toolName: 'SearchFabListings' }),
+    (error) => error.code === 'timeout',
+  )
+  assert.ok(Date.now() - started < 1000, 'the call returned at the transport deadline')
+  await epic.close()
 }
 
 console.log('MCP HUB OK')

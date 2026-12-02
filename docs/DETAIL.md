@@ -76,6 +76,37 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### Gateway policy (1.26.0)
+
+`lib/mcp-policy.js` is the one place that decides whether a gateway call may
+run. It exists because a generic caller must not become a second, less
+restricted route to what the rest of the plugin protects.
+
+- **Monolith**: the call must pass the same `READ_ONLY_TOOLS` and
+  `READ_ONLY_ACTIONS` sets that `lib/monolith.js` enforces for its own client,
+  and `editor_query` must name an action. `editor_query.run_python` is refused
+  before the request is sent, even with `mcpAllowMutations` on; Python belongs
+  to `unreal_python_execute`, which owns the R0-R4 ladder, confirmation and
+  verification.
+- **Epic**: the registry publishes no read-only metadata, so the default is
+  conservative. The leaf name must start with a read verb (`get`, `list`,
+  `search`, `describe`, ...) and must not contain a mutation verb (`set`,
+  `create`, `delete`, ...). Unknown verbs are refused. This is a heuristic and
+  fails closed; it is documented as a heuristic, not a proof.
+- **Opt-in**: `mcpAllowMutations` (default false) admits mutations for both
+  servers; it is surfaced on the settings card with a risk warning so the
+  decision is visible, not hidden in a tool argument.
+- **Results**: `assertToolResult` turns `isError: true` into `tool-error` for
+  every dispatch and for Epic's `list_toolsets` / `describe_toolset`, so an
+  error text can never be parsed as an empty list.
+- **Time**: `mcpTimeoutMs` (5000-110000, default 60000) is the transport
+  deadline; the tool waits 120 seconds so the deadline is the error the caller
+  sees first.
+
+The policy is unit-tested through the fake endpoints in `test/mcp-hub.mjs`
+(Python refused with zero requests, Monolith mutation opt-in, Epic mutation
+refusal and read allowance, `isError` metadata, slow-call timeout).
+
 ### The editor MCP gateway (1.25.0)
 
 Two editor MCP servers are reached by the plugin itself rather than by profile

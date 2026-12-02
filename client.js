@@ -45,6 +45,8 @@ window.__ModuleLoader__.load({
         obsidianAppendTool: '',
         obsidianAllowReplace: false,
         obsidianTimeoutMs: 10000,
+        mcpAllowMutations: false,
+        mcpTimeoutMs: 60000,
       },
       revision: -1,
       writable: false,
@@ -120,6 +122,12 @@ window.__ModuleLoader__.load({
       if (Number.isFinite(Number(draft.obsidianTimeoutMs))) {
         ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(draft.obsidianTimeoutMs) });
       }
+      if (typeof draft.mcpAllowMutations === 'boolean') {
+        ops.push({ op: 'set', path: ['mcpAllowMutations'], value: draft.mcpAllowMutations });
+      }
+      if (Number.isFinite(Number(draft.mcpTimeoutMs))) {
+        ops.push({ op: 'set', path: ['mcpTimeoutMs'], value: Number(draft.mcpTimeoutMs) });
+      }
       return ops;
     }
 
@@ -141,6 +149,8 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['obsidianAppendTool'] },
         { op: 'unset', path: ['obsidianAllowReplace'] },
         { op: 'unset', path: ['obsidianTimeoutMs'] },
+        { op: 'unset', path: ['mcpAllowMutations'] },
+        { op: 'unset', path: ['mcpTimeoutMs'] },
       ];
     }
 
@@ -209,6 +219,8 @@ window.__ModuleLoader__.load({
           obsidianAppendTool: values.obsidianAppendTool ?? '',
           obsidianAllowReplace: values.obsidianAllowReplace === true,
           obsidianTimeoutMs: Number(values.obsidianTimeoutMs ?? 10000),
+          mcpAllowMutations: values.mcpAllowMutations === true,
+          mcpTimeoutMs: Number(values.mcpTimeoutMs ?? 60000),
         });
         const [draft, setDraft] = React.useState(draftOf(values));
         const [dirty, setDirty] = React.useState(false);
@@ -509,6 +521,44 @@ window.__ModuleLoader__.load({
             disabled: busy || !snapshot.writable,
             onChange: (event) => edit({ obsidianTimeoutMs: Number(event.target.value) }),
           }),
+          h('h4', { style: { margin: '14px 0 4px', fontSize: 13 } }, 'Editor MCP gateway'),
+          h(
+            'label',
+            { style: { ...label, display: 'flex', alignItems: 'center', gap: 8 } },
+            h('input', {
+              id: 'upapi-mcp-allow-mutations',
+              type: 'checkbox',
+              checked: draft.mcpAllowMutations,
+              disabled: busy || !snapshot.writable,
+              onChange: (event) => edit({ mcpAllowMutations: event.target.checked }),
+            }),
+            'Allow MCP mutations (risky)',
+          ),
+          h(
+            'p',
+            { style: hint },
+            'Off: unreal_mcp_call is read-only. Monolith calls must be on the plugin read-only allowlist and Epic '
+            + 'calls must start with a read verb. On: mutating editor tools run, but editor_query.run_python stays '
+            + 'blocked (use unreal_python_execute and its R0-R4 ladder).',
+          ),
+          h('label', { style: label, htmlFor: 'upapi-mcp-timeout' }, 'MCP gateway timeout (ms)'),
+          h('input', {
+            id: 'upapi-mcp-timeout',
+            type: 'number',
+            min: 5000,
+            max: 110000,
+            step: 1000,
+            style: { ...field, marginBottom: 6 },
+            value: draft.mcpTimeoutMs,
+            disabled: busy || !snapshot.writable,
+            onChange: (event) => edit({ mcpTimeoutMs: Number(event.target.value) }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'Transport deadline for one gateway call. The tool itself waits 120 seconds, so this deadline is '
+            + 'reported before the tool gives up.',
+          ),
           h(
             'div',
             { style: row },

@@ -179,6 +179,16 @@ export const Config = z.object({
     .default(DEFAULT_OBSIDIAN_TIMEOUT_MS)
     .description('Milliseconds to wait for the vault, from 1000 to 60000.')
     .volatile(),
+  mcpAllowMutations: z
+    .boolean()
+    .default(false)
+    .description('Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the read-only allowlist and Epic calls need a read verb. Python execution stays blocked either way.')
+    .volatile(),
+  mcpTimeoutMs: z
+    .number()
+    .default(60000)
+    .description('Transport deadline for one MCP gateway call in milliseconds, from 5000 to 110000. The tool itself gives up after 120 seconds, so this deadline is reported first.')
+    .volatile(),
   monolithUrl: z
     .string()
     .default(DEFAULT_MONOLITH_URL)
@@ -417,7 +427,8 @@ export function apply(ctx, config) {
   const mcpHub = createMcpHub({
     monolithUrl,
     epicUrl: process.env.DSH_UNREAL_EPIC_MCP_URL,
-    timeoutMs: Math.min(fetchTimeoutMs, 15_000),
+    timeoutMs: config.mcpTimeoutMs,
+    allowMutations: config.mcpAllowMutations === true,
     fetchImpl: config.fetchImpl,
   })
 
@@ -1284,6 +1295,7 @@ function settingsOps(args) {
       ['scope'], ['workspaces'], ['exclude'], ['knowledgeEnabled'], ['knowledgeDir'], ['workspaceScopedStorage'],
       ['obsidianUrl'], ['obsidianApiKey'], ['obsidianAuthHeader'], ['obsidianAuthScheme'],
       ['obsidianVaultPath'], ['obsidianMirror'], ['obsidianAppendTool'], ['obsidianAllowReplace'], ['obsidianTimeoutMs'],
+      ['mcpAllowMutations'], ['mcpTimeoutMs'],
     ].map((path) => ({ op: 'unset', path }))
   }
   const ops = []
@@ -1331,6 +1343,16 @@ function settingsOps(args) {
   }
   if (Number.isFinite(Number(args.obsidianTimeoutMs))) {
     ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(args.obsidianTimeoutMs) })
+  }
+  if (typeof args.mcpAllowMutations === 'boolean') {
+    ops.push({ op: 'set', path: ['mcpAllowMutations'], value: args.mcpAllowMutations })
+  }
+  if (Number.isFinite(Number(args.mcpTimeoutMs))) {
+    const milliseconds = Number(args.mcpTimeoutMs)
+    if (milliseconds < 5000 || milliseconds > 110000) {
+      throw new Error('mcpTimeoutMs must be between 5000 and 110000')
+    }
+    ops.push({ op: 'set', path: ['mcpTimeoutMs'], value: milliseconds })
   }
   return ops
 }
@@ -1389,6 +1411,8 @@ function renderSettings(value) {
     obsidianAppendTool: { type: 'string', description: 'Exact name of the vault tool sync writes with. A name the vault offers is trusted; a tool whose own description says it replaces the note is sent the whole note in one call. Empty auto-detects an append-named tool only.' },
     obsidianAllowReplace: { type: 'boolean', description: 'Allow sync to use a whole-note replace tool. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; default false refuses replace tools.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
+    mcpAllowMutations: { type: 'boolean', description: 'Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the plugin read-only allowlist and Epic calls must start with a read verb. editor_query.run_python stays blocked either way.' },
+    mcpTimeoutMs: { type: 'integer', description: 'Transport deadline for one gateway call in milliseconds, from 5000 to 110000; the tool itself waits 120 seconds.' },
   },
   output: {
     schema: {
@@ -1950,7 +1974,7 @@ function renderSettings(value) {
   registerDevelopment(defineTool({
     name: 'unreal_mcp_call',
     description:
-      'Call one tool on an Unreal editor MCP server through this plugin. Monolith calls name the tool (for example editor_query) and pass its own arguments. Epic official calls need the toolset and the tool name from the action "list" output, and pass the tool\'s arguments as a JSON object, because Epic exposes only the call_tool dispatcher. A call is never replayed after the server says the session expired: retry deliberately, since the editor may already have run it.',
+      'Call one tool on an Unreal editor MCP server through this plugin. Monolith calls name the tool (for example editor_query) and pass its own arguments. Epic official calls need the toolset and the tool name from the action "list" output, and pass the tool\'s arguments as a JSON object, because Epic exposes only the call_tool dispatcher. A call is never replayed after the server says the session expired: retry deliberately, since the editor may already have run it. Safety: read-only by default. Monolith calls must be on the plugin read-only allowlist, Epic calls must start with a read verb and contain no mutation verb, and editor_query.run_python is never forwarded (use unreal_python_execute). Set mcpAllowMutations on the settings row for mutations. The transport deadline is mcpTimeoutMs (default 60 s, max 110 s); the tool gives up after 120 s so that deadline is reported first.',
     parameters: {
       server: { type: 'string', required: true, description: 'monolith or epic.' },
       tool: { type: 'string', required: true, description: 'Monolith tool name, or the Epic tool name (with toolset).' },
@@ -1975,7 +1999,7 @@ function renderSettings(value) {
         return [{ type: 'text', text: value.text === '' ? `${head}: the tool returned no text` : `${head}\n${value.text}` }]
       },
     },
-    timeoutMs: 60_000,
+    timeoutMs: 120_000,
     async execute(args, exec) {
       let parsed = {}
       if (typeof args.arguments === 'string' && args.arguments.trim() !== '') {
