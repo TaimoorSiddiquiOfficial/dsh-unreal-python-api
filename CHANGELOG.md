@@ -1,3 +1,8 @@
+## 1.39.0 - 2026-12-02
+
+- **Mirror then sync is proven not to duplicate a block.** A new `test/vault-e2e.mjs` runs one fake vault through the real sequence: the mirror writes the first block, sync imports nothing and appends only the second block, a second sync is a no-op, and the queue file never appears. This closes the gap the 1.24.9 review named ("no sync-vs-mirror duplicate test").
+- The test uses the JSON read envelope the live vault returns and the same `vault_append` contract, so it also guards the 1.24.7 wrapper fix on this path.
+
 ## 1.38.0 - 2026-12-02
 
 - **The read-only allowlist is per tool, not a cross-tool superset.** The flat set accepted a read name from one namespace on a different tool (for example `project_query.get_mesh_info`), so those pairs failed at the editor with a misleading error. `editor_query`, `project_query`, `source_query` and `describe_query` now have explicit sets generated from the live Monolith catalog (`lib/monolith-read-actions.js`, 524 actions across 25 namespaces); `mesh_query` and `ai_query` keep their hand-written sets and gain whatever the catalog adds.
