@@ -1,3 +1,17 @@
+## 1.57.0 - 2026-12-03
+
+- `unreal_mcp` gained `start-epic`: it sends exactly one console command,
+  `ModelContextProtocol.StartServer <port>`, through Monolith and waits up to 8 s
+  for the endpoint. It refuses when `mcpAllowMutations` is off, when the editor
+  has a different project open than the workspace, and when the endpoint already
+  answers (it never commands a server that is up).
+- `lib/mcp-policy.js` exports `assertEpicStartCommand`, a single-command guard:
+  anything except `ModelContextProtocol.StartServer <2-5 digit port>` is refused,
+  so the gateway cannot be used as a general console-command channel.
+- New `test/epic-start.mjs`: command guard, already-up doing nothing, a console
+  command starting the endpoint inside the test, a project mismatch refusing, and
+  an editor error surfacing as `tool-error`.
+
 ## 1.56.0 - 2026-12-03
 
 - Notes are now replaced atomically: `writeNoteAtomic` writes a sibling temp file

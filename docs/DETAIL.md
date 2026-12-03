@@ -136,7 +136,17 @@ The policy is unit-tested through the fake endpoints in `test/mcp-hub.mjs`
 (Python refused with zero requests, Monolith mutation opt-in, Epic mutation
 refusal and read allowance, `isError` metadata, slow-call timeout).
 
-#### A note is replaced, not appended in place (1.56.0)
+#### Starting Epic's server from the plugin (1.57.0)
+
+The recurring `fetch failed` came from Epic's server not listening after an
+editor restart. `unreal_mcp action:"start-epic"` now sends the one fixed command
+`ModelContextProtocol.StartServer <port>` through Monolith and polls the endpoint
+for up to 8 s. It requires `mcpAllowMutations` (it commands the editor), refuses
+when the open project does not match the workspace, and does nothing when the
+endpoint already answers. The policy guard admits only that command shape, so
+this is not a general console channel.
+
+### A note is replaced, not appended in place (1.56.0)
 
 `appendNote` and a sync import still behave append-only at the *content* level,
 but the file operation is a replace: `writeNoteAtomic` writes

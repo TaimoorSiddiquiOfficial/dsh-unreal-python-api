@@ -2222,9 +2222,9 @@ function renderSettings(value) {
   registerGeneral(defineTool({
     name: 'unreal_mcp',
     description:
-      'Reach both Unreal editor MCP servers from this plugin: Monolith on 9316 (32 namespace tools such as blueprint_query and editor_query) and Epic\'s official ModelContextProtocol server (port discovered from the open project; 8000 is only the default; three meta-tools: list_toolsets, describe_toolset, call_tool). Actions: status reports both endpoints without failing when one is closed; list returns Monolith tool names or Epic toolsets; describe reads one tool schema or one toolset description; instructions returns the routing and safety rules an agent should follow before calling either server. Calling a tool is the separate gated tool unreal_mcp_call.',
+      'Reach both Unreal editor MCP servers from this plugin: Monolith on 9316 (32 namespace tools such as blueprint_query and editor_query) and Epic\'s official ModelContextProtocol server (port discovered from the open project; 8000 is only the default; three meta-tools: list_toolsets, describe_toolset, call_tool). Actions: status reports both endpoints without failing when one is closed; start-epic sends the one fixed editor command ModelContextProtocol.StartServer <port> (requires mcpAllowMutations) and waits up to 8 s for the endpoint; list returns Monolith tool names or Epic toolsets; describe reads one tool schema or one toolset description; instructions returns the routing and safety rules an agent should follow before calling either server. Calling a tool is the separate gated tool unreal_mcp_call.',
     parameters: {
-      action: { type: 'string', required: true, description: 'status, list, describe or instructions.' },
+      action: { type: 'string', required: true, description: 'status, start-epic, list, describe or instructions.' },
       server: { type: 'string', description: 'monolith or epic. Required for list and describe.' },
       name: { type: 'string', description: 'Tool name for monolith, toolset name for epic; required for describe.' },
       directory: { type: 'string', description: 'Project directory for action "status"; the default is the agent workspace.' },
@@ -2247,6 +2247,10 @@ function renderSettings(value) {
           toolsets: { type: 'json' },
           text: nullableString(),
           note: nullableString(),
+          started: { type: 'boolean' },
+          port: { type: 'integer' },
+          reason: nullableString(),
+          url: nullableString(),
         },
       },
       render: (_args, value) => {
@@ -2268,6 +2272,14 @@ function renderSettings(value) {
             } else {
               lines.push(`project: workspace ${project.expected ?? 'unknown'}, editor ${project.actual ?? 'unknown'}`)
             }
+          }
+          return [{ type: 'text', text: lines.join('\n') }]
+        }
+        if (value.action === 'start-epic') {
+          if (value.reason === 'already-up' || value.started === true) {
+            lines.push(`epic: ${value.reason === 'already-up' ? 'already up' : 'started'} at ${value.url ?? ''} — ${value.count ?? 0} tool(s)`)
+          } else {
+            lines.push(`epic: NOT started — ${value.note ?? 'no reason was reported'}`)
           }
           return [{ type: 'text', text: lines.join('\n') }]
         }
@@ -2316,6 +2328,44 @@ function renderSettings(value) {
         }
         return { action: 'status', servers: status.servers, reachable: status.reachable, project, epic, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
       }
+      if (args.action === 'start-epic') {
+        if (mcpHub.allowMutations !== true) {
+          throw new Error('start-epic sends a console command; enable mcpAllowMutations on the settings row first')
+        }
+        let directory = null
+        try {
+          directory = projectDirectory(args, exec)
+        } catch {
+          directory = null
+        }
+        await discoverEpicEndpoint(directory)
+        let expected = null
+        try {
+          const file = directory === null ? null : findProjectFile(directory)
+          if (file !== null) expected = (file.replace(/\\/g, '/').split('/').pop() ?? '').replace(/\.uproject$/i, '')
+        } catch {
+          expected = null
+        }
+        const started = await mcpHub.startEpic({ expectedProject: expected })
+        return {
+          action: 'start-epic',
+          servers: null,
+          reachable: started.started === true || started.reason === 'already-up',
+          project: null,
+          server: 'epic',
+          name: null,
+          kind: null,
+          count: started.tools ?? 0,
+          tools: null,
+          toolsets: null,
+          text: started.note ?? null,
+          note: started.note ?? null,
+          started: started.started === true,
+          port: started.port ?? 0,
+          reason: started.reason ?? null,
+          url: started.url ?? null,
+        }
+      }
       if (args.action === 'list') {
         await discoverEpicEndpoint(discoveryDirectory(exec))
         const listed = await mcpHub.list(String(args.server ?? ''))
@@ -2355,7 +2405,7 @@ function renderSettings(value) {
           note: null,
         }
       }
-      throw new Error('action must be status, list, describe or instructions')
+      throw new Error('action must be status, start-epic, list, describe or instructions')
     },
   }))
 
