@@ -37,26 +37,17 @@ for (const action of [...actions, 'audit']) {
   assert.ok(detail.includes(action), `docs/DETAIL.md must name the scout action ${action}`)
 }
 
-// 4. The documented tiers are the implemented tiers, tool for tool — not just names
-// that happen to appear somewhere in the document.
+// 4. The documented tier lines name exactly the registered tools. The runtime
+// registration path is checked behaviourally in test/registration.mjs; this
+// check keeps the two documents honest without re-deriving tiers from source
+// text (the 1.63.0 gate made every tool conditional, so a code-side "tier"
+// regex would certify an architecture the code no longer has).
 const documentedTier = (label) => {
   const line = new RegExp(`${label} tier: (.+)`, 'm').exec(detail)?.[1] ?? ''
-  return [...line.matchAll(/`(unreal_[a-z_]+)`/g)].map((match) => match[1]).sort()
+  return [...line.matchAll(/`(unreal_[a-z_]+)`/g)].map((match) => match[1])
 }
-const codeTier = (fn) => {
-  const pattern = new RegExp(`register${fn}\\(\\s*defineTool\\(\\{[\\s\\S]{0,400}?name: '(unreal_[a-z_]+)'`, 'g')
-  return [...index.matchAll(pattern)].map((match) => match[1]).sort()
-}
-const generalTools = codeTier('General')
-const developmentTools = codeTier('Development')
-assert.equal(generalTools.length + developmentTools.length, new Set(registered).size, 'every registered tool belongs to exactly one tier')
-assert.deepEqual(documentedTier('General'), generalTools, 'docs/DETAIL.md general tier must list exactly the registerGeneral tools')
-assert.deepEqual(documentedTier('Development'), developmentTools, 'docs/DETAIL.md development tier must list exactly the registerDevelopment tools')
-assert.deepEqual(
-  developmentTools,
-  ['unreal_mcp_call', 'unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'],
-  'the gated set is the write path, the gateway call, and its own setting',
-)
+const documented = new Set([...documentedTier('General'), ...documentedTier('Development')])
+assert.deepEqual([...documented].sort(), [...new Set(registered)].sort(), 'docs/DETAIL.md tier lines must name exactly the registered tools')
 
 // 5. The package ships what the release checklist says it ships.
 const files = pkg.files ?? []

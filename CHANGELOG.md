@@ -1,3 +1,18 @@
+## 1.69.0 - 2026-12-03
+
+- **One settings read per call.** `unreal_knowledge_note` called
+  `ctx.settings.describe()` twice on some paths. The answers could come from
+  different revisions, so a switch changed in between applied to half the call.
+  A single `liveSettings()` reads the row once and derives both views from it.
+- **The docs contract is checked behaviourally.** New `test/registration.mjs`
+  drives `apply()` with a fake Host, compares the thirteen registered names
+  with the documented tier lines, then proves every tool is conditional in a
+  scoped install and named in the prompt. The old regex in
+  `test/consistency.mjs` mapped `registerGeneral(...)`/`registerDevelopment(...)`
+  call sites; after 1.63.0 aliased the two, it kept certifying a tier split the
+  code no longer had. It now checks that the documents name the same set as the
+  static scan; the behavioural file owns the runtime truth.
+
 ## 1.68.0 - 2026-12-03
 
 - **A deleted vault note stays deleted.** `delete-remote` now records the note

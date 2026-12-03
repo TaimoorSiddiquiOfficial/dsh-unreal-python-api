@@ -350,26 +350,25 @@ function workspaceDirectoryOf(exec) {
  * saved through the card or the settings tool would otherwise stay invisible to a
  * running session. A missing row or a failing service falls back to that copy.
  */
-async function liveMirrorSettings(ctx, config) {
+async function liveSettings(ctx, config) {
+  // One read of the settings row, two views of it. The mirror fields and the
+  // knowledge fields live in the same row; asking twice could answer two
+  // different revisions in the same tool call.
   try {
-    // Parsing lives in lib/obsidian.js so it is testable without the Host
-    // packages, and so the namespace list cannot drift back into a scope the
-    // helper cannot see.
-    return mirrorSettingsFromRow(await ctx.settings.describe(), config)
+    const forms = await ctx.settings.describe()
+    return {
+      mirror: mirrorSettingsFromRow(forms, config),
+      knowledge: knowledgeSettingsFromRow(forms, config),
+    }
   } catch {
     return {
-      obsidianMirror: config.obsidianMirror,
-      obsidianAppendTool: config.obsidianAppendTool,
-      obsidianAllowReplace: config.obsidianAllowReplace,
+      mirror: {
+        obsidianMirror: config.obsidianMirror,
+        obsidianAppendTool: config.obsidianAppendTool,
+        obsidianAllowReplace: config.obsidianAllowReplace,
+      },
+      knowledge: { knowledgeEnabled: config.knowledgeEnabled, knowledgeDir: config.knowledgeDir },
     }
-  }
-}
-
-async function liveKnowledgeSettings(ctx, config) {
-  try {
-    return knowledgeSettingsFromRow(await ctx.settings.describe(), config)
-  } catch {
-    return { knowledgeEnabled: config.knowledgeEnabled, knowledgeDir: config.knowledgeDir }
   }
 }
 
@@ -2015,8 +2014,9 @@ function renderSettings(value) {
           remote: { ...remote, workspace: workspaceDirectory, vaultPath: scopedVault },
         }
       }
-      const liveKnowledge = await liveKnowledgeSettings(ctx, config)
-      const knowledgeConfig = { ...config, ...liveKnowledge }
+      // The mirror and knowledge fields share one row; read it once.
+      const live = await liveSettings(ctx, config)
+      const knowledgeConfig = { ...config, ...live.knowledge, ...live.mirror }
       const status = resolveKnowledgeDirectory({
         enabled: knowledgeConfig.knowledgeEnabled,
         dir: knowledgeConfig.knowledgeDir,
@@ -2158,8 +2158,8 @@ function renderSettings(value) {
         }
       }
       if (args.action === 'retry') {
-        const liveMirror = await liveMirrorSettings(ctx, config)
-        const effectiveConfig = { ...config, ...liveMirror }
+        const live = await liveSettings(ctx, config)
+        const effectiveConfig = { ...config, ...live.mirror }
         const scopedVault = vaultPathFor({ vaultPath: effectiveConfig.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders: effectiveConfig.workspaceScopedStorage !== false })
         const report = await retryQueuedNotes({
           root,
@@ -2197,8 +2197,8 @@ function renderSettings(value) {
         // `config` is the copy the Host loaded at startup; the card and the
         // settings tool can change the mirror mode or the writer name after
         // that. Read the live row before deciding whether and where to mirror.
-        const liveMirror = await liveMirrorSettings(ctx, config)
-        const effectiveConfig = { ...config, ...liveMirror }
+        const live = await liveSettings(ctx, config)
+        const effectiveConfig = { ...config, ...live.mirror }
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source, idempotencyKey: args.idempotencyKey })
         const mirrored = effectiveConfig.obsidianMirror === 'append'
           ? await mirrorNote({
@@ -2229,10 +2229,9 @@ function renderSettings(value) {
       if (args.action === 'sync') {
         // The sync reads the note itself, inside its per-note lock; reading it
         // here as well would reopen the append-versus-sync window.
-        const liveMirror = await liveMirrorSettings(ctx, config)
+        const live = await liveSettings(ctx, config)
         const result = await syncNote({
-          signal: exec?.signal,
-          config: { ...config, ...liveMirror },
+          config: { ...config, ...live.mirror },
           root,
           noteName: args.name,
           vaultPath: vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }),

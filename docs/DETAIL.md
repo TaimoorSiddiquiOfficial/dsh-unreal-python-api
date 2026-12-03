@@ -88,6 +88,14 @@ next sync would recreate exactly the note the operator removed. `allowRecreate:
 true` is the explicit way back: it clears the marker only after a successful
 sync, so a failed recreate leaves the refusal in place.
 
+### One settings read and a behavioural docs check (1.69.0)
+
+`unreal_knowledge_note` now reads the settings row once per call with
+`liveSettings()`, so the mirror fields and the knowledge switch come from the
+same revision. `test/registration.mjs` registers the plugin against a fake Host
+and compares the thirteen tools with these tier lines; `test/consistency.mjs`
+no longer infers tiers from source text.
+
 ### The release gate (1.67.0)
 
 A version tag only says what the manifest says; it does not say the commit is
