@@ -1913,6 +1913,7 @@ function renderSettings(value) {
         if (value.diagnostics) {
           const report = value.diagnostics
           lines.push(`knowledge: ${report.enabled ? 'enabled' : 'disabled'}, ${report.directory} (${report.exists ? 'exists' : 'missing'}, ${report.writable ? 'writable' : 'not writable'})`)
+          if (report.pluginVersion) lines.push(`plugin: ${report.pluginVersion} (this loaded copy; a restart loads a newer one)`)
           lines.push(`remote: ${report.vaultUrl ?? 'not configured'}, mirror ${report.mirror}, writer ${report.appendTool || 'auto'}, key ${report.keyStored ? 'stored' : 'missing'}`)
         }
         if (value.tombstones) {

@@ -1,3 +1,16 @@
+## 1.47.0 - 2026-12-03
+
+- **`diagnostics` names the loaded plugin version.** After a release the only
+  honest statement was "the host was restarted after the publish", because no
+  runtime answer named the code that was actually loaded. `lib/version.js`
+  reads this copy's `package.json` once at load; the knowledge diagnostics
+  report and its rendered line now include `plugin: <version>`, so a restart
+  can be checked instead of assumed.
+- Tests: `test/knowledge-status.mjs` asserts the reported version equals the
+  manifest, and removing the field fails with `actual: undefined` (RED proof).
+- `docs/HONEST-LOG.md` keeps the running record; this closes its "no runtime
+  version endpoint" entry.
+
 ## 1.46.0 - 2026-12-03
 
 - **The knowledge layer reads its switches live.** `unreal_knowledge_note` built

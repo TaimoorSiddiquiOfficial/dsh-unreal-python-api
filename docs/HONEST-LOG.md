@@ -59,3 +59,5 @@ entries are appended at the bottom.
 - **The live test used the wrong vault path at first.** `vaultPath` is a folder,
   not a file; passing `.../note.md` made every read look missing and produced
   misleading results until the folder form was used.
+- **The loaded version is now visible.** 1.47.0 adds `plugin: <version>` to
+  `diagnostics`, so "restart the host" is a checked claim rather than a guess.

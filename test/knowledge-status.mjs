@@ -85,6 +85,8 @@ const config = (url) => ({
   assert.equal(report.writable, true)
   assert.equal(report.vaultUrl, 'https://example.test')
   assert.equal(report.keyStored, true)
+  assert.equal(report.pluginVersion, JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version)
+  assert.notEqual(report.pluginVersion, '', 'the loaded plugin names its version')
   assert.equal(JSON.stringify(report).includes('test-key'), false, 'the key is never printed')
   const disabled = await describeKnowledge({ enabled: false, directory: join(root, 'missing'), config: config('https://example.test/mcp'), workspaceFolders: false })
   assert.equal(disabled.enabled, false)
