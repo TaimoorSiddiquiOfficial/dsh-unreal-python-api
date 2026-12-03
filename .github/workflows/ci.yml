@@ -1,7 +1,6 @@
 # Runs the three local suites on every push and pull request, so a change cannot
 # land on a green tag while its tests are red on another platform.
 name: CI
-
 on:
   push:
     branches: [main]
@@ -37,3 +36,15 @@ jobs:
         if: matrix.node == '22'
         run: npm run coverage
 
+  packed:
+    # A repo suite cannot see a missing `files` entry or an undeclared Host
+    # package: `devDependencies` hide both. Pack the real tarball, install it in
+    # an empty consumer, and import it there.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prove the published tarball installs and imports
+        run: node Scripts/verify-packed.mjs

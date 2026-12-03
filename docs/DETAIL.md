@@ -76,6 +76,24 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### The published artifact (1.66.0)
+
+The suites run from the repository, where `devDependencies` provide
+`@deepseek-ai/schemastery` and `@deepseek-ai/dsh-tools`. A published tarball has
+neither the repo's `node_modules` nor (before this release) any declaration that
+it needs them, so `npm install` produced a package whose `index.js` failed at
+import. The manifest now declares both as peer dependencies, and `files` carries
+`Scripts/`, without which the documented `allowlist:drift` command pointed at a
+missing file.
+
+`Scripts/verify-packed.mjs` is the check that a repo-only suite cannot be: it
+packs the tarball, installs it into an empty consumer, and imports it. The
+consumer is built on a path where the Host packages do not already resolve —
+this machine has global links under the home directory, and a consumer there
+imported successfully with no peer declared, which is exactly how the defect
+stayed invisible. `test/` is excluded from the tarball deliberately; the check
+asserts that too.
+
 ### The secret boundary (1.65.0)
 
 `unreal_python_settings action: "set"` used to return the row exactly as stored,

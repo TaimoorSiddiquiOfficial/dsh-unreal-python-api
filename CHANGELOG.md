@@ -1,3 +1,19 @@
+## 1.66.0 - 2026-12-03
+
+- The package now declares the two Host packages it imports as
+  `peerDependencies` (`@deepseek-ai/dsh-tools`, `@deepseek-ai/schemastery`).
+  Before, they existed only as repo `devDependencies`, so CI passed while a
+  consumer install could reach `index.js` with no resolvable import.
+- `Scripts/` is included in the published `files`, so `npm run allowlist:drift`
+  works from an installed copy instead of pointing at a missing script.
+- New `Scripts/verify-packed.mjs` packs the real tarball, installs it in an
+  empty consumer on a path where no ancestor `node_modules` can satisfy the
+  Host packages, asserts the required files and peers, and imports the entry
+  point there. The old tarball fails it with
+  `ERR_MODULE_NOT_FOUND: @deepseek-ai/schemastery`; the current one passes.
+- CI gained a `packed` job that runs the same check, so a packaging regression
+  is red before a tag.
+
 ## 1.65.0 - 2026-12-03
 
 - `unreal_python_settings set` no longer returns the stored API key. The write
