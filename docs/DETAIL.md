@@ -136,7 +136,16 @@ The policy is unit-tested through the fake endpoints in `test/mcp-hub.mjs`
 (Python refused with zero requests, Monolith mutation opt-in, Epic mutation
 refusal and read allowance, `isError` metadata, slow-call timeout).
 
-#### Starting Epic's server from the plugin (1.57.0)
+#### The read catalog is live maintenance, not a comment (1.58.0)
+
+Until 1.58.0 `lib/monolith-read-actions.js` described 25 namespaces while the
+policy admitted nine tools and consulted six action sets — the rest of the file
+was unreachable. The wire-up in `lib/monolith.js` now admits every curated
+namespace tool, and `Scripts/allowlist-drift.mjs` compares the catalog with the
+running editor: dead names fail the check, `--write` removes them and adds clear
+read-prefixed, mutation-free names, and curated entries survive a narrower rule.
+
+### Starting Epic's server from the plugin (1.57.0)
 
 The recurring `fetch failed` came from Epic's server not listening after an
 editor restart. `unreal_mcp action:"start-epic"` now sends the one fixed command

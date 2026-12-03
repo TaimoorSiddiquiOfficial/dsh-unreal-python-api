@@ -255,15 +255,18 @@ const toolsetsText =
 {
   const monolith = await startServer({ tools: monolithTools })
   const hub = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp' })
+  const read = await hub.call('monolith', 'blueprint_query', { action: 'get_graph_data' })
+  assert.match(read.text, /ran blueprint_query/)
   await assert.rejects(
-    () => hub.call('monolith', 'blueprint_query', { action: 'get_graph_data' }),
+    () => hub.call('monolith', 'blueprint_query', { action: 'add_variable' }),
     (error) => error.code === 'refused' && /read-only allowlist/.test(error.message),
   )
   await assert.rejects(
     () => hub.call('monolith', 'editor_query', { action: 'save_packages' }),
     (error) => error.code === 'refused',
   )
-  assert.equal(monolith.calls.filter((call) => call.method === 'tools/call').length, 0)
+  // The read above is the only dispatched call; both mutations were refused before dispatch.
+  assert.equal(monolith.calls.filter((call) => call.method === 'tools/call').length, 1)
   const open = createMcpHub({ monolithUrl: monolith.url, epicUrl: 'http://127.0.0.1:1/mcp', allowMutations: true })
   const result = await open.call('monolith', 'blueprint_query', { action: 'get_graph_data' })
   assert.match(result.text, /ran blueprint_query/)

@@ -1,3 +1,21 @@
+## 1.58.0 - 2026-12-03
+
+- The generated read catalog is actually wired now. `READ_ACTIONS_BY_NAMESPACE`
+  covered 25 namespaces, but `READ_ONLY_TOOLS` admitted only nine tools and
+  `READ_ONLY_TOOL_ACTIONS` held only six sets, so the catalog's other entries were
+  unreachable while docs claimed an allowlist that was never consulted. Every
+  curated namespace tool is now admitted with its own action set.
+- Read surface widened to the live-verified reads of `blueprint`, `material`,
+  `animation`, `niagara`, `chooser`, `localization`, `config`, `ui`, `input`,
+  `gas`, `logicdriver`, `audio`, `level_sequence`, `gameplay_tags`, `decision`,
+  `risk`, `cppreflect`, `network`, `pipeline`, `bulk_fill` and `project`; each
+  mutation name stays refused (`add_variable`, `add_source`, `spawn_actor`, …).
+- New `Scripts/allowlist-drift.mjs` (`npm run allowlist:drift`): reads the live
+  `monolith_discover` catalog, fails on dead entries, prints read candidates, and
+  `--write` drops dead names and adds clear read-prefixed, mutation-free names
+  while preserving curated entries that the rule would not add. Rule text is in
+  the script; a narrower generator cannot silently remove a capability.
+
 ## 1.57.0 - 2026-12-03
 
 - `unreal_mcp` gained `start-epic`: it sends exactly one console command,
