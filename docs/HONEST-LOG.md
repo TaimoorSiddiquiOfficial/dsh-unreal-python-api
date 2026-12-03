@@ -64,3 +64,6 @@ entries are appended at the bottom.
 - **Only calls follow the live deadline.** 1.48.0 makes `mcpTimeoutMs` apply to
   list/describe/call immediately; the MCP handshake still uses the boot value,
   so the very first request after a change can outlive the new limit.
+- **Tooling advisories can hide a behavioural break.** The `glob`/`minimatch`
+  override clears the dev-only audit, but it was accepted only after
+  `npm run coverage` passed unchanged — a clean audit is not a passing suite.

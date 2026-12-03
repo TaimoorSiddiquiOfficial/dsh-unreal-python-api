@@ -526,3 +526,10 @@ localhost), so no writer can skip the rule the connection test enforces. A local
 append its tail again on every sync. Blocks are matched by a hash recomputed from
 the text, not by the number written in the marker, so a hand-edited block is
 reported as a conflict and counted in `staleMarkers`.
+
+## Development
+
+`npm ci` installs the locked toolchain; `npm run coverage` enforces the
+coverage gate; `npm audit --omit=dev` must report zero runtime advisories (CI
+fails the build otherwise). The `overrides` block exists only for the `c8`
+tooling chain.

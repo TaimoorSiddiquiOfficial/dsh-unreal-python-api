@@ -1,3 +1,16 @@
+## 1.49.0 - 2026-12-03
+
+- **The dev-only audit advisories are gone.** `npm audit` reported four moderate
+  advisories through `c8 -> test-exclude -> glob -> minimatch`; the runtime
+  dependencies were already clean (`npm audit --omit=dev` = 0). `package.json`
+  now overrides `glob@^15.0.0` and `minimatch@^11.0.10`, the lockfile resolves
+  those versions, `npm audit` reports **0**, and `npm run coverage` still passes
+  its thresholds (74.38 / 72.43 / 76.17 / 74.38).
+- CI runs `npm audit --omit=dev --audit-level=high` after install, so a runtime
+  advisory fails the build while a tooling advisory can be handled separately.
+- `docs/HONEST-LOG.md` records that the override was verified by re-running the
+  coverage gate, not assumed from a clean audit.
+
 ## 1.48.0 - 2026-12-03
 
 - **`mcpTimeoutMs` applies without a restart.** The gateway clients were built
