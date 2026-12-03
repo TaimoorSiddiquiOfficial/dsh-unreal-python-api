@@ -420,18 +420,14 @@ export function apply(ctx, config) {
       }
     },
   })
-  // Two tiers: the general lookup tools are offered in every workspace, the
-  // development tools (scaffold generation) only inside the configured scope.
-  // A condition must never fail step preparation, so the default scope attaches
-  // none and the general tier never carries one.
-  const registerGeneral = (definition) => ctx.tools.register(definition)
-  // `exclude` must gate even under `scope: anywhere`: that is the documented
-  // "everywhere except these folders" form, and without this the development
-  // tier was registered with no condition at all.
+  // The whole plugin is offered only inside an Unreal workspace. The lookup
+  // tools are not a general web utility: a chat about an unrelated folder must
+  // not carry eleven Unreal tools. `scope: anywhere` with no exclusions is the
+  // explicit opt-out and registers without a condition.
   const gated = scope.scope !== 'anywhere' || scope.exclude.length > 0
-  const registerDevelopment = !gated
-    ? registerGeneral
-    : (definition) => ctx.tools.register(definition, { when: (context) => gate.admits(context.agent) })
+  const activation = gated ? { when: (context) => gate.admits(context.agent) } : {}
+  const registerGeneral = (definition) => ctx.tools.register(definition, activation)
+  const registerDevelopment = registerGeneral
 
   // The editor is reached only through Monolith's read-only tools. No second
   // bridge, and no provider fallback: when Monolith is unreachable the caller
@@ -2526,7 +2522,7 @@ if (config.promptSection) {
     text:
       scope.scope === 'anywhere' && scope.exclude.length === 0
         ? `Unreal Python API (published 5.8 documentation): unreal_python_tools_list and unreal_python_search find documented symbols, unreal_python_syntax returns their exact signatures and parameters, unreal_python_tool_builder scaffolds a tool from verified symbols in one of four styles — a ToolsetRegistry toolset, an editor script, MCP tool descriptors with their Python handlers, or a DSH tool module built on defineTool, unreal_python_execute runs Python in the editor under a risk class R0-R4 (R3/R4 need an explicit confirm and every class above R1 needs an expect expression), unreal_engine_detect reports the project, installation and running-editor versions separately with any conflict, unreal_project_inspect returns a read-only module, plugin and indexed-asset inventory through Monolith, unreal_project_scout reads the live project index (type, stats, search, references to depth 3, audit), unreal_runtime_capabilities asks the running editor which Python symbols actually exist there, unreal_python_settings reads or changes this plugin's own settings row, and unreal_knowledge_note appends a dated block to the configured notes folder. unreal_mcp reads the editor MCP gateway built into this plugin (Monolith on 9316 and Epic's official server (discovered port, 8000 default) — status, tool and toolset lists, one schema, or the routing instructions), and unreal_mcp_call performs one call on either server, so editor actions no longer need a separate MCP row. Documentation coverage and runtime capability are separate answers. Documentation root: ${docBaseUrl}`
-        : `Unreal Python API (published 5.8 documentation): unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_engine_detect, unreal_project_inspect, unreal_project_scout, unreal_runtime_capabilities, unreal_knowledge_note and unreal_mcp are available here; unreal_python_tool_builder, unreal_python_execute, unreal_python_settings and unreal_mcp_call are admitted only inside ${describeScope(scope)}, so they are absent when you work elsewhere (the plugin card edits the settings row with no gate). unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
+        : `Unreal Python API (published 5.8 documentation): this plugin's tools — unreal_python_tools_list, unreal_python_search, unreal_python_syntax, unreal_python_tool_builder, unreal_python_execute, unreal_python_settings, unreal_engine_detect, unreal_project_inspect, unreal_project_scout, unreal_runtime_capabilities, unreal_knowledge_note, unreal_mcp and unreal_mcp_call — are available only inside ${describeScope(scope)}, so an unrelated workspace shows none of them (the plugin card edits the settings row with no gate). unreal_runtime_capabilities asks the running editor which symbols actually exist, which is a separate answer from documentation coverage. Documentation root: ${docBaseUrl}`,
   })
   }
 }

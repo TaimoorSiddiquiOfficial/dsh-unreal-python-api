@@ -105,6 +105,21 @@ is up with auto-start off, the warning that an editor restart will take it away
 again. The line is produced by `epicStartHint`, a pure helper tested in
 `test/smoke.mjs`, so the message cannot drift from the endpoint logic.
 
+### Why the tools disappear in a plain folder (1.63.0)
+
+Registration is gated, not merely documented. `apply()` builds one activation
+condition from `createScopeGate` and gives it to every `ctx.tools.register`
+call, so outside an Unreal workspace the plugin contributes no tools at all.
+The gate walks up to the first project marker, refuses anything under
+`exclude`, and returns false when the workspace directory is unknown; the
+answer is cached for ten seconds. `scope: anywhere` with an empty `exclude` is
+the only unconditional form.
+
+This was wrong before: the four development tools were gated but the nine
+lookup tools were not, so unrelated chats carried them. Presets do not carry a
+tool allow/deny list in this Host; only delegated subagents get a restriction,
+which is why a preset could not have hidden the plugin.
+
 ### The generated Epic read allowlist (1.62.0)
 
 `lib/mcp-policy.js` used to decide an Epic read by a verb regex, which allowed

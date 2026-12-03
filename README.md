@@ -84,7 +84,12 @@ server** on `http://127.0.0.1:8000/mcp` itself, so a profile needs no
   toolsets (`list_toolsets`).
 - `unreal_mcp action: "instructions"` returns the routing and safety rules.
 - `unreal_mcp_call` performs one call. Epic exposes only `call_tool`, so its
-- The gateway is read-only by default on both servers. On Epic official the reads
+- Every tool in this plugin appears only inside an Unreal workspace: the plugin
+walks up from the session's folder and needs a `.uproject` (or a configured
+marker) unless `scope` is `anywhere` with no exclusions. A chat about an
+unrelated folder shows no plugin tools at all.
+
+The gateway is read-only by default on both servers. On Epic official the reads
 come from `lib/epic-read-tools.generated.js`, a list generated from the running
 editor (`node Scripts/epic-read-surface.mjs`, `--write` to refresh); an unknown
 toolset or an unlisted read name is refused, and `mcpAllowMutations` is the only

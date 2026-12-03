@@ -1,3 +1,17 @@
+## 1.63.0 - 2026-12-03
+
+- The whole plugin is now offered only inside an Unreal workspace. Before, the
+  nine lookup tools were registered in every folder while the four development
+  tools were already gated; a chat about an unrelated folder therefore carried
+  Unreal tools it could not use. `scope: anywhere` with no exclusions remains
+  the explicit opt-out.
+- The default project marker is still `.uproject`; a folder inside a project
+  (for example a worktree under `.agents/`) counts as that project. Exclusions
+  win over a marker, so an excluded folder is refused even when it holds a
+  project.
+- New `test/scope-gate.mjs` proves project root, deep worktree, plain folder,
+  excluded folder, `anywhere` and `workspaces`.
+
 ## 1.62.0 - 2026-12-03
 
 - The Epic gateway now checks a **generated** read allowlist instead of guessing

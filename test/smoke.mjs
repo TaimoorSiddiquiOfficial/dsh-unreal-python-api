@@ -742,42 +742,32 @@ const scopedContext = fakeContext((session) => (session.id === 'inside' ? join(P
 plugin.apply(scopedContext, plugin.Config({ scope: 'workspaces', workspaces: [PROJECT] }))
 assert.equal(scopedContext.registered.length, 13, 'a scoped install still registers thirteen tools')
 const gated = scopedContext.registered.filter((entry) => typeof entry.options.when === 'function')
-assert.equal(gated.length, 4, 'only the development tier is gated')
-assert.deepEqual(gated.map((entry) => entry.definition.name).sort(), ['unreal_mcp_call', 'unreal_python_execute', 'unreal_python_settings', 'unreal_python_tool_builder'], 'every development tool is gated')
-const general = scopedContext.registered
-  .filter((entry) => entry.options.when === undefined)
-  .map((entry) => entry.definition.name)
-  .sort()
-assert.deepEqual(
-  general,
-  [
-    'unreal_engine_detect',
-    'unreal_knowledge_note',
-    'unreal_mcp',
-    'unreal_project_inspect',
-    'unreal_project_scout',
-    'unreal_python_search',
-    'unreal_python_syntax',
-    'unreal_python_tools_list',
-    'unreal_runtime_capabilities',
-  ],
-  'the general tier carries no condition',
+assert.equal(gated.length, 13, 'every tool is gated, not only the development tier')
+assert.equal(
+  scopedContext.registered.filter((entry) => entry.options.when === undefined).length,
+  0,
+  'a scoped install carries no unconditional tool',
 )
 const condition = gated[0].options.when
 assert.equal(await condition({ agent: { session: { id: 'inside' } } }), true, 'the condition admits the configured workspace')
 assert.equal(await condition({ agent: { session: { id: 'outside' } } }), false, 'the condition rejects another workspace')
-assert.match(scopedContext.sections[0].text, /admitted only inside/, 'the prompt section says where the development tool applies')
-console.log('apply(): general tier always on, development tier scoped: OK')
+assert.match(scopedContext.sections[0].text, /available only inside/, 'the prompt section says where the tools apply')
+console.log('apply(): every tool scoped, default scope unconditional: OK')
 
 // `exclude` alone (the documented "everywhere except this folder" form) gates too.
 const excludedContext = fakeContext((session) => (session.id === 'inside' ? join(PROJECT, 'Source') : 'D:\\HOPRELAY'))
 plugin.apply(excludedContext, plugin.Config({ scope: 'anywhere', exclude: ['D:\\HOPRELAY'] }))
 const excludedGated = excludedContext.registered.filter((entry) => typeof entry.options.when === 'function')
-assert.equal(excludedGated.length, 4, 'exclude alone gates the development tier')
+assert.equal(excludedGated.length, 13, 'exclude alone gates every tool')
+assert.equal(
+  excludedContext.registered.filter((entry) => entry.options.when === undefined).length,
+  0,
+  'the exclude form carries no unconditional tool',
+)
 const excludedCondition = excludedGated[0].options.when
 assert.equal(await excludedCondition({ agent: { session: { id: 'inside' } } }), true, 'exclude still admits another workspace')
 assert.equal(await excludedCondition({ agent: { session: { id: 'outside' } } }), false, 'exclude rejects the excluded workspace')
-console.log('apply(): exclude alone gates the development tier: OK')
+console.log('apply(): exclude alone gates every tool: OK')
 // --- the settings tool: revision-fenced writes through the settings service ----
 const settingsWrites = []
 const settingsService = {
