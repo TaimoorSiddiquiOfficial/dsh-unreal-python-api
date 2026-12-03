@@ -76,6 +76,29 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### The secret boundary (1.65.0)
+
+`unreal_python_settings action: "set"` used to return the row exactly as stored,
+which meant the Obsidian API key came back in the transcript even though
+`action: "show"` masked it. Both responses now pass through
+`maskSettingsValue`: the key becomes `***` plus `obsidianApiKeySet: true`.
+
+Changing the endpoint or replacing a stored key is a privileged change. While a
+key exists, `set` refuses `obsidianUrl` and `obsidianApiKey` unless the call adds
+`confirm: "apply"`; a wrong endpoint would otherwise receive the stored key on
+the next request. The URL is also validated at write time — `assertRemoteUrl`
+allows `https`, or `http` only for loopback, and a URL carrying `user:pass@` is
+refused, because the key belongs in a header, not the URL.
+
+The gateway policy was bypassable in two ways: the `run_python` refusal compared
+the action exactly, so `RUN_PYTHON` or a padded string skipped it, and the
+`mcpAllowMutations` opt-in returned before the deny ran at all. Both refusals
+(`run_python`, `run_console_command`) now normalise the action (trim, lower case)
+and run before the opt-in, so enabling mutations opens the allowlist, not
+arbitrary console execution. `test/security-guards.mjs` pins both halves, and
+the old code fails it (missing exceptions for the padded console command and for
+the unconfirmed endpoint change).
+
 ### One next step per state (1.34.0)
 
 `status`, `code` and `retryable` say *what* happened; they do not say what to do

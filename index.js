@@ -43,7 +43,7 @@ import { deleteRemoteNote } from './lib/remote-delete.js'
 import { ensureRetryTimer } from './lib/retry-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
-import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, knowledgeSettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
+import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, assertRemoteUrl, gatewaySettingsFromRow, knowledgeSettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import { describeKnowledge } from './lib/knowledge-diagnostics.js'
 import { appendStatus, describeQueue, nextActions, readStatus, syncStatus } from './lib/knowledge-status.js'
 import { queuePath, readQueue } from './lib/blocks.js'
@@ -1484,6 +1484,7 @@ function renderSettings(value) {
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
     mcpAllowMutations: { type: 'boolean', description: 'Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the plugin read-only allowlist and Epic calls must start with a read verb. editor_query.run_python stays blocked either way.' },
     mcpTimeoutMs: { type: 'integer', description: 'Transport deadline for one gateway call in milliseconds, from 5000 to 110000; the tool itself waits 120 seconds.' },
+    confirm: { type: 'string', description: 'Pass "apply" to change the vault endpoint or replace a stored key. A wrong endpoint would receive the stored key, so an existing key makes the change an explicit decision.' },
   },
   output: {
     schema: {
@@ -1552,6 +1553,24 @@ function renderSettings(value) {
     }
     const ops = settingsOps(args)
     if (ops.length === 0) throw new Error('set needs scope, workspaces, exclude, knowledgeEnabled, knowledgeDir or any obsidian* field; reset takes no fields')
+    const fields = new Set(ops.map((op) => op.path[0]))
+    if (fields.has('obsidianUrl')) {
+      const replacement = ops.find((op) => op.path[0] === 'obsidianUrl' && op.op === 'set')
+      if (replacement !== undefined) {
+        const parsed = assertRemoteUrl(replacement.value)
+        if (parsed.username !== '' || parsed.password !== '') {
+          throw new Error('obsidianUrl must not carry credentials; store the key in obsidianApiKey, which is sent as a header')
+        }
+      }
+    }
+    // A stored key is a live credential: pointing the plugin at another
+    // endpoint would hand it over. Show and set both mask it, and this change
+    // needs an explicit confirmation while a key exists.
+    const privileged = fields.has('obsidianUrl') || fields.has('obsidianApiKey')
+    const storedKey = typeof row.value?.obsidianApiKey === 'string' && row.value.obsidianApiKey !== ''
+    if (privileged && storedKey && args.confirm !== 'apply') {
+      throw new Error('changing the vault endpoint or key while a key is stored needs confirm "apply": a wrong endpoint would receive the stored key')
+    }
     await service.mutate(row.ns, ops, row.revision)
     const after = settingsRow(await service.describe())
     // Apply the gateway policy from the row we just wrote. The connection keeps
@@ -1564,7 +1583,7 @@ function renderSettings(value) {
       exposed: true,
       namespaces: [row.ns],
       revision: after === undefined ? -1 : after.revision,
-      value: after === undefined ? null : after.value,
+      value: after === undefined ? null : maskSettingsValue(after.value),
       changed: true,
       note: `${ops.length} field operation(s) written`,
     }

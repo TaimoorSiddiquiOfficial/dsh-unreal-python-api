@@ -1,3 +1,25 @@
+## 1.65.0 - 2026-12-03
+
+- `unreal_python_settings set` no longer returns the stored API key. The write
+  path used to hand back the raw row value while `show` masked it; both now go
+  through `maskSettingsValue`, and the response carries `obsidianApiKeySet`
+  instead of the secret.
+- Changing `obsidianUrl` or replacing a stored key now needs `confirm: "apply"`
+  while a key exists. A wrong endpoint would receive the stored credential, so
+  the change is an explicit decision instead of one write among many.
+- The endpoint is validated **at write time**: `https` (or loopback `http`) and
+  no `user:pass@` credentials. Before, the connection test validated the URL but
+  the settings write did not, so a cleartext URL could be stored.
+- `lib/mcp-policy.js` normalises the action (trim, lower case) and refuses
+  `run_python` and `run_console_command` **before** the `mcpAllowMutations`
+  opt-in. Before, `RUN_CONSOLE_COMMAND` or a padded `run_python` passed the
+  case-sensitive check and the opt-in returned early, so arbitrary console
+  execution was reachable.
+- `test/security-guards.mjs` proves the refusals (including the padded and
+  upper-cased forms) and drives the settings tool with a fake row: rotation and
+  endpoint change refused without confirmation, masking on both `set` and
+  `show`, cleartext and credential URLs refused, confirmed change written.
+
 ## 1.64.0 - 2026-12-03
 
 - The project marker must sit **directly in the workspace folder**. Before this
