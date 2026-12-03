@@ -778,6 +778,12 @@ description is the only reliable signal. The sync result now reports `writer` an
 
 ### Locks, mirror selection and replace fencing (1.24.9)
 
+A later pass (1.51.0) put a lock file under the system temp directory beside the
+in-process queue, so a second host process waits instead of appending twice. The
+file is created with `wx`, a stale file (60 s) is taken over, and a live holder
+is waited out for up to 15 s. This is still machine-local: it does not coordinate
+another machine or the vault's own clients.
+
 `withNoteLock(target)` in `lib/note-lock.js` is now the one local lock, keyed by
 the resolved note path: `appendNote`, `syncNote` and the mirror's remote pair use
 it. Sync reads the local note itself inside the lock; the old caller-side read in

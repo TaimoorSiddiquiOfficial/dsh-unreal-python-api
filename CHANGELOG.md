@@ -1,3 +1,21 @@
+## 1.51.0 - 2026-12-03
+
+- **Two host processes share one note safely.** The note and remote locks were
+  in-process only, so a second DSH process (another profile, or the CLI beside
+  `dsh web`) could read the same tail and append twice. Each lock is now two
+  layers: the promise queue inside the process and a lock file created with
+  `wx` under the system temp directory. A stale file (older than 60 s) is
+  removed and retried; another live holder is waited out for up to 15 s, then
+  the call fails with `timed out ... waiting for`.
+- `test/cross-process.mjs` starts real child processes: a stale lock is taken
+  over, the parent waits while a child holds the note, and two children doing a
+  read-modify-write keep both lines. With the previous in-process lock the
+  parent acquired instantly and the wait assertion failed.
+- Limits: the lock files live in the machine's temp directory, so they coordinate
+  processes of the same user on the same machine, not a network filesystem or
+  another machine's editor host. A killed holder leaves a file that the next
+  waiter ignores for up to 60 s.
+
 ## 1.50.0 - 2026-12-03
 
 - **`unreal_mcp status` says how to start the Epic server.** The editor side is

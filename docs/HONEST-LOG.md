@@ -67,3 +67,18 @@ entries are appended at the bottom.
 - **Tooling advisories can hide a behavioural break.** The `glob`/`minimatch`
   override clears the dev-only audit, but it was accepted only after
   `npm run coverage` passed unchanged — a clean audit is not a passing suite.
+
+## 2026-12-03
+
+- **`bAutoStartServer=True` was not enough in this project.** On 2026-12-02 the
+  TDA `EditorPerProjectUserSettings.ini` said `True`, yet Epic's server was down
+  after an editor restart and had to be started by hand. The 1.50.0 status hint
+  names the setting and the command; it does not claim the setting alone will
+  bring the server back. That claim was not proven, so it was left out.
+- **The new lock files are machine-local.** They coordinate DSH processes of the
+  same user on the same machine through the temp directory. They are not a
+  network filesystem lock and do not coordinate a second machine, a different
+  OS user, or the vault server's own clients. A killed process leaves a lock
+  file that the next waiter ignores for up to 60 s.
+- **`lockFilePath` is exported for the test.** It is a diagnostic helper, not a
+  public API; its output is an implementation detail of the temp directory.
