@@ -42,7 +42,7 @@ import { dueNotes, healthReport } from './lib/knowledge-health.js'
 import { addTombstones, readSeen, readTombstones, writeSeen } from './lib/tombstones.js'
 import { deleteRemoteNote } from './lib/remote-delete.js'
 import { forgetNoteEverywhere } from './lib/deletion-marker.js'
-import { createQueueScheduler } from './lib/queue-scheduler.js'
+import { createQueueScheduler, queuedSyncOptions } from './lib/queue-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, assertRemoteUrl, gatewaySettingsFromRow, knowledgeSettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
@@ -457,15 +457,21 @@ export function apply(ctx, config) {
   // One scheduler per plugin process: watching a root retries what is already
   // due after a restart, and every tick re-reads the interval from the live row.
   let queueScheduler = null
+  // The scheduler runs outside the tool call that asked for it, so it cannot
+  // recompute the scoped vault: it has to be handed the one that call used, or
+  // a retry writes to DSH/Unreal/<note>.md instead of the workspace folder.
+  let queueVaultPath = ''
   let queueSettings = config
-  const armQueueRetries = async (settings, directory) => {
+  const armQueueRetries = async (settings, directory, vaultPath = '') => {
+    if (vaultPath !== '') queueVaultPath = vaultPath
     queueSettings = settings
     if (!(Number(settings.obsidianRetryMinutes ?? 0) > 0) || directory === '') return null
     if (queueScheduler === null) {
       queueScheduler = createQueueScheduler({
         intervalMs: () => Math.max(1, Number(queueSettings.obsidianRetryMinutes ?? 0)) * 60_000,
         scan: dueNotes,
-        run: ({ root, note }) => syncNote({ ...queueSettings, root, noteName: note.replace(/\.md$/, ''), fetchImpl: config.fetchImpl }),
+        run: ({ root, note }) =>
+          syncNote(queuedSyncOptions(queueSettings, { root, note, vaultPath: queueVaultPath, fetchImpl: config.fetchImpl })),
         logger: (line) => ctx.logger?.warn?.(line),
       })
     }
@@ -2081,7 +2087,9 @@ function renderSettings(value) {
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       // A restart should not wait for the next sync: any knowledge call re-arms
       // the scheduler and retries what is already due, if the layer is on.
-      if (status.enabled) await armQueueRetries(knowledgeConfig, root)
+      if (status.enabled) {
+        await armQueueRetries(knowledgeConfig, root, vaultPathFor({ vaultPath: knowledgeConfig.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }))
+      }
       if (args.action === 'diagnostics') {
         const report = await describeKnowledge({ enabled: status.enabled, directory: root, config: knowledgeConfig, workspaceFolders })
         return {
@@ -2300,7 +2308,11 @@ function renderSettings(value) {
           allowRecreate: args.allowRecreate === true,
         })
         if (result.queued > 0) {
-          await armQueueRetries({ ...knowledgeConfig, ...live.mirror }, root)
+          await armQueueRetries(
+            { ...knowledgeConfig, ...live.mirror },
+            root,
+            vaultPathFor({ vaultPath: config.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders }),
+          )
         }
         const noteName = args.name.endsWith('.md') ? args.name : `${args.name}.md`
         const outcome = syncStatus(result)

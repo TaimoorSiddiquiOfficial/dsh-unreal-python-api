@@ -1,3 +1,19 @@
+## 1.72.2 - 2026-12-03
+
+- A queued retry now carries the **scoped vault path** of the call that armed
+  it. The scheduler has no workspace context, so without it a retry appended to
+  `DSH/Unreal/<note>.md` while the sync read and wrote
+  `DSH/Unreal/<workspace>/<note>.md` - the retry succeeded against the wrong
+  note and the waiting queue never cleared. Found by a live drill on a real
+  pending record, not by the unit test, which had always passed its own
+  settings and path.
+- `queuedSyncOptions()` is exported from `lib/queue-scheduler.js` so the
+  omission is testable; `test/queue-scheduler.mjs` asserts the scoped path is
+  present and that an empty path is omitted rather than sent as `undefined` inside
+  an object.
+- The seeded drill record stays in place until the next restart proves the drain
+  on the running host.
+
 ## 1.72.1 - 2026-12-03
 
 - The live settings view did not carry `obsidianRetryMinutes`, so a scheduler

@@ -111,6 +111,17 @@ It is not a daemon. There is no cron, no service, and no cross-machine schedule:
 a process that never makes a knowledge call never retries, and the timer dies
 with the process. That is the honest contract the README states.
 
+
+### A retry must know the workspace (1.72.2)
+
+The scheduler runs outside the tool call that armed it, so it cannot recompute
+the scoped vault path. `armQueueRetries()` now records the path that call used
+and `queuedSyncOptions()` hands it to `syncNote`. Without it, a retry targeted
+the vault root instead of the workspace folder: the read reported "missing",
+the append wrote a new note there, and the waiting record was never confirmed.
+`test/queue-scheduler.mjs` checks the option object, and a real pending record was
+seeded to prove the drained queue on the running host.
+
 ### A replace cannot be compare-and-swap (permanent)
 
 The vault protocol exposes read and write, not a conditional write against an

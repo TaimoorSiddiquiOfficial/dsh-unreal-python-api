@@ -9,3 +9,6 @@ smoke.log
 __pycache__/
 *.pyc
 
+
+# local drill logs
+.tmp-*

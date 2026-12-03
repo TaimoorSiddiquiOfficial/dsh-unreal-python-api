@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { createQueueScheduler } from '../lib/queue-scheduler.js'
+import { createQueueScheduler, queuedSyncOptions } from '../lib/queue-scheduler.js'
 import { dueNotes } from '../lib/knowledge-health.js'
 import { queuePath } from '../lib/blocks.js'
 
@@ -133,4 +133,20 @@ try {
   await rm(root, { recursive: true, force: true })
 }
 
-console.log('QUEUE SCHEDULER OK (immediate retry, live interval, failure isolation, real queue scan)')
+// A retry has no workspace context of its own: the options must carry the
+// scoped vault path, or the write lands in the vault root instead of the
+// workspace folder. The regression was found by a live drill, not here.
+{
+  const withPath = queuedSyncOptions(
+    { obsidianMirror: 'readwrite' },
+    { root: '/notes', note: 'left.md', vaultPath: 'DSH/Unreal/ws', fetchImpl: undefined },
+  )
+  assert.equal(withPath.noteName, 'left')
+  assert.equal(withPath.vaultPath, 'DSH/Unreal/ws')
+  assert.equal('fetchImpl' in withPath, false)
+  const withoutPath = queuedSyncOptions({}, { root: '/notes', note: 'right.md' })
+  assert.equal('vaultPath' in withoutPath, false)
+  assert.equal(withoutPath.noteName, 'right')
+}
+
+console.log('QUEUE SCHEDULER OK (immediate retry, live interval, failure isolation, real queue scan, scoped vault path)')
