@@ -778,11 +778,13 @@ description is the only reliable signal. The sync result now reports `writer` an
 
 ### Locks, mirror selection and replace fencing (1.24.9)
 
-A later pass (1.51.0) put a lock file under the system temp directory beside the
-in-process queue, so a second host process waits instead of appending twice. The
-file is created with `wx`, a stale file (60 s) is taken over, and a live holder
-is waited out for up to 15 s. This is still machine-local: it does not coordinate
-another machine or the vault's own clients.
+A later pass (1.51.0) put a lock file beside the in-process queue, so a second
+host process waits instead of appending twice. 1.52.0 moved a local note's lock
+into `<note directory>/.upapi-locks/` so it dies with the project; a remote key
+has no local file, so its lock stays in the temp directory. The file is created
+with `wx`, a stale file (60 s) is taken over, and a live holder is waited out for
+up to 15 s. This is still machine-local: it does not coordinate another machine
+or the vault's own clients.
 
 `withNoteLock(target)` in `lib/note-lock.js` is now the one local lock, keyed by
 the resolved note path: `appendNote`, `syncNote` and the mirror's remote pair use

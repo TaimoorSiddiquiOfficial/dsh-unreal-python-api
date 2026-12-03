@@ -1,3 +1,18 @@
+## 1.52.0 - 2026-12-03
+
+- **Note locks live beside the note.** The 1.51.0 lock file sat in the system
+  temp directory, invisible and never cleaned beyond its own release. A local
+  note lock is now `<note directory>/.upapi-locks/<hash>.lock`: it dies with the
+  project, is easy to inspect, and is still created with `wx` so only one process
+  wins. The file is removed in `finally`; a stale file (60 s) is taken over.
+- When the note directory is not writable (`EACCES`, `EPERM`, `EROFS`,
+  `ENOTDIR`) the lock falls back to the temp directory instead of failing the
+  operation.
+- Remote locks stay in the temp directory: their key is `<url>|<vault path>` and
+  there is no local file to sit beside.
+- `test/cross-process.mjs` now also asserts the lock file appears beside the
+  note during the hold and is gone afterwards.
+
 ## 1.51.0 - 2026-12-03
 
 - **Two host processes share one note safely.** The note and remote locks were

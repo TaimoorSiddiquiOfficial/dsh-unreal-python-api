@@ -82,3 +82,11 @@ entries are appended at the bottom.
   file that the next waiter ignores for up to 60 s.
 - **`lockFilePath` is exported for the test.** It is a diagnostic helper, not a
   public API; its output is an implementation detail of the temp directory.
+
+- **The note-side lock directory can survive as an empty directory.** The lock
+  file is removed, but `.upapi-locks/` is left in place (an empty directory is
+  harmless and avoids a remove race with a second waiter). A read-only note
+  directory silently falls back to the temp directory, so on such a share the
+  lock is not beside the project.
+- **Remote locks remain in the temp directory.** Their key is a URL plus a vault
+  path, not a local file; nothing beside the note could represent it.

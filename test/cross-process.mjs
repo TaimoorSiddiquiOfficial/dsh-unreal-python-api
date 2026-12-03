@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtemp } from 'node:fs/promises'
-import { readFileSync, writeFileSync, utimesSync, existsSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, utimesSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -93,6 +93,20 @@ if (typeof locks.lockFilePath === 'function') {
   const lines = readFileSync(note, 'utf8').trim().split('\n').sort()
   assert.deepEqual(lines, ['alpha', 'beta'], 'both children wrote exactly once')
   console.log('  cross-process: two writers keep both lines: OK')
+}
+
+// 4. The lock file sits beside the note and is removed with the work.
+{
+  const note = join(dir, 'placed.md')
+  writeFileSync(note, '')
+  const lockDir = join(dir, '.upapi-locks')
+  let during = []
+  await locks.withNoteLock(note, async () => {
+    during = readdirSync(lockDir)
+  })
+  assert.ok(during.some((name) => name.endsWith('.lock')), 'the lock file is created beside the note')
+  assert.deepEqual(readdirSync(lockDir).filter((name) => name.endsWith('.lock')), [], 'the lock file is removed after the work')
+  console.log('  cross-process: the lock file lives beside the note: OK')
 }
 
 console.log('CROSS PROCESS OK')
