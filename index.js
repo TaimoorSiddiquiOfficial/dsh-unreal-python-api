@@ -40,6 +40,7 @@ import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resol
 import { healthReport } from './lib/knowledge-health.js'
 import { addTombstones, readSeen, readTombstones, writeSeen } from './lib/tombstones.js'
 import { deleteRemoteNote } from './lib/remote-delete.js'
+import { forgetNoteEverywhere } from './lib/deletion-marker.js'
 import { ensureRetryTimer } from './lib/retry-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
@@ -1891,7 +1892,7 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read, sync, retry, queue, health, tombstones, delete-remote, test or diagnostics. "retry" retries every note whose queue is due, in this process, and reports each one (missing local notes are reported as missing-source, never recreated). "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      action: { type: 'string', required: true, description: 'append, read, sync, retry, queue, health, tombstones, delete-remote, test or diagnostics. "retry" retries every note whose queue is due, in this process, and reports each one (missing local notes are reported as missing-source, never recreated). "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note. "delete-remote" removes the vault note and purges its snapshots and ledger entries; until a sync passes allowRecreate:true the note stays deleted.' },
       name: { type: 'string', description: 'Note name inside the notes directory, without a path. ".md" is appended when missing. Required for append, read, sync, queue and delete-remote; retry, diagnostics, test, health and tombstones do not use it.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
@@ -1899,6 +1900,7 @@ function renderSettings(value) {
       source: { type: 'string', description: 'Where the knowledge came from, for example a project path or a symbol name.' },
       dryRun: { type: 'boolean', description: 'Plan a sync without writing anything: the result carries a "would" block with the block ids it would import, append and refuse, and the local note, the vault and the queue stay untouched.' },
       confirm: { type: 'boolean', description: 'Required for action "delete-remote": without it the tool reports the note it would delete and changes nothing.' },
+      allowRecreate: { type: 'boolean', description: 'For action "sync": a note deleted with delete-remote stays deleted; pass true to recreate it in the vault on purpose.' },
       idempotencyKey: { type: 'string', description: 'Optional key for action "append": repeating the same key returns the first result with duplicate:true instead of appending the block twice. The ledger lives at <notes dir>/.upapi-idempotency.json and keeps the last 200 keys.' },
     },
     output: {
@@ -1910,6 +1912,7 @@ function renderSettings(value) {
           path: { type: 'string' },
           created: { type: 'boolean' },
           deleted: { type: 'boolean' },
+          purged: { type: 'json' },
           bytes: { type: 'integer' },
           truncated: { type: 'boolean' },
           content: nullableString(),
@@ -1940,7 +1943,7 @@ function renderSettings(value) {
           lines.push(`remote: ${report.vaultUrl ?? 'not configured'}, mirror ${report.mirror}, writer ${report.appendTool || 'auto'}, key ${report.keyStored ? 'stored' : 'missing'}`)
         }
         if (value.action === 'retry') lines.push(`retried: ${value.retry?.retried ?? 0}, failed: ${value.retry?.failed ?? 0}, missing: ${value.retry?.missing ?? 0}`)
-        if (value.action === 'delete-remote') lines.push(`deleted: ${value.deleted ? 'yes' : 'no'}${value.code ? ` (${value.code})` : ''}`)
+        if (value.action === 'delete-remote') lines.push(`deleted: ${value.deleted ? 'yes' : 'no'}${value.code ? ` (${value.code})` : ''}${value.purged ? `; purged: ${value.purged.backups ?? 0} backup(s), ${value.purged.idempotency ?? 0} ledger entr(ies)` : ''}`)
         if (value.tombstones) {
           const report = value.tombstones
           lines.push(`tombstones: ${report.count} block(s) deleted locally and not importable${report.note ? `; ${report.note}` : ''}`)
@@ -2050,6 +2053,7 @@ function renderSettings(value) {
           directory: workspaceDirectory,
           workspaceFolders,
         })
+        let purged = { backups: 0, idempotency: 0 }
         const outcome = await deleteRemoteNote({
           config: knowledgeConfig,
           noteName: args.name,
@@ -2064,6 +2068,10 @@ function renderSettings(value) {
           const entries = Object.entries(seen.blocks ?? {}).map(([id, hash]) => ({ id, hash, note: noteKey }))
           if (entries.length > 0) await addTombstones(root, entries)
           await writeSeen(root, noteKey, {}, null)
+          // Nothing of a deleted note should survive in plugin state: its
+          // pre-import snapshots and ledger entries hold the text the operator
+          // asked to remove. The marker stops the next sync from recreating it.
+          purged = await forgetNoteEverywhere(root, noteKey, { path: outcome.path })
         }
         const ok = outcome.deleted === true || outcome.missing === true
         return {
@@ -2078,6 +2086,7 @@ function renderSettings(value) {
           retryable: false,
           note: outcome.note ?? (outcome.deleted ? 'the vault note was deleted' : null),
           deleted: outcome.deleted === true,
+          purged,
           nextActions: outcome.reason === 'confirmation-required'
             ? ['call again with confirm: true if this note should really be deleted from the vault']
             : [],
@@ -2231,6 +2240,7 @@ function renderSettings(value) {
           fetchImpl: config.fetchImpl,
           dryRun: args.dryRun === true,
           forgetTombstones: args.forgetTombstones === true,
+          allowRecreate: args.allowRecreate === true,
         })
         if (result.queued > 0 && config.obsidianRetryMinutes > 0) {
           ensureRetryTimer(root, {

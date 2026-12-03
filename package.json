@@ -1,6 +1,6 @@
 {
   "name": "dsh-unreal-python-api",
-  "version": "1.67.0",
+  "version": "1.68.0",
   "type": "module",
   "description": "Unreal Engine Python API context for DSH agents: symbol inventory listing, symbol search, exact syntax from the Epic docs, and tool scaffolding in four styles (ToolsetRegistry toolset, editor script, MCP tool descriptors, DSH defineTool module).",
   "license": "MIT",
@@ -65,7 +65,7 @@
     "coverage": "c8 --all --reporter=text-summary --check-coverage --lines 72 --branches 70 --functions 73 npm test",
     "allowlist:drift": "node Scripts/allowlist-drift.mjs --check",
     "verify:packed": "node Scripts/verify-packed.mjs",
-    "test": "node test/consistency.mjs && node test/publish-gate.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/timeouts.mjs && node test/mirror-sync.mjs && node test/provenance.mjs && node test/execute-envelope.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs && node test/atomic-writes.mjs && node test/epic-start.mjs && node test/knowledge-status.mjs && node test/scope-gate.mjs && node test/read-surface.mjs && node test/vault-e2e.mjs && node test/vault-signals.mjs && node test/backups.mjs && node test/tombstones.mjs && node test/replace-fence.mjs && node test/knowledge-health.mjs && node test/cross-process.mjs && node test/delete-remote.mjs && node test/knowledge-optional-name.mjs && node test/tool-output-schema.mjs && node test/queue-retry.mjs && node test/security-guards.mjs"
+    "test": "node test/consistency.mjs && node test/publish-gate.mjs && node test/mirror.mjs && node test/smoke.mjs && node test/client.mjs && node test/knowledge-live-settings.mjs && node test/verify-policy.mjs && node test/regressions.mjs && node test/docstring-parse.mjs && node test/obsidian.mjs && node test/session.mjs && node test/telemetry.mjs && node test/timeouts.mjs && node test/mirror-sync.mjs && node test/provenance.mjs && node test/execute-envelope.mjs && node test/mcp-hub.mjs && node test/sync-gate.mjs && node test/sync-concurrency.mjs && node test/atomic-writes.mjs && node test/epic-start.mjs && node test/knowledge-status.mjs && node test/scope-gate.mjs && node test/read-surface.mjs && node test/vault-e2e.mjs && node test/vault-signals.mjs && node test/backups.mjs && node test/tombstones.mjs && node test/replace-fence.mjs && node test/knowledge-health.mjs && node test/cross-process.mjs && node test/delete-remote.mjs && node test/deletion-durability.mjs && node test/knowledge-optional-name.mjs && node test/tool-output-schema.mjs && node test/queue-retry.mjs && node test/security-guards.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5",

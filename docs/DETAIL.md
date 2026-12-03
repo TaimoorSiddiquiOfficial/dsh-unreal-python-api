@@ -76,6 +76,18 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### Deleting is durable (1.68.0)
+
+`delete-remote` removes the vault note, then removes what the plugin kept about
+it: pre-import snapshots in `.upapi-backups` and ledger entries in
+`.upapi-idempotency.json` that name that note. It also writes
+`.upapi-deleted-notes.json`. The next `sync` of the same note returns
+`note-deleted-remotely` **before** a vault client is created, because a plain
+Markdown note has no v2 ids a tombstone could match; without the marker the
+next sync would recreate exactly the note the operator removed. `allowRecreate:
+true` is the explicit way back: it clears the marker only after a successful
+sync, so a failed recreate leaves the refusal in place.
+
 ### The release gate (1.67.0)
 
 A version tag only says what the manifest says; it does not say the commit is

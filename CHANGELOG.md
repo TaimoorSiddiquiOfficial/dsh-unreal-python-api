@@ -1,3 +1,22 @@
+## 1.68.0 - 2026-12-03
+
+- **A deleted vault note stays deleted.** `delete-remote` now records the note
+  in `.upapi-deleted-notes.json`; a later `sync` of that note refuses with
+  `note-deleted-remotely` instead of quietly recreating it from local blocks.
+  Passing `allowRecreate: true` is the only way back, and it clears the marker
+  after a successful sync.
+- **Deleting a note purges what the plugin held about it.** The note's
+  pre-import snapshots in `.upapi-backups` and its entries in
+  `.upapi-idempotency.json` are removed together, so the deleted text does not
+  survive in plugin state. The tool reports `purged: {backups, idempotency}`.
+- New `lib/deletion-marker.js` (`recordDeletion`, `readDeletion`,
+  `clearDeletion`, `forgetNoteEverywhere`), `purgeBackups()` in
+  `lib/backups.js`, `forgetNote()` in `lib/idempotency.js`; the sync gate sits
+  before any vault client is created, so a refused sync makes no request.
+- New `test/deletion-durability.mjs`: purge counts, marker, refusal with zero
+  requests, and a deliberate recreate that clears the marker. The action
+  description, `allowRecreate`, and the `purged` result are documented.
+
 ## 1.67.0 - 2026-12-03
 
 - **A tag is no longer enough to publish.** The publish workflow gained a `gate`
