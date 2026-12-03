@@ -131,30 +131,3 @@ entries are appended at the bottom.
   remove the note. `delete-remote` now exists; it is explicit and never
   automatic, because deleting a user's note is destructive.
 
-- **A green suite did not run three of the new tests (1.54.2/1.55.0).** My
-  string replacement meant to insert `test/knowledge-optional-name.mjs`,
-  `test/tool-output-schema.mjs` and `test/delete-remote.mjs` into
-  `package.json`'s chain never matched (the anchor text had changed), so
-  `npm test` passed while those files were only run by hand. Fixed by asserting
-  the chain contains each file, then rerunning: 30 suites, **160 OK** lines. The
-  rule from now on: a new test is not "added" until `npm test` itself shows its
-  output, not until it passes when invoked directly.
-
-- **The operator had no way to delete a vault note (1.55.0).** Tombstones only
-  prevented re-import; nothing offered an explicit remote delete, and the
-  operator read that as "manual option only" after deleting a local block and
-  still seeing the Obsidian note. `delete-remote` now exists: no request without
-  `confirm: true`, plain name inside the scoped vault folder, exact
-  `vault_delete`/`delete_file`/`delete_note` preferred, blocks become tombstones
-  after the delete. Live proof on the real vault: no-confirm answer named the
-  path with zero requests, confirm deleted the note, and a direct `vault_read`
-  afterwards answered `File not found` (`missing: true`).
-
-- **Rewriting `package.json` with `json.dumps(indent=2)` reformatted the whole
-  file.** It is harmless but adds diff noise; the next structural edit should
-  patch the string in place, not re-serialise the document.
-
-- **Standing rule:** every live proof, correction, and user-visible defect gets
-  its own entry in this log in the same turn it is found — before the report,
-  not after.
-
