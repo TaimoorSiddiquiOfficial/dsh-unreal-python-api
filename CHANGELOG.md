@@ -129,7 +129,7 @@
   its thresholds (74.38 / 72.43 / 76.17 / 74.38).
 - CI runs `npm audit --omit=dev --audit-level=high` after install, so a runtime
   advisory fails the build while a tooling advisory can be handled separately.
-- `docs/HONEST-LOG.md` records that the override was verified by re-running the
+- the local honest log (outside this repository) records that the override was verified by re-running the
   coverage gate, not assumed from a clean audit.
 
 ## 1.48.0 - 2026-12-03
@@ -143,7 +143,7 @@
 - Tests: `test/mcp-hub.mjs` tightens a live hub to 80 ms and asserts the call is
   interrupted with `timeout`, widens it again and asserts the same call
   completes; an out-of-range value is ignored.
-- `docs/HONEST-LOG.md` records the handshake limit.
+- the local honest log (outside this repository) records the handshake limit.
 
 ## 1.47.0 - 2026-12-03
 
@@ -155,7 +155,7 @@
   can be checked instead of assumed.
 - Tests: `test/knowledge-status.mjs` asserts the reported version equals the
   manifest, and removing the field fails with `actual: undefined` (RED proof).
-- `docs/HONEST-LOG.md` keeps the running record; this closes its "no runtime
+- the local honest log (outside this repository) keeps the running record; this closes its "no runtime
   version endpoint" entry.
 
 ## 1.46.0 - 2026-12-03
@@ -170,7 +170,7 @@
   zero files written, and that boot off + row on with its own directory writes
   the note into the row's directory. Restoring the boot-copy gate makes the
   first case fail (RED proof).
-- `docs/HONEST-LOG.md` records the running list of live-found defects and
+- the local honest log (outside this repository) records the running list of live-found defects and
   corrected claims.
 
 ## 1.45.1 - 2026-12-03
