@@ -1874,7 +1874,7 @@ function renderSettings(value) {
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
       action: { type: 'string', required: true, description: 'append, read, sync, queue, health, tombstones, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
-      name: { type: 'string', required: true, description: 'Note name inside the notes directory, without a path. ".md" is appended when missing.' },
+      name: { type: 'string', description: 'Note name inside the notes directory, without a path. ".md" is appended when missing. Required for append, read, sync and queue; diagnostics, test, health and tombstones do not use it.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
       tags: { type: 'array', items: { type: 'string' }, description: 'Tags recorded in the block comment.' },
@@ -1933,13 +1933,16 @@ function renderSettings(value) {
         if (value.note) lines.push(value.note)
         if (value.remote !== null && typeof value.remote === 'object') {
           const remote = value.remote
-          if (remote.ok === true) {
+          // Only the "test" action answers with the remote's capability map. A
+          // sync/read result is also an object with ok:true, and printing
+          // "server — 0 tool(s)" for it told the operator the vault was empty.
+          if (remote.ok === true && (remote.mapped !== undefined || Array.isArray(remote.tools))) {
             const server = remote.server ?? {}
             const append = remote.mapped?.append?.tool ?? 'none'
             const read = remote.mapped?.read?.tool ?? 'none'
             lines.push(`remote: ${server.name ?? 'server'} ${server.version ?? ''} — ${remote.tools?.length ?? 0} tool(s), append: ${append}, read: ${read}`)
             if (append === 'none' || read === 'none') lines.push('remote: one capability is missing, so a mirror would refuse to guess a tool name')
-          } else {
+          } else if (remote.ok !== true) {
             lines.push(`remote: ${remote.reason ?? 'failed'}${remote.auth === 'rejected' ? ' (the key was rejected)' : ''} — ${remote.note ?? ''}`)
           }
         }
@@ -1948,6 +1951,12 @@ function renderSettings(value) {
     },
     timeoutMs: 15_000,
     async execute(args, exec) {
+      // The read/append/sync/queue actions address one note; diagnostics and the
+      // remote checks do not. Refusing here keeps a missing name a clear error
+      // instead of a TypeError in the middle of a vault call.
+      if (['append', 'read', 'sync', 'queue'].includes(args.action) && (typeof args.name !== 'string' || args.name === '')) {
+        throw new Error(`action "${args.action}" needs a note name`)
+      }
       // Which workspace is asking: that decides the notes folder, so a second
       // project cannot append into the first project's note.
       let workspaceDirectory = ''

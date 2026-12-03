@@ -112,3 +112,16 @@ entries are appended at the bottom.
   already happened. The operator saw an error, not the result, and `tombstoned`
   was never visible. Fixed in 1.54.1 with a contract test that compares every
   returned key with the published schema.
+
+- **A required parameter was demanded from actions that never use it (1.54.0).**
+  `unreal_knowledge_note` declared `name` required for all nine actions; the
+  Host refused `diagnostics` before the handler ran. The schema now matches what
+  each action actually reads, and the handler refuses a missing name explicitly
+  for the four actions that need one.
+
+- **A successful sync printed "0 tool(s), append: none" (1.54.0).** The renderer
+  conflated the sync result with the `test` result because both are objects with
+  `ok: true`. It now prints capability lines only for the `test` shape. Both
+  defects were found by the operator, not by the suite; the new tests are
+  schema-level, not renderer-level, so the wording half can still regress.
+

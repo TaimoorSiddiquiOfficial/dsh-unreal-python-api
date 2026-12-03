@@ -1,3 +1,21 @@
+## 1.54.2 - 2026-12-03
+
+- **`diagnostics`, `test`, `health` and `tombstones` no longer demand a note
+  name.** The schema marked `name` required for every action, so the Host
+  refused `action: "diagnostics"` with `missing required property "name"` even
+  though that action never reads a note. The schema now documents `name` as
+  required only for append/read/sync/queue, and the handler refuses a missing
+  name for those four with `action "<x>" needs a note name` before any vault
+  call.
+- **The sync result no longer prints a fake capability line.** The renderer
+  treated every `remote.ok` object as a `test` answer and printed
+  `server — 0 tool(s), append: none, read: none`, which read as "the vault has no
+  tools" on a successful sync. Capability lines now appear only when the object
+  carries `mapped`/`tools` (the `test` shape); a failed remote still prints its
+  reason.
+- New `test/knowledge-optional-name.mjs` pins both behaviours (schema required
+  list, and the refusal before a vault call).
+
 ## 1.54.1 - 2026-12-03
 
 - **Every sync was rejected by the Host after it had already done its work.**
