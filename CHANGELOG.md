@@ -1,3 +1,13 @@
+## 1.72.9 - 2026-12-04
+
+- Comment-only honesty pass closing the last audit notes. `lib/engine.js`
+  `findProjectFile` no longer claims it "walks up like the scope check does"
+  (the scope check inspects only the workspace directory since 1.64.0; the walk
+  here is discovery, not gating). `lib/mcp-policy.js` `EPIC_START_COMMAND`
+  documents that the port range is validated by `startEpic` (`< 10` / `> 65535`
+  refused) before the regex runs, so `\d{2,5}` is a shape guard, not the port
+  validator.
+
 ## 1.72.8 - 2026-12-04
 
 - Ops hygiene. The published tarball no longer ships the CI-only scripts
