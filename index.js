@@ -2369,9 +2369,6 @@ function renderSettings(value) {
         return { action: 'status', servers: status.servers, reachable: status.reachable, project, epic, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
       }
       if (args.action === 'start-epic') {
-        if (mcpHub.allowMutations !== true) {
-          throw new Error('start-epic sends a console command; enable mcpAllowMutations on the settings row first')
-        }
         let directory = null
         try {
           directory = projectDirectory(args, exec)

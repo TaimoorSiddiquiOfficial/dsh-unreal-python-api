@@ -12,8 +12,18 @@ import { createMcpHub } from '../lib/mcp-hub.js'
 
 const tools = [{ name: 'editor_query', description: 'run editor actions', inputSchema: { type: 'object' } }, { name: 'monolith_status', description: 'status', inputSchema: { type: 'object' } }]
 
-function listen(server, port = 0) {
-  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port)))
+// Node's fetch refuses some well-known low ports (1719 is one). A random
+// ephemeral port can land on that list, so skip it instead of failing the test.
+const BLOCKED = new Set([1, 7, 9, 13, 19, 21, 22, 23, 25, 37, 42, 43, 53, 69, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080])
+
+async function listen(server, port = 0) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const picked = await new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port)))
+    if (!BLOCKED.has(picked)) return picked
+    await new Promise((resolve) => server.close(() => resolve()))
+    port = 0
+  }
+  throw new Error('no fetch-safe port was available')
 }
 
 function close(server) {
@@ -79,7 +89,7 @@ try {
   assert.throws(() => assertEpicStartCommand('QUIT_EDITOR'), /only ModelContextProtocol\.StartServer/)
   assert.throws(() => assertEpicStartCommand('ModelContextProtocol.StartServer 8000; QUIT_EDITOR'), /only ModelContextProtocol\.StartServer/)
 
-  const hub = createMcpHub({ monolithUrl: `http://127.0.0.1:${monolithPort}/mcp`, epicUrl: `http://127.0.0.1:${epicPort}/mcp`, timeoutMs: 2000 })
+  const hub = createMcpHub({ monolithUrl: `http://127.0.0.1:${monolithPort}/mcp`, epicUrl: `http://127.0.0.1:${epicPort}/mcp`, timeoutMs: 2000, allowMutations: true })
   const started = await hub.startEpic({ expectedProject: 'TDA' })
   assert.equal(started.started, true, 'the console path starts the endpoint')
   assert.equal(started.tools, 3, 'the started endpoint answers tools/list')
@@ -88,6 +98,11 @@ try {
   const again = await hub.startEpic({ expectedProject: 'TDA' })
   assert.equal(again.reason, 'already-up', 'an endpoint that answers is not commanded again')
   assert.equal(consoleCalls, 1, 'no second console command')
+
+  const readOnly = createMcpHub({ monolithUrl: `http://127.0.0.1:${monolithPort}/mcp`, epicUrl: `http://127.0.0.1:${epicPort}/mcp`, timeoutMs: 2000 })
+  const unchanged = await readOnly.startEpic({ expectedProject: 'TDA' })
+  assert.equal(unchanged.reason, 'already-up', 'a live endpoint is reported without the mutation opt-in')
+  assert.equal(consoleCalls, 1, 'the opt-in was not needed, so nothing was sent')
 
   // Mismatch: a fresh hub, Epic down, and the editor reporting another project.
   const other = mcpServer({
@@ -104,7 +119,7 @@ try {
       probe.close(() => resolve(port))
     })
   })
-  const mismatchHub = createMcpHub({ monolithUrl: `http://127.0.0.1:${otherPort}/mcp`, epicUrl: `http://127.0.0.1:${downPort}/mcp`, timeoutMs: 1000 })
+  const mismatchHub = createMcpHub({ monolithUrl: `http://127.0.0.1:${otherPort}/mcp`, epicUrl: `http://127.0.0.1:${downPort}/mcp`, timeoutMs: 1000, allowMutations: true })
   await assert.rejects(() => mismatchHub.startEpic({ expectedProject: 'TDA' }), /project-mismatch|the editor has OtherGame open/)
   await close(other)
 
@@ -117,7 +132,7 @@ try {
     },
   })
   const failingPort = await listen(failing)
-  const failingHub = createMcpHub({ monolithUrl: `http://127.0.0.1:${failingPort}/mcp`, epicUrl: `http://127.0.0.1:${downPort}/mcp`, timeoutMs: 1000 })
+  const failingHub = createMcpHub({ monolithUrl: `http://127.0.0.1:${failingPort}/mcp`, epicUrl: `http://127.0.0.1:${downPort}/mcp`, timeoutMs: 1000, allowMutations: true })
   await assert.rejects(() => failingHub.startEpic({ expectedProject: 'TDA' }), /editor_query\.run_console_command failed: command not allowed/)
   await close(failing)
 

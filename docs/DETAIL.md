@@ -786,6 +786,15 @@ remote read → append pair additionally runs under a per-vault-note lock shared
 with the mirror; neither lock is reentrant, so the append helper itself does not
 take one again.
 
+### Starting the Epic server honestly (1.61.0)
+
+`action:"start-epic"` first reads both servers' status. If Epic already answers,
+it returns `already-up` and sends nothing — no mutation permission is needed for
+a read. Only a down endpoint requires `mcpAllowMutations`, and the project
+mismatch refusal runs before that check so the operator sees the real reason.
+When no project file with a recorded port is found, the status hint says 8000 is
+assumed instead of blaming the project settings.
+
 ### Draining the queue (1.60.0)
 
 `action:"retry"` is the explicit path: it takes every note whose pending record

@@ -1,4 +1,17 @@
-## 1.60.0 - 2026-12-03
+## 1.61.0 - 2026-12-03
+
+- **`start-epic` reports a live server without the mutation opt-in.** The
+  already-up path only reads the status, so it no longer asks for
+  `mcpAllowMutations`; the opt-in is required only when the console command
+  would actually be sent.
+- **A project mismatch is reported before a permission error.** The read-only
+  project check now runs first, so a workspace pointing at the wrong project
+  sees "the editor has X open" rather than a confusing policy refusal.
+- **Honest status wording when no project port is recorded.** The hint used to
+  claim the project settings named no port even when no project file was found;
+  it now says 8000 is only assumed.
+
+ - 2026-12-03
 
 - **An explicit queue drain.** `unreal_knowledge_note action:"retry"` retries
   every note whose queue is due, in the calling process: it reports one row per
