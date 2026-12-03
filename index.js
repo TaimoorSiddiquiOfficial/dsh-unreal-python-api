@@ -1904,6 +1904,7 @@ function renderSettings(value) {
           queue: { type: 'json' },
           health: { type: 'json' },
           tombstones: { type: 'json' },
+          tombstoned: { type: 'array', items: { type: 'string' } },
           nextActions: { type: 'array', items: { type: 'string' } },
         },
       },

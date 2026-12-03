@@ -1,3 +1,33 @@
+## 1.54.1 - 2026-12-03
+
+- **Every sync was rejected by the Host after it had already done its work.**
+  The sync result returned `tombstoned` (added with the tombstone feature) but
+  the tool's output schema never declared it, and the Host rejects an undeclared
+  property (`additionalProperties: false`). The note, the seen snapshot and the
+  queue were written, then the call failed with "invalid output" — which also
+  hid `tombstoned` from the operator. The schema now declares it.
+- New `test/tool-output-schema.mjs` drives the registered tool end to end and
+  asserts every returned key against the schema it publishes, then deletes a
+  block locally and proves the second sync writes `.upapi-tombstones.json` and
+  reports the id. A field added without its schema entry now fails a test
+  instead of a live call.
+
+## 1.54.0 - 2026-12-03
+
+- **The vault-side contract is written down.** `docs/VAULT-SIDE-EXPECTATIONS.md`
+  states what a vault MCP server must do for at-most-once block writes (missing
+  note = `isError` "File not found", failed write = `isError`, success is not
+  proof until read-back, read envelope unwrapped, HTTPS/localhost rule, header
+  credentials) and what the plugin can and cannot guarantee (crash window,
+  replace window without a revision API, machine-local locks, server-side
+  idempotency).
+- The fake MCP servers in `test/mirror.mjs` now close their keep-alive sockets and
+  send `connection: close`. This follows a single unexplained `disconnected`
+  result in the create-only case; the mirror test then passed 30/30 in a stress
+  loop. The cause was not proven, so the changelog does not claim a fix — the
+  hardening removes the most likely mechanism (a pooled socket to a closed
+  server).
+
 ## 1.53.0 - 2026-12-03
 
 - **Abandoned lock files are swept.** A killed process leaves its `.lock` file

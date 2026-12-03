@@ -69,6 +69,8 @@ Do not expect:
   documentation for the URL in `docBaseUrl`; check it matches your engine when
   that matters.
 
+The vault side has its own contract: [docs/VAULT-SIDE-EXPECTATIONS.md](docs/VAULT-SIDE-EXPECTATIONS.md).
+
 ## Editor MCP gateway
 
 The editor tools are built in: the plugin talks to **Monolith** on

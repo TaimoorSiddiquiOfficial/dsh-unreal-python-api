@@ -15,7 +15,9 @@ const NOTE_PATH = 'DSH/Unreal/alpha-12345678/DSH Knowledge Layer.md'
 async function startServer({ tools, noteText = '', failWrites = false, refuseWrites = false, readError = false, missingNote = false, persist = true, calls = [] }) {
   let stored = noteText
   let missing = missingNote
+  const sockets = new Set()
   const server = createServer((request, response) => {
+    response.setHeader('connection', 'close')
     let raw = ''
     request.on('data', (chunk) => (raw += chunk))
     request.on('end', () => {
@@ -51,9 +53,20 @@ async function startServer({ tools, noteText = '', failWrites = false, refuseWri
       response.end()
     })
   })
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
-  return { url: `http://127.0.0.1:${port}/mcp`, close: () => new Promise((resolve) => server.close(resolve)), calls }
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    close: async () => {
+      for (const socket of sockets) socket.destroy()
+      await new Promise((resolve) => server.close(resolve))
+    },
+    calls,
+  }
 }
 
 const readWriteTools = [

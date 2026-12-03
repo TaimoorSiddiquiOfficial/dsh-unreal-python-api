@@ -98,3 +98,17 @@ entries are appended at the bottom.
   claimed fixed: the fake server's startup/close handshake is the prime suspect.
   If it recurs, the test server should be made to wait for its own listening
   event rather than rely on `listen()` resolving.
+
+- **The `disconnected` flake was hardened, not root-caused.** The fake server's
+  keep-alive socket was the most plausible way to see a reset on a fresh port;
+  sockets are now destroyed on close and every response says `connection:
+  close`, and the mirror test passed 30/30 in a loop. A rare race can still be
+  hiding; the honest statement is "not reproduced since hardening", not "fixed".
+
+- **Every `sync` call was failing after doing the work (1.54.0).** The sync result
+  returned `tombstoned`, but the tool's output schema never declared it; the Host
+  validates with `additionalProperties: false`, so the call ended as "invalid
+  output" after the local note, the seen snapshot and the vault write had
+  already happened. The operator saw an error, not the result, and `tombstoned`
+  was never visible. Fixed in 1.54.1 with a contract test that compares every
+  returned key with the published schema.
