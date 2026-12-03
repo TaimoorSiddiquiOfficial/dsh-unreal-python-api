@@ -50,6 +50,14 @@ const documentedTier = (label) => {
 const documented = [...documentedTier('General'), ...documentedTier('Development')]
 assert.deepEqual([...new Set(documented)].sort(), [...names].sort(), 'the documented tier lines are exactly the registered tools')
 
+// A failure crossing the tool boundary carries its category and retryability.
+const executeTool = open.registered.find((entry) => entry.definition.name === 'unreal_python_execute')
+await assert.rejects(
+  executeTool.definition.execute({ code: 'print(1)', risk: 'R9' }, {}),
+  (error) => error.errorCode === 'invalid-request' && error.retryable === false,
+  'a refused risk class is invalid-request, not a retryable outage',
+)
+
 const project = mkdtempSync(join(tmpdir(), 'upapi-registration-'))
 try {
   writeFileSync(join(project, 'Registration.uproject'), '{}')

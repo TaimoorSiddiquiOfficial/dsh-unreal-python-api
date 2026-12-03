@@ -29,6 +29,7 @@ import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
 import { detectEngine, epicMcpEndpoint, epicStartHint, findProjectFile, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { MCP_INSTRUCTIONS, createMcpHub } from './lib/mcp-hub.js'
+import { classifyError } from './lib/errors.js'
 import { inspectProject } from './lib/project.js'
 import { MAX_PROBE_SYMBOLS, probeRuntime } from './lib/runtime.js'
 import { RISK_CLASSES, executePython } from './lib/execute.js'
@@ -426,7 +427,30 @@ export function apply(ctx, config) {
   // explicit opt-out and registers without a condition.
   const gated = scope.scope !== 'anywhere' || scope.exclude.length > 0
   const activation = gated ? { when: (context) => gate.admits(context.agent) } : {}
-  const registerGeneral = (definition) => ctx.tools.register(definition, activation)
+  // Every failure leaves the tool as a typed category and a retryable flag, so a
+  // caller can tell "refused" from "timed out" without parsing the message.
+  const guardExecution = (definition) => {
+    if (typeof definition?.execute !== 'function') return definition
+    const execute = definition.execute
+    return {
+      ...definition,
+      async execute(...parameters) {
+        try {
+          return await execute(...parameters)
+        } catch (error) {
+          const { category, retryable } = classifyError(error)
+          try {
+            error.errorCode = category
+            error.retryable = retryable
+          } catch {
+            // A frozen error still throws; the message is unchanged.
+          }
+          throw error
+        }
+      },
+    }
+  }
+  const registerGeneral = (definition) => ctx.tools.register(guardExecution(definition), activation)
   const registerDevelopment = registerGeneral
 
   // The editor is reached only through Monolith's read-only tools. No second
@@ -557,6 +581,7 @@ export function apply(ctx, config) {
           total: { type: 'number', required: true },
           shown: { type: 'number', required: true },
           truncated: { type: 'boolean', required: true },
+          stale: { type: 'boolean', description: 'True when the documentation site could not be refreshed and the rows come from the local cache.' },
           counts: { type: 'array', required: true, items: countSchema() },
           rows: { type: 'array', required: true, items: rowSchema() },
           parent: { type: 'string' },
@@ -565,7 +590,7 @@ export function apply(ctx, config) {
       },
       render: (_args, value) => {
         const counts = value.counts.map((entry) => `${entry.kind} ${entry.count}`).join(', ')
-        const header = `Unreal Python ${value.apiVersion} API: ${value.total} symbols, inventory from ${value.source}\nkinds: ${counts}`
+        const header = `Unreal Python ${value.apiVersion} API: ${value.total} symbols, inventory from ${value.source}\nkinds: ${counts}${value.stale ? '\n(inventory: stale local cache; the documentation site could not be refreshed)' : ''}`
         if (value.rows.length === 0) return [{ type: 'text', text: `${header}\n${value.hint ?? ''}`.trim() }]
         const footer = `${value.shown} of ${value.total} direct members of ${value.parent}${value.truncated ? ' (truncated)' : ''}`
         return [{ type: 'text', text: renderRows(header, value.rows, footer) }]
@@ -581,6 +606,7 @@ export function apply(ctx, config) {
         return {
           apiVersion: current.version,
           source: current.source,
+          stale: current.source === 'stale-cache',
           total: current.inventory.names.length,
           shown: 0,
           truncated: false,
@@ -618,6 +644,8 @@ export function apply(ctx, config) {
         additionalProperties: false,
         properties: {
           apiVersion: { type: 'string', required: true },
+          source: { type: 'string' },
+          stale: { type: 'boolean' },
           query: { type: 'string', required: true },
           total: { type: 'number', required: true },
           shown: { type: 'number', required: true },
@@ -627,10 +655,10 @@ export function apply(ctx, config) {
       },
       render: (_args, value) => {
         if (value.rows.length === 0) {
-          return [{ type: 'text', text: `No Unreal Python ${value.apiVersion} symbol matches "${value.query}". Try a shorter query, or unreal_python_tools_list for the documented namespaces.` }]
+          return [{ type: 'text', text: `No Unreal Python ${value.apiVersion} symbol matches "${value.query}". Try a shorter query, or unreal_python_tools_list for the documented namespaces.${value.stale ? '\n(inventory: stale local cache; the documentation site could not be refreshed)' : ''}` }]
         }
         const header = `${value.total} symbols match "${value.query}" in the Unreal Python ${value.apiVersion} API; showing ${value.shown}${value.truncated ? ' (truncated)' : ''}`
-        return [{ type: 'text', text: renderRows(header, value.rows) }]
+        return [{ type: 'text', text: renderRows(header, value.rows) + (value.stale ? '\n\n(inventory: stale local cache; the documentation site could not be refreshed)' : '') }]
       },
     },
     timeoutMs: fetchTimeoutMs + 5_000,
@@ -645,6 +673,8 @@ export function apply(ctx, config) {
       })
       return {
         apiVersion: current.version,
+        source: current.source,
+        stale: current.source === 'stale-cache',
         query: String(args.query).trim(),
         total: result.total,
         shown: result.matches.length,
@@ -671,6 +701,8 @@ export function apply(ctx, config) {
         additionalProperties: false,
         properties: {
           apiVersion: { type: 'string', required: true },
+          source: { type: 'string' },
+          stale: { type: 'boolean' },
           entries: {
             type: 'array',
             required: true,
@@ -732,7 +764,7 @@ export function apply(ctx, config) {
         for (const missing of value.unresolved) {
           blocks.push(`${missing.symbol}: unresolved - ${missing.reason}`)
         }
-        return [{ type: 'text', text: `Unreal Python ${value.apiVersion} API\n\n${blocks.join('\n\n')}` }]
+        return [{ type: 'text', text: `Unreal Python ${value.apiVersion} API\n\n${blocks.join('\n\n')}${value.stale ? '\n\n(inventory: stale local cache; the documentation site could not be refreshed)' : ''}` }]
       },
     },
     timeoutMs: fetchTimeoutMs + 10_000,
@@ -768,7 +800,7 @@ export function apply(ctx, config) {
         }
       })
       for (const read of await Promise.all(reads)) if (read !== null) entries.push(read)
-      return { apiVersion: current.version, entries, unresolved }
+      return { apiVersion: current.version, source: current.source, stale: current.source === 'stale-cache', entries, unresolved }
     },
   }))
 
@@ -884,7 +916,7 @@ export function apply(ctx, config) {
           }
         },
       )
-      return { apiVersion: current.version, inventorySource: current.source, ...result }
+      return { apiVersion: current.version, inventorySource: current.source, stale: current.source === 'stale-cache', ...result }
     },
   }))
 

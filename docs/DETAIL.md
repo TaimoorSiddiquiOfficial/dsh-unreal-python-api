@@ -96,6 +96,20 @@ same revision. `test/registration.mjs` registers the plugin against a fake Host
 and compares the thirteen tools with these tier lines; `test/consistency.mjs`
 no longer infers tiers from source text.
 
+### Error taxonomy (1.71.0)
+
+A failure has one of eleven categories, each with a fixed `retryable` answer:
+`invalid-request`, `not-found`, `missing-source`, `refused`, `unauthorized`,
+`conflict` (not retryable); `timeout`, `aborted`, `transport`, `unavailable`
+(retryable); `internal` (not retryable). The tool boundary attaches the category
+as `errorCode` and the flag as `retryable` to the thrown error; result objects
+keep their message. `classifyError()` maps known codes first (MCP, errno, the
+ladder's own refusals) and falls back to a conservative text match; an
+unrecognised failure is `internal`, never `retryable`. `loadInventory()` throws
+`InventoryUnavailableError` when neither the network nor the cache answered, and
+the three documentation tools return `source` plus `stale` so a degraded answer
+is visible instead of silent.
+
 ### Docs and environment truth (1.70.0)
 
 The release check now pins what the documents promise: thirteen unique

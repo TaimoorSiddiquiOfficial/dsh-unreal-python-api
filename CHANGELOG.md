@@ -1,3 +1,20 @@
+## 1.71.0 - 2026-12-03
+
+- Every tool failure now carries a category (`invalid-request`, `not-found`,
+  `missing-source`, `refused`, `unauthorized`, `conflict`, `timeout`, `aborted`,
+  `transport`, `unavailable`, `internal`) and a `retryable` flag, attached where
+  the tool boundary throws. Before, a refusal, a timeout and a bug all arrived
+  as an untagged message.
+- A missing Unreal Python API inventory throws `InventoryUnavailableError`
+  (`inventory-unavailable`) instead of a bare `Error`, so "docs are absent" is
+  distinct from "the editor is unreachable".
+- The three documentation tools now report `source` and `stale`; the listing,
+  search and syntax renderers say when the rows come from a stale local cache
+  because the documentation site could not be refreshed.
+- `test/error-taxonomy.mjs` covers the classifier, the typed inventory failure,
+  and a real ladder refusal; `test/registration.mjs` proves the error leaving a
+  registered tool carries `errorCode`/`retryable`.
+
 ## 1.70.0 - 2026-12-03
 
 - **The documentation states the real surface.** `README.md` still said "11
