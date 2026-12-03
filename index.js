@@ -42,7 +42,7 @@ import { readTombstones } from './lib/tombstones.js'
 import { ensureRetryTimer } from './lib/retry-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
-import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
+import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, gatewaySettingsFromRow, knowledgeSettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
 import { describeKnowledge } from './lib/knowledge-diagnostics.js'
 import { appendStatus, describeQueue, nextActions, readStatus, syncStatus } from './lib/knowledge-status.js'
 import { queuePath, readQueue } from './lib/blocks.js'
@@ -359,6 +359,14 @@ async function liveMirrorSettings(ctx, config) {
       obsidianAppendTool: config.obsidianAppendTool,
       obsidianAllowReplace: config.obsidianAllowReplace,
     }
+  }
+}
+
+async function liveKnowledgeSettings(ctx, config) {
+  try {
+    return knowledgeSettingsFromRow(await ctx.settings.describe(), config)
+  } catch {
+    return { knowledgeEnabled: config.knowledgeEnabled, knowledgeDir: config.knowledgeDir }
   }
 }
 
@@ -1969,15 +1977,17 @@ function renderSettings(value) {
           remote: { ...remote, workspace: workspaceDirectory, vaultPath: scopedVault },
         }
       }
+      const liveKnowledge = await liveKnowledgeSettings(ctx, config)
+      const knowledgeConfig = { ...config, ...liveKnowledge }
       const status = resolveKnowledgeDirectory({
-        enabled: config.knowledgeEnabled,
-        dir: config.knowledgeDir,
+        enabled: knowledgeConfig.knowledgeEnabled,
+        dir: knowledgeConfig.knowledgeDir,
         directory: workspaceDirectory,
         workspaceFolders,
       })
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
       if (args.action === 'diagnostics') {
-        const report = await describeKnowledge({ enabled: status.enabled, directory: root, config, workspaceFolders })
+        const report = await describeKnowledge({ enabled: status.enabled, directory: root, config: knowledgeConfig, workspaceFolders })
         return {
           action: 'diagnostics',
           path: root,

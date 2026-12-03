@@ -1,3 +1,18 @@
+## 1.46.0 - 2026-12-03
+
+- **The knowledge layer reads its switches live.** `unreal_knowledge_note` built
+  its enabled flag and notes directory from the boot-time config, so turning the
+  layer on in the card (or pointing `knowledgeDir` elsewhere) only took effect
+  after a host restart. The handler now reads `knowledgeEnabled` / `knowledgeDir`
+  from the live settings row first and falls back to the boot copy only when the
+  row is missing or malformed.
+- Tests: `test/knowledge-live-settings.mjs` proves a live disable refuses with
+  zero files written, and that boot off + row on with its own directory writes
+  the note into the row's directory. Restoring the boot-copy gate makes the
+  first case fail (RED proof).
+- `docs/HONEST-LOG.md` records the running list of live-found defects and
+  corrected claims.
+
 ## 1.45.1 - 2026-12-03
 
 - A note the vault does not have yet can now be created by the first replace: the

@@ -1,0 +1,61 @@
+# Honest log
+
+What actually happened while this plugin was built, including the defects that
+only a live system exposed and the claims that had to be corrected. Newest
+entries are appended at the bottom.
+
+## 2026-12-02
+
+- **1.24.8 (Obsidian sync).** The first live sync imported zero blocks and would
+  have written the `vault_read` JSON envelope into the note: the vault returns
+  `{tags, frontmatter, stat, path, content, ...}` and the sync parsed the wrapper
+  as text. Fixed by `noteTextOf()`; the envelope is now unwrapped before block
+  parsing.
+- **Queue records are a ledger, not a scheduler.** The queue stores failures and
+  an advisory `nextAttemptAt`; no timer retried them until 1.42.0 made a
+  scheduler opt-in. Earlier reports that called it a retry engine were wrong.
+- **Replace protection was described as fencing before it was.** Only 1.45.0
+  added the recorded-revision comparison; even now it is not compare-and-swap —
+  the vault has no revision check, so a simultaneous edit is still a window.
+- **A write reply is not proof.** Until 1.29.0 a vault that answered success and
+  stored nothing produced `ok:true` and deleted the queue record. The sync and
+  mirror now read the note back and confirm the exact `(blockId, hash)` pair.
+- **Verification was forgeable.** Until 1.30.0 the parser accepted the first
+  `UPAPI_EXEC` line, so Python could print its own success. The envelope now
+  carries a per-call random token, `executed` is reported separately from
+  `verified`, and `verified` requires an `expect` that returned True.
+- **The "live settings" claim was false for one release.** `SETTINGS_NAMESPACES`
+  was declared inside `apply()`, so every live read threw a `ReferenceError`
+  that the fallback swallowed; 1.24.8–1.24.9 behaviour was the boot copy in
+  disguise. 1.24.10 moved the constant and added the tests that caught it.
+- **The settings card had drifted from the schema.** The GUI card had no
+  `obsidianAppendTool` control and offered only `Mirror mode: off`; restarts did
+  not help because the field was never rendered. Fixed in 1.24.6.
+- **The write tool was guessed from its name.** `vault_write` sorts before
+  `vault_append`, so auto-detection chose the overwrite tool. Live evidence:
+  two `vault_write` calls left only `BBB`, `vault_append` produced `BBB` then
+  `CCC`. The configured name is now trusted exactly and the description decides
+  append vs replace.
+- **CI hosted a different machine than the passing test.** The suite passed
+  because the local Host packages exist; CI initially skipped the suites that
+  import them. 1.27.x added the Host dev dependencies and a workspace-only
+  `apply()` suite, and the log now shows the live-settings test running.
+- **GitHub event delivery is intermittent.** Tag and push events sometimes
+  produced no workflow run at all (1.44.0's push, 1.45.0's push); the runs
+  arrived later or only via `workflow_dispatch`. Both `ci.yml` and `publish.yml`
+  now accept manual dispatch, and `publish.yml` treats a duplicate publish as
+  success only when the registry actually serves that version.
+- **npm propagation lag looked like a failed publish.** A successful workflow
+  can take minutes before `npm view` serves the version; the publish race guard
+  polls the registry instead of trusting the exit code alone.
+- **The running host does not report its plugin version.** After a release the
+  only honest statement is "the host was restarted after the publish"; there is
+  no runtime endpoint that names the loaded version yet.
+- **1.45.1 live proof found a chicken-and-egg defect.** A replace-mode writer
+  refused the very first sync of a note the vault did not have, because the
+  revision fence had nothing to compare against the missing file. The live run
+  printed `replace-unfenced` for a note that did not exist; 1.45.1 exempts a
+  missing note (nothing to overwrite) and the case is now a test.
+- **The live test used the wrong vault path at first.** `vaultPath` is a folder,
+  not a file; passing `.../note.md` made every read look missing and produced
+  misleading results until the folder form was used.

@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -153,7 +153,49 @@ forms[0] = { ns: NS, revision: 5, value: { obsidianMirror: 'append', obsidianApp
 }
 console.log('knowledge: append uses a live writer-name change: OK')
 
+
+// 5. A live "off" stops the tool even though the boot copy was on.
+forms[0] = { ns: NS, revision: 6, value: { knowledgeEnabled: false } }
+{
+  const before = (await readdir(knowledge)).length
+  await assert.rejects(() => append('the layer was turned off while the host ran'), /knowledge layer is disabled/)
+  assert.equal((await readdir(knowledge)).length, before, 'a live "off" writes nothing')
+}
+console.log('knowledge: a live disable stops the tool: OK')
+
+// 6. Boot off, live row on with its own directory: the row wins.
+const knowledge2 = await mkdtemp(path.join(tmpdir(), 'upapi-live-settings-2-'))
+const workspace2 = await mkdtemp(path.join(tmpdir(), 'upapi-live-workspace-2-'))
+{
+  const forms2 = [{ ns: NS, revision: 1, value: { knowledgeEnabled: true, knowledgeDir: knowledge2 } }]
+  const ctx2 = fakeContext(workspace2, forms2)
+  plugin.apply(ctx2, plugin.Config({
+    knowledgeEnabled: false,
+    knowledgeDir: '',
+    workspaceScopedStorage: false,
+    obsidianUrl: vault.url,
+    obsidianApiKey: 'key-1234567890',
+    obsidianAuthHeader: 'Authorization',
+    obsidianAuthScheme: 'Bearer',
+    obsidianVaultPath: 'DSH/Unreal/live2',
+    obsidianMirror: 'off',
+    obsidianAppendTool: '',
+    obsidianTimeoutMs: 5000,
+  }))
+  const tool2 = ctx2.registered.find((definition) => definition.name === 'unreal_knowledge_note')
+  const result = await tool2.execute(
+    { action: 'append', name: 'Live.md', body: 'the row switched the layer on', title: 'Live on' },
+    { agent: { session: { id: 'session-2' } } },
+  )
+  assert.equal(result.created, true)
+  const files = (await readdir(knowledge2)).filter((name) => name.endsWith('.md'))
+  assert.equal(files.length, 1, 'the live directory is used, not the boot default')
+}
+console.log('knowledge: a live enable and directory win over the boot copy: OK')
+
 await vault.close()
 await rm(knowledge, { recursive: true, force: true })
 await rm(workspace, { recursive: true, force: true })
+await rm(knowledge2, { recursive: true, force: true })
+await rm(workspace2, { recursive: true, force: true })
 console.log('KNOWLEDGE LIVE SETTINGS OK')

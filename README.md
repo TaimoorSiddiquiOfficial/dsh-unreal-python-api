@@ -191,7 +191,7 @@ with paths relative to the Unreal project root — see `profiling/README.md`.
 | `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The editor bridge these tools read through. Read-only tools only; there is no fallback provider. |
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
-| `knowledgeEnabled` | `true` | Offer `unreal_knowledge_note`; the layer is off while this is false. |
+| `knowledgeEnabled` | `true` | Offer `unreal_knowledge_note`; the layer is off while this is false. Read live for every call, so changing it does not need a restart. |
 | `knowledgeDir` | the platform notes folder | Where notes are appended. The path must stay inside this directory, checked twice (plain and after following links). |
 | `workspaceScopedStorage` | `true` | Give every workspace its own subfolder (`<name>-<8 hex>`) under `knowledgeDir` and under `obsidianVaultPath`, so two projects sharing one notes root or one vault never append to the same note. `false` shares one flat folder. |
 | `obsidianUrl` | `''` | MCP endpoint of a self-hosted Obsidian server, for example `https://notes-api.hoptrendy.io/mcp`. Empty keeps notes local only. |
