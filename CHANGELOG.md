@@ -1,3 +1,16 @@
+## 1.72.0 - 2026-12-03
+
+- A queue scheduler replaces the lazily started per-root timer. Any knowledge
+  call while `obsidianRetryMinutes > 0` watches the root and retries what is
+  already due, so a restart no longer waits for the next sync; the interval is
+  re-read from the live row on every tick, and one failed scan or retry is
+  logged without stopping the schedule (`lib/queue-scheduler.js`,
+  `test/queue-scheduler.mjs`). It is still in-process: a stopped process retries
+  on the next call that watches the root.
+- The docs now state the permanent limit explicitly: the vault protocol has no
+  revision-conditional write, so a replace cannot be a true compare-and-swap.
+  The last-sync revision fence narrows the window; it cannot close it.
+
 ## 1.71.1 - 2026-12-03
 
 - `test/vault-signals.mjs` no longer requires the server to have received the

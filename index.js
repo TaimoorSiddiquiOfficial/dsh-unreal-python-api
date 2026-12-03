@@ -38,11 +38,11 @@ import { createProvenanceTracker } from './lib/provenance.js'
 import { SCOUT_ACTIONS, scout } from './lib/project-intel.js'
 import { buildAuditScript, checkPaths, compareAuditRuns, parseAuditResult, renderAuditSummary, resolveWriteTarget, scanScope, summarizeAudit, withDiskSizes } from './lib/audit.js'
 import { appendNote, defaultKnowledgeDirectory, knowledgeStatus, readNote, resolveKnowledgeDirectory } from './lib/knowledge.js'
-import { healthReport } from './lib/knowledge-health.js'
+import { dueNotes, healthReport } from './lib/knowledge-health.js'
 import { addTombstones, readSeen, readTombstones, writeSeen } from './lib/tombstones.js'
 import { deleteRemoteNote } from './lib/remote-delete.js'
 import { forgetNoteEverywhere } from './lib/deletion-marker.js'
-import { ensureRetryTimer } from './lib/retry-scheduler.js'
+import { createQueueScheduler } from './lib/queue-scheduler.js'
 import { mirrorNote } from './lib/mirror.js'
 import { syncNote } from './lib/sync.js'
 import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES, SETTINGS_NAMESPACES, assertRemoteUrl, gatewaySettingsFromRow, knowledgeSettingsFromRow, mirrorSettingsFromRow, obsidianSettings, testConnection, vaultPathFor } from './lib/obsidian.js'
@@ -373,6 +373,9 @@ async function liveSettings(ctx, config) {
   }
 }
 
+let queueRetriesForTest = null
+export { queueRetriesForTest }
+
 export function apply(ctx, config) {
   config = unwrapConfig(config)
   const docBaseUrl = String(config.docBaseUrl ?? DEFAULT_DOC_BASE_URL)
@@ -450,6 +453,25 @@ export function apply(ctx, config) {
       },
     }
   }
+  // One scheduler per plugin process: watching a root retries what is already
+  // due after a restart, and every tick re-reads the interval from the live row.
+  let queueScheduler = null
+  let queueSettings = config
+  const armQueueRetries = async (settings, directory) => {
+    queueSettings = settings
+    if (!(Number(settings.obsidianRetryMinutes ?? 0) > 0) || directory === '') return null
+    if (queueScheduler === null) {
+      queueScheduler = createQueueScheduler({
+        intervalMs: () => Math.max(1, Number(queueSettings.obsidianRetryMinutes ?? 0)) * 60_000,
+        scan: dueNotes,
+        run: ({ root, note }) => syncNote({ ...queueSettings, root, noteName: note.replace(/\.md$/, ''), fetchImpl: config.fetchImpl }),
+        logger: (line) => ctx.logger?.warn?.(line),
+      })
+    }
+    await queueScheduler.watch(directory)
+    return queueScheduler
+  }
+  queueRetriesForTest = armQueueRetries
   const registerGeneral = (definition) => ctx.tools.register(guardExecution(definition), activation)
   const registerDevelopment = registerGeneral
 
@@ -1510,7 +1532,7 @@ function renderSettings(value) {
     obsidianAuthScheme: { type: 'string', description: 'Scheme used with the Authorization header, normally Bearer.' },
     obsidianVaultPath: { type: 'string', description: 'Folder inside the vault for mirrored notes, relative to the vault root.' },
     obsidianMirror: { type: 'string', description: 'off, append or readwrite. append mirrors each append into the vault with the legacy marker; readwrite lets sync reconcile the note with its vault twin.' },
-    obsidianRetryMinutes: { type: 'number', description: 'Minutes between automatic retries of pending blocks, 0 to 1440; 0 disables the timer. Read at startup, so a change takes effect after a restart.' },
+    obsidianRetryMinutes: { type: 'number', description: 'Minutes between automatic retries of pending blocks, 0 to 1440; 0 disables the scheduler. The interval is re-read on every tick, so a change applies without a restart.' },
     obsidianAppendTool: { type: 'string', description: 'Exact name of the vault tool sync writes with. A name the vault offers is trusted; a tool whose own description says it replaces the note is sent the whole note in one call. Empty auto-detects an append-named tool only.' },
     obsidianAllowReplace: { type: 'boolean', description: 'Allow sync to use a whole-note replace tool. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; default false refuses replace tools.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
@@ -2056,6 +2078,9 @@ function renderSettings(value) {
         workspaceFolders,
       })
       const root = status.dir === '' ? defaultKnowledgeDirectory() : status.dir
+      // A restart should not wait for the next sync: any knowledge call re-arms
+      // the scheduler and retries what is already due, if the layer is on.
+      if (status.enabled) await armQueueRetries(knowledgeConfig, root)
       if (args.action === 'diagnostics') {
         const report = await describeKnowledge({ enabled: status.enabled, directory: root, config: knowledgeConfig, workspaceFolders })
         return {
@@ -2273,13 +2298,8 @@ function renderSettings(value) {
           forgetTombstones: args.forgetTombstones === true,
           allowRecreate: args.allowRecreate === true,
         })
-        if (result.queued > 0 && config.obsidianRetryMinutes > 0) {
-          ensureRetryTimer(root, {
-            intervalMs: config.obsidianRetryMinutes * 60_000,
-            syncNote,
-            config: { ...config, ...liveMirror },
-            logger: (message) => ctx.logger?.warn?.(message),
-          })
+        if (result.queued > 0) {
+          await armQueueRetries({ ...knowledgeConfig, ...live.mirror }, root)
         }
         const noteName = args.name.endsWith('.md') ? args.name : `${args.name}.md`
         const outcome = syncStatus(result)

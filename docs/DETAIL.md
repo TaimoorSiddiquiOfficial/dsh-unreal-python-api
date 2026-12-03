@@ -96,6 +96,30 @@ same revision. `test/registration.mjs` registers the plugin against a fake Host
 and compares the thirteen tools with these tier lines; `test/consistency.mjs`
 no longer infers tiers from source text.
 
+### The queue scheduler (1.72.0)
+
+`ensureRetryTimer` only existed for a root a sync had just touched, read its
+interval once and stopped once the queue drained. `lib/queue-scheduler.js`
+replaces the start path: `watch(root)` retries what is already due, then arms one
+interval whose length is read from a getter on every arm, and a fired timer
+re-arms exactly once. Scans and retries are isolated — a failing note is logged
+and the other roots continue. `unreal_knowledge_note` watches the root on every
+call when the retry interval is above zero and the layer is enabled, so a
+restarted process retries due blocks on its first knowledge call.
+
+It is not a daemon. There is no cron, no service, and no cross-machine schedule:
+a process that never makes a knowledge call never retries, and the timer dies
+with the process. That is the honest contract the README states.
+
+### A replace cannot be compare-and-swap (permanent)
+
+The vault protocol exposes read and write, not a conditional write against an
+expected revision. The plugin therefore fences a replace with the revision it
+recorded at the last successful sync and re-reads the note immediately before
+writing; both checks narrow the window, and neither closes it. A swap needs
+server support that no configured Obsidian MCP server offers, so this is
+documented as a permanent limitation rather than scheduled work.
+
 ### Error taxonomy (1.71.0)
 
 A failure has one of eleven categories, each with a fixed `retryable` answer:

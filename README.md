@@ -514,8 +514,12 @@ Local blocks still waiting for their remote append are queued per note under
 scheduler: a failed write leaves one row per block, the next sync retries it and
 advances the attempt count (1 → 2 → 3), and a further failure marks it `dead`.
 `nextAttemptAt` is advisory metadata; by default retries happen only on the next
-sync, and `obsidianRetryMinutes` (0 = off) can run a per-root timer that retries
-only due notes and stops when the queue drains. Dead rows are kept as evidence. A valid but
+sync. With `obsidianRetryMinutes` (0 = off) a scheduler watches the knowledge
+root: the first knowledge call after a restart retries what is already due
+instead of waiting for the next sync, and every later tick re-reads the interval
+from the live row, so a changed interval applies without a restart. It lives in
+the plugin process, so a stopped process retries on the next call that watches
+the root. Dead rows are kept as evidence. A valid but
 partial queue record is recovered, an invalid one is quarantined, and the record
 is deleted once the exact `(blockId, hash)` pair is confirmed **by reading the note
 back** — an id alone is not enough, because the vault may hold a newer version of
@@ -524,14 +528,20 @@ success and store nothing.
 
 One canonical lock per note serialises the local append writer, the sync reader
 and the sync writer, and a second lock per vault note serialises the remote
-read → append pair shared by sync and mirror. Neither is a distributed lock:
-Obsidian itself, another DSH process and the vault's own clients are outside it.
+read → append pair shared by sync and mirror. Both layers are machine-local
+files with a stale takeover, so they do coordinate two DSH processes on the same
+machine — `test/cross-process.mjs` spawns real child processes and runs in CI on
+both operating systems. They are still not a distributed lock: Obsidian itself
+and the vault's own clients are outside it.
 
 A tool that replaces the whole note is refused by default. `obsidianAllowReplace`
 is the opt-in; with it on, sync re-reads the note just before the write and
 refuses with `remote-changed` when the text moved in between. The vault offers no
 revision-conditional write, so this narrows the overwrite window but cannot close
-it — an appending tool remains the safer configuration.
+it — an appending tool remains the safer configuration. This is a permanent
+limit of the vault protocol, not a bug waiting for a fix: a true compare-and-swap
+needs a conditional write on the server, and no Obsidian MCP server here offers
+one.
 
 A write the vault refuses with `isError` is a failed sync (`ok: false`,
 `reason: "append-refused"`), not a success with a note on the side; its queue row

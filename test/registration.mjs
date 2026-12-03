@@ -38,6 +38,9 @@ function fakeContext(directoryOf) {
 
 const open = fakeContext(() => process.cwd())
 plugin.apply(open, plugin.Config({}))
+assert.equal(typeof plugin.queueRetriesForTest, 'function', 'apply exposes the retry watcher')
+assert.equal(await plugin.queueRetriesForTest({ obsidianRetryMinutes: 0 }, '/tmp/anywhere'), null,
+  'retry off starts no scheduler')
 const names = open.registered.map((entry) => entry.definition.name)
 assert.equal(open.registered.length, 13, 'the default install registers thirteen tools')
 assert.equal(new Set(names).size, names.length, 'no tool is registered twice')
