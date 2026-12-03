@@ -44,11 +44,12 @@ deep-linked to the symbol's anchor. A symbol whose page has no anchor for it is
 returned with `resolved: false` and a note instead of a guess.
 
 **`unreal_python_tool_builder`** — scaffolds an Unreal Python tool from a
-description and a list of API symbols per tool. It emits either a ToolsetRegistry
-toolset class (`@unreal.uclass()` on `unreal.ToolsetDefinition`,
+description and a list of API symbols per tool. It emits one of four styles: a
+ToolsetRegistry toolset class (`@unreal.uclass()` on `unreal.ToolsetDefinition`,
 `@tool_call` static methods with annotated parameters,
-docstring, registration and unregistration functions) or a plain editor script,
-plus a test module skeleton. Each requested symbol is verified against the
+docstring, registration and unregistration functions), a plain editor script,
+MCP tool descriptors in JSON plus their Python handler module, or a DSH plugin
+tool module with a Node test — each plus a test module skeleton. Each requested symbol is verified against the
 inventory: verified ones are recorded beside the tool body with their
 documentation URL, and unverified ones are reported in `unresolved` and kept out
 of the code.
@@ -282,17 +283,17 @@ diff. Without a running editor it cannot check, so drift stays a process step
 run. It exists because a generic caller must not become a second, less
 restricted route to what the rest of the plugin protects.
 
-- **Monolith**: the call must pass the same `READ_ONLY_TOOLS` and
-  `READ_ONLY_ACTIONS` sets that `lib/monolith.js` enforces for its own client,
-  and `editor_query` must name an action. `editor_query.run_python` is refused
-  before the request is sent, even with `mcpAllowMutations` on; Python belongs
-  to `unreal_python_execute`, which owns the R0-R4 ladder, confirmation and
+- **Monolith**: the call must pass the same `READ_ONLY_TOOL_ACTIONS` per-tool
+  sets that `lib/monolith.js` enforces for its own client, and `editor_query`
+  must name an action. `editor_query.run_python` is refused before the request
+  is sent, even with `mcpAllowMutations` on; Python belongs to
+  `unreal_python_execute`, which owns the R0-R4 ladder, confirmation and
   verification.
-- **Epic**: the registry publishes no read-only metadata, so the default is
-  conservative. The leaf name must start with a read verb (`get`, `list`,
-  `search`, `describe`, ...) and must not contain a mutation verb (`set`,
-  `create`, `delete`, ...). Unknown verbs are refused. This is a heuristic and
-  fails closed; it is documented as a heuristic, not a proof.
+- **Epic**: the registry publishes no read-only metadata, so the reads are an
+  exact `(toolset, tool)` allowlist generated from the running editor
+  (`lib/epic-read-tools.generated.js`), checked after a mutation-verb
+  pre-filter. An unknown toolset or an unlisted read name is refused; it
+  fails closed. This is a name-based allowlist, not a proof of safety.
 - **Opt-in**: `mcpAllowMutations` (default false) admits mutations for both
   servers; it is surfaced on the settings card with a risk warning so the
   decision is visible, not hidden in a tool argument.
@@ -365,7 +366,7 @@ tool per remote action: `unreal_mcp` (status, list, describe, instructions) and
 
 - `status` asks each server for `tools/list` and reports `{server, label, url,
   reachable, tools, note}`; an unreachable editor is reported, never thrown.
-- `list` on Monolith returns the 32 namespaced tools with one-line descriptions.
+- `list` on Monolith returns the namespaced tools with one-line descriptions.
   Epic's server exposes only `list_toolsets`/`describe_toolset`/`call_tool`, so
   its list is parsed from `list_toolsets` text into name+description rows; a row
   starts with a single token and a colon, so wrapped description lines and `- `

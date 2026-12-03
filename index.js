@@ -201,7 +201,7 @@ export const Config = z.object({
   mcpAllowMutations: z
     .boolean()
     .default(false)
-    .description('Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the read-only allowlist and Epic calls need a read verb. Python execution stays blocked either way.')
+    .description('Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the read-only allowlist and Epic calls must be on the generated read allowlist (exact toolset + tool pairs). Python execution stays blocked either way.')
     .volatile(),
   mcpTimeoutMs: z
     .number()
@@ -660,7 +660,7 @@ export function apply(ctx, config) {
 
   registerGeneral(defineTool({
     name: 'unreal_python_search',
-    description: 'Search Unreal Python API symbol names. Ranks an exact name first, then a member name that starts with the query, then any containing name, and returns each match with its documentation URL.',
+    description: 'Search Unreal Python API symbol names. Ranks a case-sensitive exact name first, then a case-insensitive exact match, then a member name that starts with the query, then any containing name, and returns each match with its documentation URL.',
     parameters: {
       query: { type: 'string', required: true, description: 'Symbol text to find, for example save_asset or unreal.Actor.' },
       kind: { type: 'string', description: 'Restrict matches to class, method, property, attribute, function, doc, or label.' },
@@ -1520,12 +1520,12 @@ function renderSettings(value) {
   registerDevelopment(defineTool({
     name: 'unreal_python_settings',
     description:
-      "Read or change this plugin's own profile configuration (scope, workspaces, exclude, knowledge storage) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits. The tool is itself gated: settings that decide where the development tier applies cannot be changed from a workspace the tier is absent from. The GUI card edits the same row without any gate.",
+      "Read or change this plugin's own profile configuration (scope, workspaces, exclude, knowledge storage) through the Host settings service, with revision-fenced writes. show reports what the running profile exposes; set and reset edit the same row the plugin's GUI form edits; metrics returns process-lifetime telemetry and provenance counters without touching the row. The tool is itself gated: settings that decide where the development tier applies cannot be changed from a workspace the tier is absent from. The GUI card edits the same row without any gate.",
   parameters: {
     action: {
       type: 'string',
       required: true,
-      description: 'show reads the row without changing it; set writes the fields you pass; reset restores the schema defaults.',
+      description: 'show reads the row without changing it; set writes the fields you pass; reset restores the schema defaults; metrics returns process-lifetime telemetry and provenance counters.',
     },
     scope: { type: 'string', description: 'New scope for set: anywhere, unreal-project or workspaces.' },
     workspaces: { type: 'array', items: { type: 'string' }, description: 'Absolute roots for set when scope is workspaces.' },
@@ -1543,7 +1543,7 @@ function renderSettings(value) {
     obsidianAppendTool: { type: 'string', description: 'Exact name of the vault tool sync writes with. A name the vault offers is trusted; a tool whose own description says it replaces the note is sent the whole note in one call. Empty auto-detects an append-named tool only.' },
     obsidianAllowReplace: { type: 'boolean', description: 'Allow sync to use a whole-note replace tool. The vault has no revision check, so an edit made in Obsidian between the read and the write can be overwritten; default false refuses replace tools.' },
     obsidianTimeoutMs: { type: 'integer', description: 'Request timeout in milliseconds, clamped to 1000-60000.' },
-    mcpAllowMutations: { type: 'boolean', description: 'Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the plugin read-only allowlist and Epic calls must start with a read verb. editor_query.run_python stays blocked either way.' },
+    mcpAllowMutations: { type: 'boolean', description: 'Allow unreal_mcp_call to run mutating editor tools. Off by default: Monolith stays on the plugin read-only allowlist and Epic calls must be on the generated read allowlist (exact toolset + tool pairs). editor_query.run_python stays blocked either way.' },
     mcpTimeoutMs: { type: 'integer', description: 'Transport deadline for one gateway call in milliseconds, from 5000 to 110000; the tool itself waits 120 seconds.' },
     confirm: { type: 'string', description: 'Pass "apply" to change the vault endpoint or replace a stored key. A wrong endpoint would receive the stored key, so an existing key makes the change an explicit decision.' },
   },
@@ -1953,7 +1953,7 @@ function renderSettings(value) {
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
       action: { type: 'string', required: true, description: 'append, read, sync, retry, queue, health, tombstones, delete-remote, test or diagnostics. "retry" retries every note whose queue is due, in this process, and reports each one (missing local notes are reported as missing-source, never recreated). "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note. "delete-remote" removes the vault note and purges its snapshots and ledger entries; until a sync passes allowRecreate:true the note stays deleted.' },
-      name: { type: 'string', description: 'Note name inside the notes directory, without a path. ".md" is appended when missing. Required for append, read, sync, queue and delete-remote; retry, diagnostics, test, health and tombstones do not use it.' },
+      name: { type: 'string', description: 'Note name inside the notes directory, without a path. ".md" is appended when missing. Required for append, read, sync, queue and delete-remote; tombstones optionally filters to this one note; retry, diagnostics, test and health do not use it.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
       tags: { type: 'array', items: { type: 'string' }, description: 'Tags recorded in the block comment.' },
@@ -1961,6 +1961,7 @@ function renderSettings(value) {
       dryRun: { type: 'boolean', description: 'Plan a sync without writing anything: the result carries a "would" block with the block ids it would import, append and refuse, and the local note, the vault and the queue stay untouched.' },
       confirm: { type: 'boolean', description: 'Required for action "delete-remote": without it the tool reports the note it would delete and changes nothing.' },
       allowRecreate: { type: 'boolean', description: 'For action "sync": a note deleted with delete-remote stays deleted; pass true to recreate it in the vault on purpose.' },
+      forgetTombstones: { type: 'boolean', description: 'For action "sync": drop this note\'s tombstones so the next sync can import its blocks again. List them first with action "tombstones".' },
       idempotencyKey: { type: 'string', description: 'Optional key for action "append": repeating the same key returns the first result with duplicate:true instead of appending the block twice. The ledger lives at <notes dir>/.upapi-idempotency.json and keeps the last 200 keys.' },
     },
     output: {
@@ -2351,7 +2352,7 @@ function renderSettings(value) {
   registerGeneral(defineTool({
     name: 'unreal_mcp',
     description:
-      'Reach both Unreal editor MCP servers from this plugin: Monolith on 9316 (32 namespace tools such as blueprint_query and editor_query) and Epic\'s official ModelContextProtocol server (port discovered from the open project; 8000 is only the default; three meta-tools: list_toolsets, describe_toolset, call_tool). Actions: status reports both endpoints without failing when one is closed; start-epic sends the one fixed editor command ModelContextProtocol.StartServer <port> (requires mcpAllowMutations) and waits up to 8 s for the endpoint; list returns Monolith tool names or Epic toolsets; describe reads one tool schema or one toolset description; instructions returns the routing and safety rules an agent should follow before calling either server. Calling a tool is the separate gated tool unreal_mcp_call.',
+      'Reach both Unreal editor MCP servers from this plugin: Monolith on 9316 (one _query tool per namespace, such as blueprint_query and editor_query) and Epic\'s official ModelContextProtocol server (port discovered from the open project; 8000 is only the default; three meta-tools: list_toolsets, describe_toolset, call_tool). Actions: status reports both endpoints without failing when one is closed; start-epic sends the one fixed editor command ModelContextProtocol.StartServer <port> (requires mcpAllowMutations) and waits up to 8 s for the endpoint; list returns Monolith tool names or Epic toolsets; describe reads one tool schema or one toolset description; instructions returns the routing and safety rules an agent should follow before calling either server. Calling a tool is the separate gated tool unreal_mcp_call.',
     parameters: {
       action: { type: 'string', required: true, description: 'status, start-epic, list, describe or instructions.' },
       server: { type: 'string', description: 'monolith or epic. Required for list and describe.' },
@@ -2538,7 +2539,7 @@ function renderSettings(value) {
   registerDevelopment(defineTool({
     name: 'unreal_mcp_call',
     description:
-      'Call one tool on an Unreal editor MCP server through this plugin. Monolith calls name the tool (for example editor_query) and pass its own arguments. Epic official calls need the toolset and the tool name from the action "list" output, and pass the tool\'s arguments as a JSON object, because Epic exposes only the call_tool dispatcher. A call is never replayed after the server says the session expired: retry deliberately, since the editor may already have run it. Safety: read-only by default. Monolith calls must be on the plugin read-only allowlist, Epic calls must start with a read verb and contain no mutation verb, and editor_query.run_python is never forwarded (use unreal_python_execute). Set mcpAllowMutations on the settings row for mutations. The transport deadline is mcpTimeoutMs (default 60 s, max 110 s); the tool gives up after 120 s so that deadline is reported first.',
+      'Call one tool on an Unreal editor MCP server through this plugin. Monolith calls name the tool (for example editor_query) and pass its own arguments. Epic official calls need the toolset and the tool name from the action "list" output, and pass the tool\'s arguments as a JSON object, because Epic exposes only the call_tool dispatcher. A call is never replayed after the server says the session expired: retry deliberately, since the editor may already have run it. Safety: read-only by default. Monolith calls must be on the plugin read-only allowlist, Epic calls must be on the generated read allowlist (exact toolset + tool pairs), and editor_query.run_python is never forwarded (use unreal_python_execute). Set mcpAllowMutations on the settings row for mutations. The transport deadline is mcpTimeoutMs (default 60 s, max 110 s); the tool gives up after 120 s so that deadline is reported first.',
     parameters: {
       server: { type: 'string', required: true, description: 'monolith or epic.' },
       tool: { type: 'string', required: true, description: 'Monolith tool name, or the Epic tool name (with toolset).' },

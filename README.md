@@ -13,7 +13,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | Tool | What it does |
 |---|---|
 | `unreal_python_tools_list` | The published symbol surface: totals by kind, one namespace's direct members, or one kind of symbol, each with a documentation link. |
-| `unreal_python_search` | 66,849 inventory symbols ranked exact → member-name prefix → substring, filterable by kind or parent. |
+| `unreal_python_search` | 66,849 inventory symbols (at the time of writing) ranked case-sensitive exact → case-insensitive exact → member-name prefix → substring, filterable by kind or parent. |
 | `unreal_python_syntax` | The exact signature, description, parameter table and return type, read from Epic's published page for that symbol. |
 | `unreal_python_tool_builder` | Scaffolds a tool from an intent plus verified symbols in four styles: `toolset`, `editor_script`, `mcp_tool`, `dsh_tool`. |
 | `unreal_python_execute` | Run Python in the editor under a risk class R0-R4; refuses a class below what the code does, needs `confirm: "apply"` for R3/R4 and `expect` from R2 up, and reports `executed` separately from `verified`; a result line counts only when it carries the call's own token. |
@@ -23,7 +23,7 @@ Source: <https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api> · MI
 | `unreal_knowledge_note` | Append a dated Markdown block to a note in `knowledgeDir` (an Obsidian vault folder, or the plugin's own knowledge folder by default), read one note back, `test` a self-hosted Obsidian MCP server, or `diagnostics` the layer (directory, writability, remote shape, and the loaded plugin version). `retry` drains the due queue records now, and `queue` lists the failed mirror records (the queue is a ledger; the next sync retries, and `obsidianRetryMinutes` optionally runs a per-root retry timer). `health` counts pending/dead/quarantined records without writing. A block deleted locally is tombstoned so the next sync cannot resurrect it from the vault; `tombstones` lists them and sync accepts `forgetTombstones` to re-allow one note's import. Sync, mirror, read and test forward the host's abort signal, so a cancelled call stops the vault request. A whole-note replace (opt-in `obsidianAllowReplace`) only proceeds when the vault still serves the revision recorded by the last sync; otherwise it refuses with `replace-unfenced` or `remote-changed-since-sync`. `delete-remote` deletes one vault note and only with `confirm: true`; a local delete never deletes remotely. `sync` accepts `dryRun`; appends accept an `idempotencyKey` and replay instead of duplicating; every action reports `status`/`code`/`retryable`, and a stale remote block is refused, never imported. Append-only, confined to that folder even through links; `knowledgeEnabled: false` makes it refuse. |
 | `unreal_runtime_capabilities` | Asks the running editor whether named Python symbols exist there: Python version, public `unreal` attribute count, each symbol's resolved kind, registered toolset count. Absence is not proof of non-existence. |
 | `unreal_python_settings` | Read or change this plugin's own settings row (`scope`, `workspaces`, `exclude`, `knowledgeEnabled`, `knowledgeDir`, `workspaceScopedStorage`, the Obsidian connection and the gateway limits) with one revision-fenced write, or report that the profile exposes no form. The response masks the stored key; changing the endpoint or rotating the key needs `confirm: "apply"` while a key exists. |
-| `unreal_mcp` | The built-in editor MCP gateway. `status` reports Monolith (9316) and Epic's official ModelContextProtocol server (port discovered from the open project, 8000 as fallback) without failing when one is closed; when Epic is down it names the port and `bAutoStartServer`, so a `fetch failed` log turns into an instruction, `list` returns Monolith's 32 tool names or Epic's toolset list, `describe` returns one Monolith tool schema or one Epic toolset, and `instructions` returns the routing and safety rules. |
+| `unreal_mcp` | The built-in editor MCP gateway. `status` reports Monolith (9316) and Epic's official ModelContextProtocol server (port discovered from the open project, 8000 as fallback) without failing when one is closed; when Epic is down it names the port and `bAutoStartServer`, so a `fetch failed` log turns into an instruction, `list` returns Monolith's namespace tools or Epic's toolset list, `describe` returns one Monolith tool schema or one Epic toolset, and `instructions` returns the routing and safety rules. |
 | `unreal_mcp_call` | Call one tool through the gateway: a Monolith tool by name, or an Epic official tool by `toolset` + `tool`. Arguments are a JSON object; a call is never replayed after a session expiry, because the editor may already have run it. |
 
 A short system-prompt section tells the agent the tools exist, so it reaches for
@@ -80,10 +80,12 @@ server** on `http://127.0.0.1:8000/mcp` itself, so a profile needs no
 
 - `unreal_mcp action: "status"` reports both endpoints; a closed editor is a
   state, never an error.
-- `unreal_mcp action: "list"` shows Monolith's 32 namespaced tools, or Epic's
+- `unreal_mcp action: "list"` shows Monolith's namespaced tools, or Epic's
   toolsets (`list_toolsets`).
 - `unreal_mcp action: "instructions"` returns the routing and safety rules.
 - `unreal_mcp_call` performs one call. Epic exposes only `call_tool`, so its
+  calls need `toolset` and `tool` exactly as `list` reported them.
+
 - Every tool in this plugin appears only inside an Unreal workspace: the
 session folder itself must hold a `.uproject` or a `.uplugin` (or a configured
 marker) unless `scope` is `anywhere` with no exclusions. A parent project does
@@ -93,13 +95,12 @@ The gateway is read-only by default on both servers. On Epic official the reads
 come from `lib/epic-read-tools.generated.js`, a list generated from the running
 editor (`node Scripts/epic-read-surface.mjs`, `--write` to refresh); an unknown
 toolset or an unlisted read name is refused, and `mcpAllowMutations` is the only
-way past the filter. Monolith calls must be on the plugin's
-  read-only allowlist and Epic calls must start with a read verb; mutating calls
-  need `mcpAllowMutations: true` on the settings row, and they are refused
-  outright for `editor_query.run_python` (use `unreal_python_execute`).
-  `mcpTimeoutMs` sets the transport deadline (default 60 s), and a tool result
-  carrying `isError: true` is reported as a failure, never as empty data.
-  calls need `toolset` and `tool` exactly as `list` reported them.
+way past the filter. Monolith calls must be on the plugin's read-only
+  allowlist. Mutating calls need `mcpAllowMutations: true` on the settings row,
+  and they are refused outright for `editor_query.run_python` (use
+  `unreal_python_execute`). `mcpTimeoutMs` sets the transport deadline
+  (default 60 s), and a tool result carrying `isError: true` is reported as a
+  failure, never as empty data.
 
 Epic's server must be started once per editor session with
 `ModelContextProtocol.StartServer 8000` (the plugin does not start servers, and

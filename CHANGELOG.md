@@ -1,3 +1,18 @@
+## 1.72.5 - 2026-12-03
+
+- Doc/instruction truth pass after the deep audit. The gateway instructions
+  told the agent to pass `toolName` when the public tool parameter is `tool`,
+  and five files hard-coded "32 namespace tools" / "68 toolsets" / the old Epic
+  "read verb" heuristic, all of which drifted from the code (Epic reads are an
+  exact `(toolset, tool)` allowlist generated from the running editor since
+  1.62.0, and Monolith is one `_query` tool per namespace). `lib/mcp-policy.js`
+  header, `lib/mcp-hub.js` header/instructions, the `unreal_mcp` description,
+  the `mcpAllowMutations` descriptions, and README/DETAIL now state the actual
+  mechanism. The `unreal_mcp_call` and `unreal_python_settings` descriptions now
+  name the `metrics` action and the `forgetTombstones` sync parameter, the
+  search ranking description lists all four tiers, and the README gateway
+  section was rebuilt from a garbled merge. No behaviour changed.
+
 ## 1.72.4 - 2026-12-03
 
 - A lost Monolith session wedged every editor tool until a process restart. The
