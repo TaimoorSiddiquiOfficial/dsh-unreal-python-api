@@ -47,6 +47,7 @@ import { DEFAULT_OBSIDIAN_TIMEOUT_MS, DEFAULT_OBSIDIAN_VAULT_PATH, MIRROR_MODES,
 import { describeKnowledge } from './lib/knowledge-diagnostics.js'
 import { appendStatus, describeQueue, nextActions, readStatus, syncStatus } from './lib/knowledge-status.js'
 import { queuePath, readQueue } from './lib/blocks.js'
+import { retryQueuedNotes } from './lib/queue-retry.js'
 import {
   DEFAULT_PROJECT_MARKERS,
   DEFAULT_SCOPE,
@@ -1451,7 +1452,7 @@ function renderSettings(value) {
   if (value.metrics) lines.push(renderMetrics(value.metrics))
   if (value.provenance) {
     const p = value.provenance
-    lines.push(`provenance: ${p.verification ?? 0} verification, ${p.review ?? 0} review, ${p.external ?? 0} external, ${p.pending ?? 0} pending`)
+    lines.push(`provenance: ${p.verification ?? 0} verification, ${p.review ?? 0} review, ${p.external ?? 0} external, ${p.pending ?? 0} pending — agent-declared across ${p.sessions ?? 0} host session(s)`)
     lines.push(`provenance events: ${p.calls ?? 0} call(s), ${p.duplicates ?? 0} duplicate(s) folded, ${p.dropped ?? 0} evicted`)
     if ((p.unverifiedMutations ?? 0) > 0) lines.push(`warning: ${p.unverifiedMutations} mutation call(s) have no verification`)
   }
@@ -1875,8 +1876,8 @@ function renderSettings(value) {
     description:
       'Append a dated Markdown block to a note in the configured notes directory (an Obsidian vault folder, or the plugin\'s own knowledge folder by default), or read one note back. Append-only: it never rewrites or deletes existing text, never leaves that directory, and refuses when the layer is switched off. Knowledge belongs to the user, so this tool writes only what it is given.',
     parameters: {
-      action: { type: 'string', required: true, description: 'append, read, sync, queue, health, tombstones, delete-remote, test or diagnostics. "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
-      name: { type: 'string', description: 'Note name inside the notes directory, without a path. ".md" is appended when missing. Required for append, read, sync, queue and delete-remote; diagnostics, test, health and tombstones do not use it.' },
+      action: { type: 'string', required: true, description: 'append, read, sync, retry, queue, health, tombstones, delete-remote, test or diagnostics. "retry" retries every note whose queue is due, in this process, and reports each one (missing local notes are reported as missing-source, never recreated). "queue" lists the failed mirror records for this note without changing anything (the queue is a failure ledger; the next sync retries). "diagnostics" reports the resolved directory, whether it is writable, and the remote configuration (the key is reported as stored, never printed). "sync" reconciles the note with its Obsidian twin in both directions under obsidianMirror "readwrite" (remote-only blocks are imported verbatim, local-only blocks are appended, conflicting ids are reported); "test" asks the configured Obsidian server whether it accepts the key and which of its tools can append and read a note.' },
+      name: { type: 'string', description: 'Note name inside the notes directory, without a path. ".md" is appended when missing. Required for append, read, sync, queue and delete-remote; retry, diagnostics, test, health and tombstones do not use it.' },
       title: { type: 'string', description: 'Heading for the appended block; defaults to today.' },
       body: { type: 'string', description: 'Markdown body to append. Required for action "append".' },
       tags: { type: 'array', items: { type: 'string' }, description: 'Tags recorded in the block comment.' },
@@ -1906,6 +1907,7 @@ function renderSettings(value) {
           refused: { type: 'json' },
           diagnostics: { type: 'json' },
           queue: { type: 'json' },
+        retry: { type: 'json' },
           health: { type: 'json' },
           tombstones: { type: 'json' },
           tombstoned: { type: 'array', items: { type: 'string' } },
@@ -1922,6 +1924,7 @@ function renderSettings(value) {
           if (report.pluginVersion) lines.push(`plugin: ${report.pluginVersion} (this loaded copy; a restart loads a newer one)`)
           lines.push(`remote: ${report.vaultUrl ?? 'not configured'}, mirror ${report.mirror}, writer ${report.appendTool || 'auto'}, key ${report.keyStored ? 'stored' : 'missing'}`)
         }
+        if (value.action === 'retry') lines.push(`retried: ${value.retry?.retried ?? 0}, failed: ${value.retry?.failed ?? 0}, missing: ${value.retry?.missing ?? 0}`)
         if (value.action === 'delete-remote') lines.push(`deleted: ${value.deleted ? 'yes' : 'no'}${value.code ? ` (${value.code})` : ''}`)
         if (value.tombstones) {
           const report = value.tombstones
@@ -2130,6 +2133,42 @@ function renderSettings(value) {
           remote: null,
         }
       }
+      if (args.action === 'retry') {
+        const liveMirror = await liveMirrorSettings(ctx, config)
+        const effectiveConfig = { ...config, ...liveMirror }
+        const scopedVault = vaultPathFor({ vaultPath: effectiveConfig.obsidianVaultPath, directory: workspaceDirectory, workspaceFolders: effectiveConfig.workspaceScopedStorage !== false })
+        const report = await retryQueuedNotes({
+          root,
+          config: effectiveConfig,
+          vaultPath: scopedVault,
+          now: Date.now(),
+          sync: (options) => syncNote({ ...options, signal: exec?.signal, fetchImpl: effectiveConfig.fetchImpl }),
+        })
+        const pending = report.failed > 0 || report.missing > 0
+        return {
+          action: 'retry',
+          path: '',
+          created: false,
+          bytes: 0,
+          truncated: false,
+          content: null,
+          status: pending ? 'partial' : 'ok',
+          code: report.retried > 0 ? 'retried' : report.failed > 0 ? 'retry-failed' : report.missing > 0 ? 'missing-source' : 'nothing-due',
+          retryable: report.failed > 0,
+          nextActions: report.retried > 0
+            ? ['nothing more to do for the notes that retried; check action "queue" for any note that stayed failed']
+            : report.failed > 0
+              ? ['the vault refused again; action "queue" names the reason for each note']
+              : report.missing > 0
+                ? ['a queued note no longer exists locally; restore it or call action "tombstones"']
+                : ['no queue record is due; nothing to retry'],
+          note: report.remaining === 0
+            ? 'no note has a due queue record'
+            : `${report.retried} note(s) retried, ${report.failed} failed, ${report.missing} missing locally`,
+          retry: report,
+          remote: null,
+        }
+      }
       if (args.action === 'append') {
         // `config` is the copy the Host loaded at startup; the card and the
         // settings tool can change the mirror mode or the writer name after
@@ -2216,7 +2255,7 @@ function renderSettings(value) {
         const outcome = readStatus(result)
         return { action: 'read', path: result.path, created: false, bytes: result.bytes, truncated: result.truncated, content: result.content, status: 'ok', code: outcome.code, retryable: false, nextActions: nextActions({ status: 'ok', code: outcome.code }), note: null, remote: null }
       }
-      throw new Error('action must be append, read, sync, queue, health, tombstones, delete-remote, test or diagnostics')
+      throw new Error('action must be append, read, sync, retry, queue, health, tombstones, delete-remote, test or diagnostics')
     },
   }))
 

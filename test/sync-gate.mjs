@@ -312,7 +312,7 @@ console.log('sync: a retryable failure stays pending: OK')
   const target = path.join(root, name)
   // The vault already holds a *newer* version of this block id; the failed
   // queue record describes an older hash that never landed.
-  const block = renderBlockV2({ id: 'block-same-id', title: 'Edited later', body: 'the newer text' })
+  const block = renderBlockV2({ id: '44444444-4444-4444-8444-444444444444', title: 'Edited later', body: 'the newer text' })
   await writeFile(target, `${block}\n`, 'utf8')
   const server = await startServer({ tools: APPEND_TOOLS, noteText: `${block}\n` })
   const queueFile = queuePath(root, target)

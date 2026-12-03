@@ -786,6 +786,18 @@ remote read → append pair additionally runs under a per-vault-note lock shared
 with the mirror; neither lock is reentrant, so the append helper itself does not
 take one again.
 
+### Draining the queue (1.60.0)
+
+`action:"retry"` is the explicit path: it takes every note whose pending record
+is due, syncs it under the usual per-note and per-remote locks, and reports one
+row per note (`before`/`after` pending counts, `ok`/`failed`/`missing-source`).
+A note that was deleted locally is reported, never recreated; its queue file is
+now visible because records carry the note name. The opt-in timer remains, but
+nothing depends on it.
+
+`renderBlockV2` also refuses a non-UUID id now: the parser only reads UUID
+fences, so any other id produced an unreadable marker.
+
 ### The sync write tool (1.24.6)
 
 `obsidianAppendTool` is an exact tool name, and an exact name the vault actually

@@ -1,4 +1,18 @@
-## 1.59.0 - 2026-12-03
+## 1.60.0 - 2026-12-03
+
+- **An explicit queue drain.** `unreal_knowledge_note action:"retry"` retries
+  every note whose queue is due, in the calling process: it reports one row per
+  note (before/after pending, status), and a note that no longer exists is
+  `missing-source` — it is never recreated from the vault. The opt-in timer
+  still exists; this is the manual path.
+- **A queue for a deleted note is now visible.** Queue records carry the note
+  name, and the health/queue scans include `.mirror-queue` files whose note is
+  gone, so a debt cannot hide under a hash with no reader.
+- **`renderBlockV2` refuses a non-UUID id.** The parser only reads UUID fences,
+  so a rendered marker with any other id was silently invisible (the queue test
+  found this round trip). The id is now validated at render time.
+
+ - 2026-12-03
 
 - Provenance now records the Host session that made each call. `source` and
   `mode` are still declared by the calling agent — the plugin cannot read the
