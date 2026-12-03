@@ -1962,7 +1962,7 @@ function renderSettings(value) {
       confirm: { type: 'boolean', description: 'Required for action "delete-remote": without it the tool reports the note it would delete and changes nothing.' },
       allowRecreate: { type: 'boolean', description: 'For action "sync": a note deleted with delete-remote stays deleted; pass true to recreate it in the vault on purpose.' },
       forgetTombstones: { type: 'boolean', description: 'For action "sync": drop this note\'s tombstones so the next sync can import its blocks again. List them first with action "tombstones".' },
-      idempotencyKey: { type: 'string', description: 'Optional key for action "append": repeating the same key returns the first result with duplicate:true instead of appending the block twice. The ledger lives at <notes dir>/.upapi-idempotency.json and keeps the last 200 keys.' },
+      idempotencyKey: { type: 'string', description: 'Optional key for action "append": repeating the same key returns the first result with duplicate:true instead of appending the block twice. The ledger lives at <notes dir>/.upapi-idempotency.json, keeps the last 200 keys, and stores metadata only (path, created, bytes) — never the block text.' },
     },
     output: {
       schema: {
@@ -2267,16 +2267,21 @@ function renderSettings(value) {
         const live = await liveSettings(ctx, config)
         const effectiveConfig = { ...config, ...live.mirror }
         const result = await appendNote({ root, name: args.name, title: args.title, body: args.body, tags: args.tags, source: args.source, idempotencyKey: args.idempotencyKey })
-        const mirrored = effectiveConfig.obsidianMirror === 'append'
-          ? await mirrorNote({
-              config: effectiveConfig,
-              noteName: args.name,
-              blockText: result.block,
-              vaultPath: vaultPathFor({ vaultPath: effectiveConfig.obsidianVaultPath, directory: workspaceDirectoryOf(exec), workspaceFolders: effectiveConfig.workspaceScopedStorage !== false }),
-              signal: exec.signal,
-              fetchImpl: effectiveConfig.fetchImpl,
-            })
-          : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
+        // A replay appended nothing, so there is nothing to mirror (and the
+        // ledger no longer stores the block text to hand back). Only a fresh
+        // append mirrors its block.
+        const mirrored = result.duplicate === true
+          ? { attempted: false, ok: false, skipped: true, reason: 'replayed' }
+          : effectiveConfig.obsidianMirror === 'append'
+            ? await mirrorNote({
+                config: effectiveConfig,
+                noteName: args.name,
+                blockText: result.block,
+                vaultPath: vaultPathFor({ vaultPath: effectiveConfig.obsidianVaultPath, directory: workspaceDirectoryOf(exec), workspaceFolders: effectiveConfig.workspaceScopedStorage !== false }),
+                signal: exec.signal,
+                fetchImpl: effectiveConfig.fetchImpl,
+              })
+            : { attempted: false, ok: false, skipped: false, reason: 'mirror-off' }
         const outcome = appendStatus(result, mirrored)
         return {
           action: 'append',

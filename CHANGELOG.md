@@ -1,3 +1,16 @@
+## 1.72.6 - 2026-12-03
+
+- Privacy/retention pass. The idempotency ledger (`.upapi-idempotency.json`)
+  stored the full block text in plaintext to answer a replay; it now stores
+  metadata only (path, created, bytes), and a replayed append skips mirroring
+  (nothing was appended, and the ledger no longer hands the text back). The
+  `seen` snapshot (`.upapi-seen.json`) grew without bound and survived a note
+  deletion; it now prunes the oldest notes past 500 and `delete-remote` forgets
+  the note's `seen` entry together with its backups, idempotency entries and the
+  deletion marker. The queue/quarantine files were verified to carry only block
+  ids, hashes, notes and reasons — never note text — so no change was needed
+  there. New `test/privacy-retention.mjs` proves all three facts.
+
 ## 1.72.5 - 2026-12-03
 
 - Doc/instruction truth pass after the deep audit. The gateway instructions
