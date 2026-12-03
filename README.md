@@ -332,6 +332,8 @@ Tool registration lives in `apply()` in `index.js`; each tool is one
 and must stay runnable under plain Node so `test/smoke.mjs` can exercise them
 without the DSH runtime.
 
+Publishing is gated: the tag's commit must be on `main` and its CI run must be green.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

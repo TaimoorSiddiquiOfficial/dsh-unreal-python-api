@@ -1,3 +1,21 @@
+## 1.67.0 - 2026-12-03
+
+- **A tag is no longer enough to publish.** The publish workflow gained a `gate`
+  job: the tagged commit must be an ancestor of `origin/main`, and its `CI` run
+  must finish `success`, before `test` and `publish` may run. The check lives in
+  `Scripts/publish-gate.mjs`, so it can be run by hand (`node
+  Scripts/publish-gate.mjs --sha <sha>`) and tested without an editor.
+- **`id-token: write` moved from the workflow to the publish job.** The test and
+  gate jobs no longer hold provenance-signing rights they never use; the gate
+  job gets `actions: read` to query the CI run.
+- **New test `test/publish-gate.mjs`** covers the verdict (green, red, running,
+  missing), the polling loop, the red-run failure and the timeout. A red run
+  wins over a green one, and a missing run times out instead of publishing.
+- The gate refuses a commit that is not on `main`: a tag pointed at a side
+  branch or a local commit can no longer reach npm.
+- `docs/HONEST-LOG.md` records why the old version-only race guard was not a
+  release gate.
+
 ## 1.66.0 - 2026-12-03
 
 - The package now declares the two Host packages it imports as

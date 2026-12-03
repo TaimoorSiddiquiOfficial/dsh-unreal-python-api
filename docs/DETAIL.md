@@ -76,6 +76,24 @@ grounded starting point, not finished code.
 | `workspaceScopedStorage` | `true` | One subfolder per workspace under the notes root and the vault path; off shares one flat folder. |
 | `knowledgeDir` | platform data folder | Where notes are written. Pre-filled, so a fresh install needs no configuration. |
 
+### The release gate (1.67.0)
+
+A version tag only says what the manifest says; it does not say the commit is
+wanted or green. The publish workflow now starts with a `gate` job: the tagged
+commit must be an ancestor of `origin/main`, and the `CI` run for that exact
+commit must be `completed/success`. Both checks live in
+`Scripts/publish-gate.mjs`, which is a plain CLI (`node
+Scripts/publish-gate.mjs --sha <sha> --repo <owner/name>`), so the rule is
+testable without GitHub and can be run before tagging. A red run wins over a
+green one, a running run is polled (900 s default), and a missing run is a
+timeout — never a silent publish.
+
+`id-token: write` used to sit at workflow level and was therefore available to
+every job. It now belongs to the publish job only; the gate needs `actions:
+read` to query the CI run, and the test job keeps `contents: read`. The
+version-only "already published" check remains as a race guard, not as the
+release gate.
+
 ### The published artifact (1.66.0)
 
 The suites run from the repository, where `devDependencies` provide
