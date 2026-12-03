@@ -2,8 +2,9 @@
 
 ## Reporting
 
-Open a private security advisory on this repository, or email the maintainer listed
-in `package.json`. Please do not open a public issue for a vulnerability.
+Open a private security advisory on this repository:
+https://github.com/TaimoorSiddiquiOfficial/dsh-unreal-python-api/security/advisories/new
+Please do not open a public issue for a vulnerability.
 
 ## What this plugin can do
 

@@ -1,3 +1,14 @@
+## 1.72.8 - 2026-12-04
+
+- Ops hygiene. The published tarball no longer ships the CI-only scripts
+  (`Scripts/publish-gate.mjs`, `Scripts/verify-packed.mjs`) or the dev-only
+  `profiling/` folder; it keeps the two operator-facing catalog scripts
+  (`Scripts/allowlist-drift.mjs`, `Scripts/epic-read-surface.mjs`). The committed
+  `package-lock.json` root metadata (version, `engines.node`) was stale at 1.48.0
+  / `>=20.3` and is now in sync with the manifest. `SECURITY.md` no longer tells
+  reporters to email a maintainer that `package.json` does not list; it points at
+  the private advisory form.
+
 ## 1.72.7 - 2026-12-04
 
 - Settings card/server drift. The card now edits the automatic retry interval

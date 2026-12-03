@@ -54,10 +54,14 @@ assert.deepEqual([...documented].sort(), [...new Set(registered)].sort(), 'docs/
 // 5. The declared Node floor is the Host's, not a stale guess.
 assert.equal(pkg.engines?.node, '>=24.9.0', 'engines.node must match the Host floor (>=24.9.0)')
 
-// 6. The package ships what the release checklist says it ships.
+// 6. The package ships what the release checklist says it ships, and does not
+// leak CI-only or dev-only artifacts.
 const files = pkg.files ?? []
-for (const entry of ['lib', 'docs', 'profiling', 'client.js', 'index.js']) {
+for (const entry of ['lib', 'docs', 'client.js', 'index.js', 'Scripts/allowlist-drift.mjs', 'Scripts/epic-read-surface.mjs']) {
   assert.ok(files.includes(entry), `package files[] must include ${entry}`)
+}
+for (const excluded of ['profiling', 'Scripts/publish-gate.mjs', 'Scripts/verify-packed.mjs']) {
+  assert.ok(!files.includes(excluded), `package files[] must not ship ${excluded}`)
 }
 
 console.log(`consistency: version ${pkg.version}, ${new Set(registered).size} tools, ${actions.length + 1} scout actions: OK`)
