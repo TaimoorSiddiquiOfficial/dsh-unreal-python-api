@@ -105,6 +105,24 @@ is up with auto-start off, the warning that an editor restart will take it away
 again. The line is produced by `epicStartHint`, a pure helper tested in
 `test/smoke.mjs`, so the message cannot drift from the endpoint logic.
 
+### The generated Epic read allowlist (1.62.0)
+
+`lib/mcp-policy.js` used to decide an Epic read by a verb regex, which allowed
+376 of the registry's tools and silently blocked the rest (and could not be
+reviewed). It now imports `EPIC_READ_TOOLS` from
+`lib/epic-read-tools.generated.js` and checks `(toolset, leaf)` exactly: the
+mutation verb test still runs first, a toolset missing from the map is refused,
+and a leaf that is not listed is refused with the regeneration command in the
+message.
+
+`Scripts/epic-read-surface.mjs` produces that file from the live registry
+(`list_toolsets`, then `describe_toolset`). Its filter is still conservative:
+read prefix, no mutation word. Three list lines that were tool names, not
+toolsets, are skipped and reported. The script is repository tooling and is not
+published in the tarball; run it after an engine or plugin change and review the
+diff. Without a running editor it cannot check, so drift stays a process step
+(the same limitation as the Monolith catalog check).
+
 ### Gateway policy (1.26.0)
 
 `lib/mcp-policy.js` is the one place that decides whether a gateway call may

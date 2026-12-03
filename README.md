@@ -84,7 +84,11 @@ server** on `http://127.0.0.1:8000/mcp` itself, so a profile needs no
   toolsets (`list_toolsets`).
 - `unreal_mcp action: "instructions"` returns the routing and safety rules.
 - `unreal_mcp_call` performs one call. Epic exposes only `call_tool`, so its
-- The gateway is read-only by default. Monolith calls must be on the plugin's
+- The gateway is read-only by default on both servers. On Epic official the reads
+come from `lib/epic-read-tools.generated.js`, a list generated from the running
+editor (`node Scripts/epic-read-surface.mjs`, `--write` to refresh); an unknown
+toolset or an unlisted read name is refused, and `mcpAllowMutations` is the only
+way past the filter. Monolith calls must be on the plugin's
   read-only allowlist and Epic calls must start with a read verb; mutating calls
   need `mcpAllowMutations: true` on the settings row, and they are refused
   outright for `editor_query.run_python` (use `unreal_python_execute`).

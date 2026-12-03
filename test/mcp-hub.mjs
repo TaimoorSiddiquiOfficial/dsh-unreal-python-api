@@ -287,8 +287,18 @@ const toolsetsText =
     (error) => error.code === 'refused' && /mcpAllowMutations/.test(error.message),
   )
   assert.equal(epic.calls.filter((call) => call.method === 'tools/call').length, 0)
-  const readOnly = await hub.call('epic', 'SearchFabListings', { query: 'chair' }, { toolset: 'FabToolset', toolName: 'SearchFabListings' })
+  const readOnly = await hub.call('epic', 'SearchFabListings', { query: 'chair' }, { toolset: 'FabToolset.FabToolset', toolName: 'FabToolset.FabToolset.SearchFabListings' })
   assert.equal(readOnly.text, '{"ok":true}')
+  await assert.rejects(
+    () => hub.call('epic', 'GetSomethingElse', {}, { toolset: 'FabToolset.FabToolset', toolName: 'FabToolset.FabToolset.GetSomethingElse' }),
+    (error) => error.code === 'refused' && /not on the generated Epic read allowlist/.test(error.message),
+    'a read name that is not listed is refused',
+  )
+  await assert.rejects(
+    () => hub.call('epic', 'GetThing', {}, { toolset: 'UnknownToolset', toolName: 'GetThing' }),
+    (error) => error.code === 'refused' && /not a toolset on the generated Epic read surface/.test(error.message),
+    'an unknown toolset is refused',
+  )
   const open = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, allowMutations: true })
   const mutated = await open.call('epic', 'InventoryToolset.AddItem', {}, { toolset: 'InventoryToolset', toolName: 'AddItem' })
   assert.equal(mutated.text, '{"ok":true}')
@@ -312,7 +322,7 @@ const toolsetsText =
   const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, timeoutMs: 80 })
   const started = Date.now()
   await assert.rejects(
-    () => hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset', toolName: 'SearchFabListings' }),
+    () => hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset.FabToolset', toolName: 'FabToolset.FabToolset.SearchFabListings' }),
     (error) => error.code === 'timeout',
   )
   assert.ok(Date.now() - started < 1000, 'the call returned at the transport deadline')
@@ -411,12 +421,12 @@ const toolsetsText =
   assert.equal(hub.setTimeoutMs(0), 60000, 'an out-of-range value is ignored')
   assert.equal(hub.setTimeoutMs(80), 80, 'a tighter value applies')
   await assert.rejects(
-    () => hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset', toolName: 'SearchFabListings' }),
+    () => hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset.FabToolset', toolName: 'FabToolset.FabToolset.SearchFabListings' }),
     (error) => error.code === 'timeout',
     'the tightened deadline interrupts the call',
   )
   assert.equal(hub.setTimeoutMs(60000), 60000)
-  const again = await hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset', toolName: 'SearchFabListings' })
+  const again = await hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset.FabToolset', toolName: 'FabToolset.FabToolset.SearchFabListings' })
   assert.equal(again.tool, 'SearchFabListings', 'the widened deadline lets the same call finish')
   await epic.close()
   console.log('mcp hub: the transport deadline is live, not construction-time: OK')

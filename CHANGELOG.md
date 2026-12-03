@@ -1,3 +1,17 @@
+## 1.62.0 - 2026-12-03
+
+- The Epic gateway now checks a **generated** read allowlist instead of guessing
+  from verbs. `Scripts/epic-read-surface.mjs` asks the running editor for every
+  toolset and writes `lib/epic-read-tools.generated.js` (56 toolsets, 376 read
+  tools on this machine), so a read the verb heuristic blocked can be reviewed
+  and allowed, and an unknown toolset is refused rather than guessed. Mutations
+  are still refused first, and `mcpAllowMutations` still opts out of the filter.
+- `node Scripts/epic-read-surface.mjs` reports drift; `--write` regenerates the
+  file. The policy trusts only the file, so a new editor toolset is refused
+  until the file is regenerated and reviewed.
+- Tests: a listed read is dispatched, an unlisted read name is refused, an
+  unknown toolset is refused, and the mutation/opt-in paths are unchanged.
+
 ## 1.61.0 - 2026-12-03
 
 - **`start-epic` reports a live server without the mutation opt-in.** The
