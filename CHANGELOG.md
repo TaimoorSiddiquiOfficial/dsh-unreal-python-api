@@ -1,3 +1,24 @@
+## 1.70.0 - 2026-12-03
+
+- **The documentation states the real surface.** `README.md` still said "11
+  tools — nine general and two development" nineteen releases after the count
+  became thirteen, and both documents still described a two-tier gate that
+  1.63.0 had removed. The count, the tier explanation and the scope tables now
+  match the code; `test/consistency.mjs` requires exactly thirteen, unique,
+  registered names and the README's `**13 tools**` line, so the count can no
+  longer drift silently.
+- **A missing module fails the suite unless it is a Host package.**
+  `test/knowledge-live-settings.mjs`, `test/knowledge-optional-name.mjs`,
+  `test/security-guards.mjs` and `test/tool-output-schema.mjs` treated *any*
+  `ERR_MODULE_NOT_FOUND` as "the Host is not installed" and exited 0, which
+  would hide a broken relative import in a green run. `test/support/host-import.mjs`
+  now admits only `Cannot find package '@deepseek-ai/…'`; `test/skip-guard.mjs`
+  proves a missing runtime dependency and a broken relative path both fail.
+- **The Node floor is the Host's.** `engines.node` said `>=20.3` while DeepSeek
+  Harness requires `>=24.9.0`, so CI tested 20 and 22 — versions the plugin can
+  never run on. The floor is now `>=24.9.0`, the CI matrix runs Node 24 on both
+  platforms, coverage runs there too, and `publish.yml` uses 24.
+
 ## 1.69.0 - 2026-12-03
 
 - **One settings read per call.** `unreal_knowledge_note` called

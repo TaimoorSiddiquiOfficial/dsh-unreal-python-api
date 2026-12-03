@@ -6,6 +6,7 @@
  * vault, so the assertion is about the call the tool actually makes.
  */
 
+import { isMissingHostPackage } from './support/host-import.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
@@ -19,7 +20,7 @@ let plugin
 try {
   plugin = await import('../index.js')
 } catch (error) {
-  if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error
+  if (!isMissingHostPackage(error)) throw error
   console.log('host packages (@deepseek-ai/*) are not installed here; live-settings test skipped')
   process.exit(0)
 }

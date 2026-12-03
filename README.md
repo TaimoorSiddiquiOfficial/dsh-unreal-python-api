@@ -56,7 +56,7 @@ Do not expect:
   called only through two fixed envelopes — the runtime probe and the execution
   ladder, never with arbitrary text.
 - **An unguarded execution path.** The plugin does own a controlled one:
-  `unreal_python_execute` (development tier) runs Python in the editor only with
+  `unreal_python_execute` runs Python in the editor only with
   an R0–R4 declaration, an `expect` from R2 up, and `confirm: "apply"` for R3/R4 —
   and its `expect` is evaluated by a restricted interpreter, not by Python's
   `eval`. The code itself still runs with the editor's permissions, so the
@@ -150,7 +150,7 @@ Removing it: `dsh plugin --profile web remove dsh-unreal-python-api`.
   installed package to the DSH install; if your profile's `node_modules` does not
   sit under the DSH install or its parents, install from a linked checkout and run
   `link-deps.ps1` instead.
-- Node 20+ (global `fetch`, `node:zlib`) — no third-party dependencies.
+- Node 24.9+ — the Host's own floor (`engines` matches it), with global `fetch` and `node:zlib`; no third-party runtime dependencies.
 - Network access on the first run (the inventory is 612 KB, then cached).
 - Optional: Python on PATH, so the smoke test can parse-check the Python
   artifacts it generates.
@@ -196,9 +196,9 @@ with paths relative to the Unreal project root — see `profiling/README.md`.
 | `maxResults` | `30` | Upper bound on rows a tool returns. |
 | `fetchTimeoutMs` | `30000` | Page and inventory timeout. |
 | `promptSection` | `true` | Register the system-prompt section. |
-| `scope` | `anywhere` | Where the development tier is offered: `anywhere`, `unreal-project`, or `workspaces`. |
+| `scope` | `anywhere` | Which workspaces admit the plugin's tools: `anywhere`, `unreal-project`, or `workspaces`. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`. |
-| `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. |
+| `exclude` | `[]` | Absolute roots that never get the plugin's tools, in every `scope` mode. |
 | `projectMarkers` | `['.uproject', '.uplugin']` | Files that must sit directly in the workspace folder; replaces the default list. |
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The editor bridge these tools read through. Read-only tools only; there is no fallback provider. |
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
@@ -219,23 +219,28 @@ plugin's own page (Web sidebar → **Plugins** → this bundle), with each field
 profile patch stays the source of truth for a machine-level install; both edit the
 same entry.
 
-### Two tiers, and workspace scoping
+### Workspace scoping
 
-One profile install serves every workspace, so the tools come in two tiers:
+One profile install serves every workspace. The tools are grouped under two
+labels for readability:
 
-| Tier | Tools | Offered |
+| Label | Tools | What it means |
 |---|---|---|
-| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`, `unreal_mcp` | every workspace, always |
-| development | `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`, `unreal_mcp_call` | only where `scope` admits the workspace and `exclude` does not reject it |
+| general | `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`, `unreal_mcp` | read or inspect |
+| development | `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`, `unreal_mcp_call` | write path |
 
-`unreal_python_settings` sits in the development tier on purpose: the settings that
-decide where the tier applies must not be changeable from a workspace where the
-tier is absent. The plugin card edits the same row with no gate, so a locked-out
-workspace is never stuck.
+The labels are descriptive only. Since 1.63.0 every tool carries the same scope
+condition, so a scoped or excluded install withholds all thirteen; only the
+default `scope: anywhere` attaches no condition.
 
-`scope` decides where the development tier is admitted:
+`unreal_python_settings` is gated with the rest: the switch that decides where the
+tools apply must not be changeable from a workspace where they are absent. The
+plugin card edits the same row with no gate, so a locked-out workspace is never
+stuck.
 
-| `scope` | The development tier is offered when |
+`scope` decides where the tools are admitted:
+
+| `scope` | The tools are offered when |
 |---|---|
 | `anywhere` (default) | always, except the folders named in `exclude` — nothing else is gated |
 | `unreal-project` | the session's working directory itself holds a `*.uproject` or `*.uplugin` |
@@ -271,9 +276,9 @@ The check runs once per prepared step against the session's committed working
 directory, is cached for ten seconds, and never throws: an unknown directory or
 a failing lookup counts as not admitted. Comparison is segment-aware and
 case-insensitive, so `…\MyGame` admits `…\MyGame\Source` but not `…\MyGame2`. Outside the
-scope the development tool is absent from the model's tool list entirely rather
-than refused at call time, and the prompt section says so. The general tier is
-never gated, so documentation lookups keep working in every workspace.
+scope every plugin tool is absent from the model's tool list entirely rather than
+refused at call time, and the prompt section says so. Nothing in this plugin is
+unconditional once a scope or an exclusion is configured.
 
 ### Documentation versus runtime
 
@@ -346,7 +351,7 @@ shows a **Configure** form (the `plugins.bundle.config` slot) with three fields:
 | Field | Meaning |
 |---|---|
 | Where the development tools are enabled | `anywhere` (default), `unreal-project`, `workspaces` |
-| Included workspaces | Roots that admit the development tier when the mode is `workspaces` |
+| Included workspaces | Roots that admit the plugin's tools when the mode is `workspaces` |
 | Excluded workspaces | Roots that never admit it, whatever the mode says |
 
 **Save** writes the profile entry's configuration through the same settings
@@ -476,10 +481,13 @@ Three parameters follow from that:
 A scan whose page budget runs out reports `complete: false, truncated: true` —
 a partial report is never dressed up as a finished one.
 
-The plugin still exposes **11 tools** — nine general and two development
-(`tool_builder`, `execute`). `audit` is an *action* of `unreal_project_scout`,
-which now has five (`type`, `stats`, `search`, `references`, `audit`), so adding
-it did not grow the model-facing tool surface.
+The plugin exposes **13 tools**. `unreal_python_tool_builder` and
+`unreal_python_execute` are the write path; the other eleven read or inspect.
+`audit` is an *action* of `unreal_project_scout`, which now has five (`type`,
+`stats`, `search`, `references`, `audit`), so adding it did not grow the
+model-facing tool surface. The older "general" and "development" labels in
+`docs/DETAIL.md` are descriptive only: since 1.63.0 every tool carries the same
+scope condition, and the default `scope: anywhere` attaches none.
 
 ### Two-way sync with the vault (1.24.0)
 

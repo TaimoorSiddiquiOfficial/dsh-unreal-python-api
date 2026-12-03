@@ -96,6 +96,16 @@ same revision. `test/registration.mjs` registers the plugin against a fake Host
 and compares the thirteen tools with these tier lines; `test/consistency.mjs`
 no longer infers tiers from source text.
 
+### Docs and environment truth (1.70.0)
+
+The release check now pins what the documents promise: thirteen unique
+registered tool names, the README's `**13 tools**` line, and the same set in
+both tier lines (labels kept for readability only). A suite may skip only when
+a `@deepseek-ai/*` package is absent; `test/skip-guard.mjs` proves a broken
+relative import or a missing runtime dependency fails. `engines.node` and the CI
+matrix follow the Host's `>=24.9.0` floor instead of testing versions the plugin
+never runs on.
+
 ### The release gate (1.67.0)
 
 A version tag only says what the manifest says; it does not say the commit is
@@ -325,15 +335,19 @@ gateway never starts processes. `ue-mcp` is stdio and intentionally stays outsid
 
 ### Scope gate
 
-The tools form two tiers, and `scope` gates only the second one.
+The tools are listed under two labels for readability. Until 1.63.0 they were
+real tiers — the general group registered unconditionally and `scope` gated only
+the development group. Since 1.63.0 every tool carries the same condition, and a
+scoped or excluded install gates all thirteen; only the default `scope:
+anywhere` attaches no condition at all.
 
 General tier: `unreal_python_tools_list`, `unreal_python_search`, `unreal_python_syntax`, `unreal_engine_detect`, `unreal_project_inspect`, `unreal_project_scout`, `unreal_runtime_capabilities`, `unreal_knowledge_note`, `unreal_mcp`.
 Development tier: `unreal_python_tool_builder`, `unreal_python_execute`, `unreal_python_settings`, `unreal_mcp_call`.
 
-The general tier registers unconditionally and stays available in every workspace. The
-development tier writes or reverses project state, so it is what `scope` and `exclude`
-gate — `unreal_python_settings` included, because the gate must not be editable from
-outside the gate (the card's form still edits the row).
+The development group writes or reverses project state, and `unreal_python_settings`
+is gated with it: the switch must not be editable from outside the switch (the
+card's form still edits the row). What the labels no longer imply is a difference
+in gating — that distinction is gone.
 
 Gating uses the tool runtime's step-time activation condition —
 `ctx.tools.register(definition, { when })`, where `when` receives the preparing
@@ -342,8 +356,9 @@ agent. The plugin reads the session's committed working directory through the
 decision follows a directory change without restarting anything. Each directory
 is checked at most once every ten seconds, and a lookup failure rejects that
 step's admission instead of throwing, because a throwing condition fails step
-preparation. The default `scope: anywhere` attaches no condition at all, so
-1.0.0 behaviour is preserved exactly.
+preparation. The default `scope: anywhere` attaches no condition at all, so an unscoped
+install behaves as it always did; add `exclude` and every tool becomes conditional
+even in that mode.
 
 ### Runtime capability
 

@@ -21,7 +21,9 @@ assert.equal(changelogVersion, pkg.version, 'package.json version must equal the
 
 // 2. Every registered tool is documented in both places.
 const registered = [...index.matchAll(/name: '(unreal_[a-z_]+)'/g)].map((match) => match[1])
-assert.ok(registered.length >= 11, `expected the tool set, found ${registered.length}`)
+assert.equal(registered.length, 13, `the plugin registers thirteen tools, found ${registered.length}`)
+assert.equal(new Set(registered).size, 13, 'a registered tool name appears twice in index.js')
+assert.ok(readme.includes('**13 tools**'), 'README must state the registered tool count')
 for (const tool of new Set(registered)) {
   assert.ok(readme.includes(`\`${tool}\``), `README must list ${tool}`)
   assert.ok(detail.includes(tool), `docs/DETAIL.md must describe ${tool}`)
@@ -49,7 +51,10 @@ const documentedTier = (label) => {
 const documented = new Set([...documentedTier('General'), ...documentedTier('Development')])
 assert.deepEqual([...documented].sort(), [...new Set(registered)].sort(), 'docs/DETAIL.md tier lines must name exactly the registered tools')
 
-// 5. The package ships what the release checklist says it ships.
+// 5. The declared Node floor is the Host's, not a stale guess.
+assert.equal(pkg.engines?.node, '>=24.9.0', 'engines.node must match the Host floor (>=24.9.0)')
+
+// 6. The package ships what the release checklist says it ships.
 const files = pkg.files ?? []
 for (const entry of ['lib', 'docs', 'profiling', 'client.js', 'index.js']) {
   assert.ok(files.includes(entry), `package files[] must include ${entry}`)

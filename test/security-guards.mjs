@@ -7,6 +7,7 @@
  * silently passing.
  */
 
+import { isMissingHostPackage } from './support/host-import.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp } from 'node:fs/promises'
 import path from 'node:path'
@@ -47,7 +48,7 @@ let plugin
 try {
   plugin = await import('../index.js')
 } catch (error) {
-  if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error
+  if (!isMissingHostPackage(error)) throw error
   console.log('host packages (@deepseek-ai/*) are not installed here; settings guard test skipped')
   process.exit(0)
 }
