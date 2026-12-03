@@ -1,3 +1,16 @@
+## 1.56.0 - 2026-12-03
+
+- Notes are now replaced atomically: `writeNoteAtomic` writes a sibling temp file
+  and renames it over the note, and both `appendNote` and sync imports use it.
+  A crash cannot leave a half-written note behind; a failed write removes its
+  temp file.
+- Import hash verification was already in place (a remote block whose text no
+  longer matches its marker is refused as `staleImports`); this release adds no
+  change there, only the write-path guarantee.
+- New `test/atomic-writes.mjs`: exact content, eight concurrent appends, a
+  preserved prefix, and no `.tmp` file after either a successful or a failed
+  write.
+
 ## 1.55.0 - 2026-12-03
 
 - **`delete-remote`: an explicit, confirmed way to delete one vault note.** The

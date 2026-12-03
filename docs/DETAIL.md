@@ -136,7 +136,21 @@ The policy is unit-tested through the fake endpoints in `test/mcp-hub.mjs`
 (Python refused with zero requests, Monolith mutation opt-in, Epic mutation
 refusal and read allowance, `isError` metadata, slow-call timeout).
 
-#### Deleting a vault note (1.55.0)
+#### A note is replaced, not appended in place (1.56.0)
+
+`appendNote` and a sync import still behave append-only at the *content* level,
+but the file operation is a replace: `writeNoteAtomic` writes
+`<note>.<pid>.<n>.tmp` next to the note and renames it over the target. A process
+crash can therefore leave a temp file (cleaned on the next write attempt by the
+caller's retry) but never a note that ends in the middle of a block. Rename
+within one directory is atomic on NTFS and on POSIX filesystems.
+
+This is crash consistency, not durability: nothing is `fsync`ed, so a power loss
+can still lose the last write. A reader concurrently opening the note sees either
+the old file or the new one, never a mix. The queue (`writeQueue`) already used
+the same temp + rename shape.
+
+### Deleting a vault note (1.55.0)
 
 A local delete is a tombstone, not a remote delete: sync never removes vault
 content. `unreal_knowledge_note action:"delete-remote"` is the one explicit path.
