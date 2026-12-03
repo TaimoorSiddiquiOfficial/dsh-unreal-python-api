@@ -1,3 +1,10 @@
+## 1.72.1 - 2026-12-03
+
+- The live settings view did not carry `obsidianRetryMinutes`, so a scheduler
+  armed while the process booted with the interval at 0 never saw an interval
+  set later in the same process. The mirror view now reads the interval from
+  the row, and `test/obsidian.mjs` asserts the live value and the boot fallback.
+
 ## 1.72.0 - 2026-12-03
 
 - A queue scheduler replaces the lazily started per-root timer. Any knowledge

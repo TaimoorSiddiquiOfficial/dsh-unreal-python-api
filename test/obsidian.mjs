@@ -126,6 +126,15 @@ assert.deepEqual(authHeaders({ header: 'Authorization', scheme: 'Bearer', key: '
 console.log('obsidian: both accepted auth shapes: OK')
 
 // --- capability discovery -----------------------------------------------------
+const liveMirror = mirrorSettingsFromRow([{ ns: 'dsh-unreal-python-api', value: { obsidianRetryMinutes: 7 } }], {
+	obsidianRetryMinutes: 1,
+})
+assert.equal(liveMirror.obsidianRetryMinutes, 7)
+assert.equal(
+	mirrorSettingsFromRow([{ ns: 'dsh-unreal-python-api', value: {} }], { obsidianRetryMinutes: 1 }).obsidianRetryMinutes,
+	1,
+)
+
 const picked = pickCapabilities(TOOLS)
 assert.equal(picked.append?.tool, 'obsidian_append_note')
 assert.equal(picked.append?.pathParam, 'path')

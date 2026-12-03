@@ -367,6 +367,7 @@ async function liveSettings(ctx, config) {
         obsidianMirror: config.obsidianMirror,
         obsidianAppendTool: config.obsidianAppendTool,
         obsidianAllowReplace: config.obsidianAllowReplace,
+        obsidianRetryMinutes: config.obsidianRetryMinutes,
       },
       knowledge: { knowledgeEnabled: config.knowledgeEnabled, knowledgeDir: config.knowledgeDir },
     }
