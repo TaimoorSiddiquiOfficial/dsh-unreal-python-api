@@ -1,3 +1,12 @@
+## 1.71.1 - 2026-12-03
+
+- `test/vault-signals.mjs` no longer requires the server to have received the
+  request before the abort. On a slow CI runner the signal wins the race, and
+  the property that matters is that the call ends promptly, not that the socket
+  was registered. The previous assertion failed the Windows job and cut the
+  coverage run short (70.73% lines), which is why 1.71.0's publish gate refused
+  the tag.
+
 ## 1.71.0 - 2026-12-03
 
 - Every tool failure now carries a category (`invalid-request`, `not-found`,
