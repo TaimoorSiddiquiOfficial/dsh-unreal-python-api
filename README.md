@@ -84,10 +84,10 @@ server** on `http://127.0.0.1:8000/mcp` itself, so a profile needs no
   toolsets (`list_toolsets`).
 - `unreal_mcp action: "instructions"` returns the routing and safety rules.
 - `unreal_mcp_call` performs one call. Epic exposes only `call_tool`, so its
-- Every tool in this plugin appears only inside an Unreal workspace: the plugin
-walks up from the session's folder and needs a `.uproject` (or a configured
-marker) unless `scope` is `anywhere` with no exclusions. A chat about an
-unrelated folder shows no plugin tools at all.
+- Every tool in this plugin appears only inside an Unreal workspace: the
+session folder itself must hold a `.uproject` or a `.uplugin` (or a configured
+marker) unless `scope` is `anywhere` with no exclusions. A parent project does
+not count, so a worktree or notes folder inside a project shows no plugin tools.
 
 The gateway is read-only by default on both servers. On Epic official the reads
 come from `lib/epic-read-tools.generated.js`, a list generated from the running
@@ -199,7 +199,7 @@ with paths relative to the Unreal project root — see `profiling/README.md`.
 | `scope` | `anywhere` | Where the development tier is offered: `anywhere`, `unreal-project`, or `workspaces`. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`. |
 | `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. |
-| `projectMarkers` | `['.uproject']` | Files that identify a project root; replaces the default list. |
+| `projectMarkers` | `['.uproject', '.uplugin']` | Files that must sit directly in the workspace folder; replaces the default list. |
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The editor bridge these tools read through. Read-only tools only; there is no fallback provider. |
 | `engines` | `[]` | Installation roots to resolve an `EngineAssociation` against, for a machine whose Launcher manifest is missing or stale. Each root is read for the version it actually is. |
 | `knowledgeEnabled` | `true` | Offer `unreal_knowledge_note`; the layer is off while this is false. Read live for every call, so changing it does not need a restart. |
@@ -238,7 +238,7 @@ workspace is never stuck.
 | `scope` | The development tier is offered when |
 |---|---|
 | `anywhere` (default) | always, except the folders named in `exclude` — nothing else is gated |
-| `unreal-project` | the session's working directory, or a parent, holds a `*.uproject` |
+| `unreal-project` | the session's working directory itself holds a `*.uproject` or `*.uplugin` |
 | `workspaces` | the working directory is inside one of the `workspaces` roots |
 
 `exclude` wins over `scope` in every mode, so the usual setup for one Unreal

@@ -69,7 +69,7 @@ grounded starting point, not finished code.
 | `scope` | `anywhere` | `anywhere`, `unreal-project`, or `workspaces`; where the development tier is admitted. |
 | `workspaces` | `[]` | Absolute roots admitted by `scope: workspaces`; required by that mode. |
 | `exclude` | `[]` | Absolute roots that never get the development tier, in every `scope` mode. Checked before anything else and with no filesystem access. |
-| `projectMarkers` | `['.uproject']` | File names (or `.extension` suffixes) that mark a project root. Replaces, never extends, the default. |
+| `projectMarkers` | `['.uproject', '.uplugin']` | File names (or `.extension` suffixes) that must sit directly in the workspace folder. Replaces, never extends, the default. |
 | `monolithUrl` | `http://127.0.0.1:9316/mcp` | The Monolith MCP endpoint. Only read-only actions are ever sent here. |
 | `engines` | `[]` | Engine roots to resolve a project's `EngineAssociation` against, when the launcher manifest does not list that version. A root that cannot be read is reported, never guessed. |
 | `knowledgeEnabled` | `true` | Whether `unreal_knowledge_note` may write and read. |

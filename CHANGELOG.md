@@ -1,3 +1,17 @@
+## 1.64.0 - 2026-12-03
+
+- The project marker must sit **directly in the workspace folder**. Before this
+  release the resolver walked up to twelve parents, so any worktree or notes
+  folder inside a project carried every Unreal tool. Now a folder is admitted
+  only when its own listing carries a marker; a parent project no longer counts.
+- `.uplugin` is accepted beside `.uproject` (`DEFAULT_PROJECT_MARKERS`), so a
+  plugin workspace is admitted on its own.
+- `describeScope` and the `scope` description state the new rule; the profile
+  row is `scope: unreal-project`, so opening a chat at a project root keeps the
+  tools while its subfolders do not.
+- `test/scope-gate.mjs` and `test/smoke.mjs` prove: project root yes, plugin
+  root yes, nested folder no, plain folder no, exclusion wins.
+
 ## 1.63.0 - 2026-12-03
 
 - The whole plugin is now offered only inside an Unreal workspace. Before, the

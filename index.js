@@ -108,7 +108,7 @@ export const Config = z.object({
   scope: z
     .union([z.const('anywhere'), z.const('unreal-project'), z.const('workspaces')])
     .default(DEFAULT_SCOPE)
-    .description('Where the development tier (the tool builder) is offered: anywhere never gates it; unreal-project needs a *.uproject in the session directory or a parent; workspaces needs the directory inside one of the listed roots.')
+    .description('Where every tool is offered: anywhere never gates them; unreal-project needs a *.uproject or *.uplugin file directly in the workspace folder (not a parent); workspaces needs the directory inside one of the listed roots.')
     .volatile(),
   workspaces: z
     .array(z.string())
@@ -118,12 +118,12 @@ export const Config = z.object({
   projectMarkers: z
     .array(z.string())
     .default(DEFAULT_PROJECT_MARKERS)
-    .description('Files or directories that mark an Unreal project root for scope unreal-project. A leading dot matches a file extension.')
+    .description('Files that must sit directly in the workspace folder for scope unreal-project. A leading dot matches a file extension (.uproject, .uplugin).')
     .volatile(),
   exclude: z
     .array(z.string())
     .default([])
-    .description('Absolute roots that never get the development tier, in every scope mode.')
+    .description('Absolute roots that never get the plugin tools, in every scope mode.')
     .volatile(),
   knowledgeEnabled: z
     .boolean()
