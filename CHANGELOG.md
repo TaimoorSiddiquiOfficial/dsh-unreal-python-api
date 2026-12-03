@@ -1,3 +1,16 @@
+## 1.50.0 - 2026-12-03
+
+- **`unreal_mcp status` says how to start the Epic server.** The editor side is
+  off by default (`bAutoStartServer` is usually false), and when it is down the
+  only visible symptom was `fetch failed` in the host log. The status answer now
+  carries `epic: { port, autoStart, source, reachable }` and its text names the
+  port plus the setting: `bAutoStartServer=False — run
+  ModelContextProtocol.StartServer <port>, or set it to True and restart the
+  editor`. When the server is up, it warns that a project with auto-start off
+  will not bring it back after an editor restart.
+- The hint is a pure helper (`epicStartHint` in `lib/engine.js`) covered by
+  `test/smoke.mjs`: off/on, up-with-auto-start-off, and no project setting.
+
 ## 1.49.0 - 2026-12-03
 
 - **The dev-only audit advisories are gone.** `npm audit` reported four moderate

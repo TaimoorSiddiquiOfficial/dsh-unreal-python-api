@@ -95,6 +95,16 @@ unreachable until it is added by hand, and `mcpAllowMutations` still admits the
 mutations the list excludes — except `editor_query.run_python`, which stays
 refused. `test/read-surface.mjs` proves the boundary in both directions.
 
+### Start hints for the Epic server (1.50.0)
+
+Epic's server is not started by every project. `unreal_mcp status` reads the
+project's `bAutoStartServer` and `ServerPortNumber` through `epicMcpEndpoint`
+and prints an instruction either way: when it is down, the exact
+`ModelContextProtocol.StartServer <port>` command and the setting name; when it
+is up with auto-start off, the warning that an editor restart will take it away
+again. The line is produced by `epicStartHint`, a pure helper tested in
+`test/smoke.mjs`, so the message cannot drift from the endpoint logic.
+
 ### Gateway policy (1.26.0)
 
 `lib/mcp-policy.js` is the one place that decides whether a gateway call may

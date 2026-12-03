@@ -26,7 +26,7 @@ import {
 } from './lib/inventory.js'
 import { readSymbolDoc } from './lib/docs.js'
 import { DEFAULT_REGISTRY_IMPORT, buildToolset } from './lib/builder.js'
-import { detectEngine, epicMcpEndpoint, findProjectFile, readBuildVersion } from './lib/engine.js'
+import { detectEngine, epicMcpEndpoint, epicStartHint, findProjectFile, readBuildVersion } from './lib/engine.js'
 import { DEFAULT_MONOLITH_URL, createMonolithClient } from './lib/monolith.js'
 import { MCP_INSTRUCTIONS, createMcpHub } from './lib/mcp-hub.js'
 import { inspectProject } from './lib/project.js'
@@ -2180,6 +2180,7 @@ function renderSettings(value) {
           servers: { type: 'json' },
           reachable: { type: 'boolean' },
           project: { type: 'json' },
+          epic: { type: 'json' },
           server: nullableString(),
           name: nullableString(),
           kind: nullableString(),
@@ -2197,6 +2198,7 @@ function renderSettings(value) {
             lines.push(`${row.reachable ? 'up' : 'down'} ${row.server} ${row.url} — ${row.reachable ? `${row.tools} tool(s)` : row.note}`)
           }
           if (lines.length === 0) lines.push('no MCP endpoint answered')
+          if (value.epic) lines.push(epicStartHint({ reachable: value.epic.reachable }, value.epic.port === null ? null : { port: value.epic.port, autoStart: value.epic.autoStart === true }))
           if (value.project) {
             const project = value.project
             if (project.expected === null && project.actual === null) {
@@ -2244,6 +2246,9 @@ function renderSettings(value) {
         } catch {
           expected = null
         }
+        const endpoint = typeof directory === 'string' && directory !== '' ? epicMcpEndpoint(directory) : null
+        const epicRow = status.servers.find((row) => row.server === 'epic') ?? null
+        const epic = { port: endpoint?.port ?? null, autoStart: endpoint?.autoStart ?? null, source: epicRow?.source ?? null, reachable: epicRow?.reachable === true }
         const actual = typeof status.project?.name === 'string' ? status.project.name : null
         const project = {
           expected,
@@ -2251,7 +2256,7 @@ function renderSettings(value) {
           match: expected !== null && actual !== null ? expected.toLowerCase() === actual.toLowerCase() : null,
           note: status.project?.note ?? '',
         }
-        return { action: 'status', servers: status.servers, reachable: status.reachable, project, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
+        return { action: 'status', servers: status.servers, reachable: status.reachable, project, epic, server: null, name: null, kind: null, count: 0, tools: null, toolsets: null, text: null, note: null }
       }
       if (args.action === 'list') {
         await discoverEpicEndpoint(discoveryDirectory(exec))

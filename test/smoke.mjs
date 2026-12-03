@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { listChildren, loadInventory, pageUrl, resolveCacheDir, searchSymbols, summarize } from '../lib/inventory.js'
 import { readSymbolDoc } from '../lib/docs.js'
 import { buildToolset } from '../lib/builder.js'
-import { detectEngine, epicMcpEndpoint } from '../lib/engine.js'
+import { detectEngine, epicMcpEndpoint, epicStartHint } from '../lib/engine.js'
 import { inspectProject } from '../lib/project.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -1313,6 +1313,15 @@ console.log(`  engine conflict reported: ${conflicted.conflicts.join(' | ')}`)
   const absent = epicMcpEndpoint(projectDir)
   assert.equal(absent, null, 'a project without the setting reports null instead of guessing 8000')
   console.log('  epic: the MCP port and autostart flag are read from project settings: OK')
+
+  // The hint names the port and the two real ways to start the server.
+  const off = epicStartHint({ reachable: false }, { port: 8123, autoStart: false })
+  assert.match(off, /bAutoStartServer=False/)
+  assert.match(off, /ModelContextProtocol\.StartServer 8123/)
+  assert.match(epicStartHint({ reachable: false }, { port: 8123, autoStart: true }), /auto-starts it/)
+  assert.match(epicStartHint({ reachable: true }, { port: 8123, autoStart: false }), /will not return after an editor restart/)
+  assert.match(epicStartHint({ reachable: false }, null), /StartServer 8000/)
+  console.log('  epic: the start hint names the port and the setting: OK')
 }
 
 const inspected = await inspectProject({ directory: projectDir, client: offlineClient() })
