@@ -32,6 +32,8 @@ jobs:
           node --check client.js
           npm test
       - name: Measure coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        # Windows is not optional: the coverage gate passed here locally
+        # (74.08/72.5/77.1) and CI was previously blind to that platform.
+        if: matrix.node == '22'
         run: npm run coverage
 
