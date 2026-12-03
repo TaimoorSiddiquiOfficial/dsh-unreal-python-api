@@ -17,6 +17,7 @@ import { blockId, parseBlocks, queuePath, readQueue, renderBlockV2, writeQueue }
 import { appendNote } from '../lib/knowledge.js'
 import { redact } from '../lib/mcp-client.js'
 import { reconcile, syncNote } from '../lib/sync.js'
+import { queuedSyncOptions } from '../lib/queue-scheduler.js'
 import { noteTextOf, pickCapabilities, verifyAppendCapability, writeMode } from '../lib/obsidian.js'
 import { contentHash } from '../lib/block-format.js'
 import { writeSeen } from '../lib/tombstones.js'
@@ -503,5 +504,36 @@ const stats = lockStats()
 assert.equal(stats.local, 0, 'no local note lock is left behind')
 assert.equal(stats.remote, 0, 'no remote note lock is left behind')
 console.log('locks: the maps drain to zero: OK')
+
+// A scheduler retry is built by queuedSyncOptions and handed straight to
+// syncNote. The bug was that the options spread the vault settings at the top
+// level while syncNote reads them from `config`, so a retry always bailed with
+// `mirror-not-readwrite` and the queue never drained. This proves the drain.
+{
+  const root = await mkdtemp(path.join(tmpdir(), 'upapi-sync-'))
+  const note = 'scheduler.md'
+  const id = blockId()
+  const text = renderBlockV2({ id, title: 'Scheduler', body: 'drained by the queue' })
+  await writeFile(path.join(root, note), text)
+  const { blocks } = parseBlocks(text)
+  await writeQueue(queuePath(root, path.join(root, note)), [{
+    blockId: id, hash: blocks[0].hash, note, state: 'pending', attempts: 1, nextAttemptAt: 0, lastError: 'seeded',
+  }])
+  const server = await startServer({ tools: APPEND_TOOLS })
+  try {
+    const drained = await syncNote(queuedSyncOptions(config(server.url, 'vault_append'), {
+      root, note, vaultPath: 'DSH/Unreal/alpha-12345678', fetchImpl: undefined,
+    }))
+    assert.equal(drained.ok, true, 'a queued retry drains instead of bailing on the mirror mode')
+    assert.deepEqual(drained.appended, [id], 'the block the queue owed is the one appended')
+    assert.equal(drained.queued, 0, 'a clean drain reports zero remaining queue records')
+    const { records } = await readQueue(queuePath(root, path.join(root, note)))
+    assert.equal(records.length, 0, 'the confirmed block leaves no queue record')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await server.close()
+  }
+}
+console.log('sync: a queued retry built by queuedSyncOptions drains to the vault: OK')
 
 console.log('SYNC GATE OK')

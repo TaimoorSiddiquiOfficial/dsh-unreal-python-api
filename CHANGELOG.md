@@ -1,3 +1,16 @@
+## 1.72.3 - 2026-12-03
+
+- The scheduler retry could never drain: `queuedSyncOptions()` spread the vault
+  settings at the top level of the options object, but `syncNote()` reads them
+  from `options.config`, so a retry ran with the defaults (mirror `off`) and
+  bailed with `mirror-not-readwrite` before any request. The settings now ride
+  under `config`, and `test/sync-gate.mjs` runs a queued retry end to end
+  against a fake vault and asserts the block is appended and the queue record
+  cleared.
+- A successful drain reported a stale `queued` count (the value snapshotted
+  before the write). The result now reports the records actually left in the
+  queue after the write and read-back, so a clean retry shows `queued: 0`.
+
 ## 1.72.2 - 2026-12-03
 
 - A queued retry now carries the **scoped vault path** of the call that armed
