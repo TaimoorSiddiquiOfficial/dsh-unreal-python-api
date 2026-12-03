@@ -1,3 +1,20 @@
+## 1.72.4 - 2026-12-03
+
+- A lost Monolith session wedged every editor tool until a process restart. The
+  Monolith client called the shared transport's raw `rpc()` for `tools/call`,
+  which throws `session-invalid` on a lost stateful session but never drops the
+  cached handshake, so the next call re-used the stale session id forever. The
+  client now forgets the session and reports a recoverable `session-expired`
+  (never replaying a tool call that may already have run), and `session-invalid`
+  is classified as a retryable `transport` error instead of a dead `internal`.
+  `test/monolith-session.mjs` proves the loss is reported and the next call
+  re-handshakes.
+- `callReadOnly` enforced its own flat `READ_ONLY_ACTIONS` superset, so a read
+  from one namespace routed through another (e.g. `get_mesh_info` on
+  `project_query`) was admitted while the gateway refused it. It now consults
+  the per-tool set, exactly mirroring `assertMonolithCall`, and the new test
+  refuses a foreign action while admitting its own.
+
 ## 1.72.3 - 2026-12-03
 
 - The scheduler retry could never drain: `queuedSyncOptions()` spread the vault

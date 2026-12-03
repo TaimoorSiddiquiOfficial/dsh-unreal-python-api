@@ -19,6 +19,7 @@ const cases = [
   [new McpError('aborted', 'the caller stopped the request'), 'aborted', true],
   [new McpError('disconnected', 'fetch failed'), 'transport', true],
   [new McpError('session-expired', 'gone'), 'transport', true],
+  [new McpError('session-invalid', 'the session is gone'), 'transport', true],
   [new McpError('http', 'the endpoint answered HTTP 401'), 'unauthorized', false],
   [new McpError('unknown-tool', 'no such tool'), 'invalid-request', false],
   [Object.assign(new Error('open ENOENT'), { code: 'ENOENT' }), 'missing-source', false],
