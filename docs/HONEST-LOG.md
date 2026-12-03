@@ -61,3 +61,6 @@ entries are appended at the bottom.
   misleading results until the folder form was used.
 - **The loaded version is now visible.** 1.47.0 adds `plugin: <version>` to
   `diagnostics`, so "restart the host" is a checked claim rather than a guess.
+- **Only calls follow the live deadline.** 1.48.0 makes `mcpTimeoutMs` apply to
+  list/describe/call immediately; the MCP handshake still uses the boot value,
+  so the very first request after a change can outlive the new limit.

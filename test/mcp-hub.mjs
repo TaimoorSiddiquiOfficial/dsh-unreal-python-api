@@ -400,4 +400,23 @@ const toolsetsText =
   console.log('mcp hub: the mutation policy is live, not boot-time: OK')
 }
 
+
+// 22. The transport deadline is live: settings change it without a new hub.
+{
+  const epic = await startServer({ tools: epicTools, callText: '{"ok":true}', delayMs: 400 })
+  const hub = createMcpHub({ monolithUrl: 'http://127.0.0.1:1/mcp', epicUrl: epic.url, timeoutMs: 60000 })
+  assert.equal(hub.setTimeoutMs(0), 60000, 'an out-of-range value is ignored')
+  assert.equal(hub.setTimeoutMs(80), 80, 'a tighter value applies')
+  await assert.rejects(
+    () => hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset', toolName: 'SearchFabListings' }),
+    (error) => error.code === 'timeout',
+    'the tightened deadline interrupts the call',
+  )
+  assert.equal(hub.setTimeoutMs(60000), 60000)
+  const again = await hub.call('epic', 'SearchFabListings', {}, { toolset: 'FabToolset', toolName: 'SearchFabListings' })
+  assert.equal(again.tool, 'SearchFabListings', 'the widened deadline lets the same call finish')
+  await epic.close()
+  console.log('mcp hub: the transport deadline is live, not construction-time: OK')
+}
+
 console.log('MCP HUB OK')

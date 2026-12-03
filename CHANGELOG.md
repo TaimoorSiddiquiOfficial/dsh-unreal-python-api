@@ -1,3 +1,16 @@
+## 1.48.0 - 2026-12-03
+
+- **`mcpTimeoutMs` applies without a restart.** The gateway clients were built
+  with the boot-time deadline, so changing the setting only mattered after a
+  host restart. `createMcpHub` now keeps the deadline in a live value used by
+  every `list`, `describe` and `call`, and the settings action applies the row's
+  `mcpTimeoutMs` immediately after the write. The handshake still uses the
+  construction deadline — stated, not hidden.
+- Tests: `test/mcp-hub.mjs` tightens a live hub to 80 ms and asserts the call is
+  interrupted with `timeout`, widens it again and asserts the same call
+  completes; an out-of-range value is ignored.
+- `docs/HONEST-LOG.md` records the handshake limit.
+
 ## 1.47.0 - 2026-12-03
 
 - **`diagnostics` names the loaded plugin version.** After a release the only

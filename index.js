@@ -1561,6 +1561,7 @@ function renderSettings(value) {
     // mutations takes effect on the next call.
     const gateway = gatewaySettingsFromRow(await service.describe(), config)
     mcpHub.setAllowMutations(gateway.mcpAllowMutations === true)
+    mcpHub.setTimeoutMs(gateway.mcpTimeoutMs)
     return {
       exposed: true,
       namespaces: [row.ns],
