@@ -45,6 +45,7 @@ window.__ModuleLoader__.load({
         obsidianAppendTool: '',
         obsidianAllowReplace: false,
         obsidianTimeoutMs: 10000,
+        obsidianRetryMinutes: 0,
         mcpAllowMutations: false,
         mcpTimeoutMs: 60000,
       },
@@ -122,6 +123,10 @@ window.__ModuleLoader__.load({
       if (Number.isFinite(Number(draft.obsidianTimeoutMs))) {
         ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(draft.obsidianTimeoutMs) });
       }
+      if (Number.isFinite(Number(draft.obsidianRetryMinutes))) {
+        const minutes = Number(draft.obsidianRetryMinutes);
+        ops.push(minutes === 0 ? { op: 'unset', path: ['obsidianRetryMinutes'] } : { op: 'set', path: ['obsidianRetryMinutes'], value: minutes });
+      }
       if (typeof draft.mcpAllowMutations === 'boolean') {
         ops.push({ op: 'set', path: ['mcpAllowMutations'], value: draft.mcpAllowMutations });
       }
@@ -149,6 +154,7 @@ window.__ModuleLoader__.load({
         { op: 'unset', path: ['obsidianAppendTool'] },
         { op: 'unset', path: ['obsidianAllowReplace'] },
         { op: 'unset', path: ['obsidianTimeoutMs'] },
+        { op: 'unset', path: ['obsidianRetryMinutes'] },
         { op: 'unset', path: ['mcpAllowMutations'] },
         { op: 'unset', path: ['mcpTimeoutMs'] },
       ];
@@ -219,6 +225,7 @@ window.__ModuleLoader__.load({
           obsidianAppendTool: values.obsidianAppendTool ?? '',
           obsidianAllowReplace: values.obsidianAllowReplace === true,
           obsidianTimeoutMs: Number(values.obsidianTimeoutMs ?? 10000),
+          obsidianRetryMinutes: Number(values.obsidianRetryMinutes ?? 0),
           mcpAllowMutations: values.mcpAllowMutations === true,
           mcpTimeoutMs: Number(values.mcpTimeoutMs ?? 60000),
         });
@@ -521,6 +528,24 @@ window.__ModuleLoader__.load({
             disabled: busy || !snapshot.writable,
             onChange: (event) => edit({ obsidianTimeoutMs: Number(event.target.value) }),
           }),
+          h('label', { style: label, htmlFor: 'upapi-obsidian-retry' }, 'Automatic retry (minutes, 0 = off)'),
+          h('input', {
+            id: 'upapi-obsidian-retry',
+            type: 'number',
+            min: 0,
+            max: 1440,
+            step: 5,
+            style: { ...field, marginBottom: 6 },
+            value: draft.obsidianRetryMinutes,
+            disabled: busy || !snapshot.writable,
+            onChange: (event) => edit({ obsidianRetryMinutes: Number(event.target.value) }),
+          }),
+          h(
+            'p',
+            { style: hint },
+            'How often the plugin retries notes that still have pending mirror records. 0 disables the '
+            + 'timer; a sync that leaves a queued record arms it. The interval is re-read on every tick.',
+          ),
           h('h4', { style: { margin: '14px 0 4px', fontSize: 13 } }, 'Editor MCP gateway'),
           h(
             'label',
@@ -538,8 +563,8 @@ window.__ModuleLoader__.load({
             'p',
             { style: hint },
             'Off: unreal_mcp_call is read-only. Monolith calls must be on the plugin read-only allowlist and Epic '
-            + 'calls must start with a read verb. On: mutating editor tools run, but editor_query.run_python stays '
-            + 'blocked (use unreal_python_execute and its R0-R4 ladder).',
+            + 'calls must match the generated read allowlist (exact toolset + tool pairs). On: mutating editor tools '
+            + 'run, but editor_query.run_python stays blocked (use unreal_python_execute and its R0-R4 ladder).',
           ),
           h('label', { style: label, htmlFor: 'upapi-mcp-timeout' }, 'MCP gateway timeout (ms)'),
           h('input', {

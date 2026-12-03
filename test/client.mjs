@@ -117,6 +117,7 @@ assert.deepEqual(resetOps(), [
   { op: 'unset', path: ['obsidianAppendTool'] },
   { op: 'unset', path: ['obsidianAllowReplace'] },
   { op: 'unset', path: ['obsidianTimeoutMs'] },
+  { op: 'unset', path: ['obsidianRetryMinutes'] },
   { op: 'unset', path: ['mcpAllowMutations'] },
   { op: 'unset', path: ['mcpTimeoutMs'] },
 ])
@@ -149,6 +150,7 @@ const obsidianOps = buildOps({
   obsidianAppendTool: ' vault_append ',
   obsidianAllowReplace: true,
   obsidianTimeoutMs: 15000,
+  obsidianRetryMinutes: 30,
   mcpAllowMutations: true,
   mcpTimeoutMs: 70000,
 })
@@ -161,9 +163,17 @@ assert.deepEqual(obsidianOps.slice(3), [
   { op: 'set', path: ['obsidianAppendTool'], value: 'vault_append' },
   { op: 'set', path: ['obsidianAllowReplace'], value: true },
   { op: 'set', path: ['obsidianTimeoutMs'], value: 15000 },
+  { op: 'set', path: ['obsidianRetryMinutes'], value: 30 },
   { op: 'set', path: ['mcpAllowMutations'], value: true },
   { op: 'set', path: ['mcpTimeoutMs'], value: 70000 },
 ])
+// A retry value of 0 means "no timer", which is stored as an unset, not a 0.
+assert.deepEqual(buildOps({
+  scope: 'anywhere',
+  workspaces: '',
+  exclude: '',
+  obsidianRetryMinutes: 0,
+}).slice(3), [{ op: 'unset', path: ['obsidianRetryMinutes'] }])
 const withKey = buildOps({
   scope: 'anywhere',
   workspaces: '',
@@ -276,7 +286,7 @@ assert.equal(areas[0].props.value, 'D:/Projects/MyGame')
 assert.equal(areas[1].props.value, 'D:/HOPRELAY')
 assert.deepEqual(buttons.map((entry) => entry.props.children[0]), ['Use default location', 'Save', 'Reset to defaults'])
 const inputs = findAll(detail, 'input')
-assert.equal(inputs.length, 12, 'the three switches, the notes folder, seven Obsidian controls, and two gateway controls')
+assert.equal(inputs.length, 13, 'the three switches, the notes folder, eight Obsidian controls, and two gateway controls')
 assert.equal(inputs[0].props.type, 'checkbox')
 assert.equal(inputs[0].props.checked, true)
 assert.equal(inputs[1].props.type, 'text')
@@ -298,11 +308,14 @@ assert.equal(inputs[8].props.id, 'upapi-obsidian-allow-replace')
 assert.equal(inputs[8].props.checked, false, 'a replace tool is refused by default')
 assert.equal(inputs[9].props.type, 'number')
 assert.equal(inputs[9].props.value, 10000)
-assert.equal(inputs[10].props.type, 'checkbox', 'the MCP mutation opt-in')
-assert.equal(inputs[10].props.id, 'upapi-mcp-allow-mutations')
-assert.equal(inputs[10].props.checked, false, 'the gateway is read-only by default')
-assert.equal(inputs[11].props.id, 'upapi-mcp-timeout')
-assert.equal(inputs[11].props.value, 60000)
+assert.equal(inputs[10].props.type, 'number', 'the automatic retry interval')
+assert.equal(inputs[10].props.id, 'upapi-obsidian-retry')
+assert.equal(inputs[10].props.value, 0, 'retries are off by default')
+assert.equal(inputs[11].props.type, 'checkbox', 'the MCP mutation opt-in')
+assert.equal(inputs[11].props.id, 'upapi-mcp-allow-mutations')
+assert.equal(inputs[11].props.checked, false, 'the gateway is read-only by default')
+assert.equal(inputs[12].props.id, 'upapi-mcp-timeout')
+assert.equal(inputs[12].props.value, 60000)
 console.log('client: page view fields and controls: OK')
 
 // A read-only profile must disable the write controls.

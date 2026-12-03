@@ -882,6 +882,7 @@ export function apply(ctx, config) {
         properties: {
           apiVersion: { type: 'string', required: true },
           inventorySource: { type: 'string', required: true },
+          stale: { type: 'boolean', required: true },
           style: { type: 'string', required: true },
           codeLabel: { type: 'string', required: true },
           testLabel: { type: 'string', required: true },
@@ -907,6 +908,7 @@ export function apply(ctx, config) {
       render: (_args, value) => {
         const fence = (label) => (label.includes('JSON') ? 'json' : label.includes('JavaScript') ? 'js' : 'python')
         const lines = [`Scaffold built against the Unreal Python ${value.apiVersion} inventory (${value.inventorySource}).`]
+        if (value.stale) lines.push('Note: this inventory came from the local cache (stale); refresh it before relying on the recorded symbols.')
         for (const note of value.notes) lines.push(`- ${note}`)
         if (value.verified.length > 0) {
           lines.push(`Verified API calls (${value.verified.length}):`)
@@ -1462,7 +1464,11 @@ function settingsOps(args) {
     ops.push({ op: 'set', path: ['obsidianAllowReplace'], value: args.obsidianAllowReplace })
   }
   if (Number.isFinite(Number(args.obsidianTimeoutMs))) {
-    ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: Number(args.obsidianTimeoutMs) })
+    const milliseconds = Number(args.obsidianTimeoutMs)
+    if (milliseconds < 1000 || milliseconds > 60000) {
+      throw new Error('obsidianTimeoutMs must be between 1000 and 60000')
+    }
+    ops.push({ op: 'set', path: ['obsidianTimeoutMs'], value: milliseconds })
   }
   if (typeof args.mcpAllowMutations === 'boolean') {
     ops.push({ op: 'set', path: ['mcpAllowMutations'], value: args.mcpAllowMutations })

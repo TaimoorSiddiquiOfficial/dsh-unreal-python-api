@@ -1,3 +1,17 @@
+## 1.72.7 - 2026-12-04
+
+- Settings card/server drift. The card now edits the automatic retry interval
+  (`obsidianRetryMinutes`), which was settings-tool only. The settings tool's
+  `set` action now range-checks `obsidianTimeoutMs` (1000-60000), matching the
+  card's min/max and the `mcpTimeoutMs` check that already existed; a value
+  outside the range is refused before it reaches the settings service. The
+  `unreal_python_tool_builder` result now declares and renders `stale` (it
+  returned the field but the schema dropped it, so a stale-cache scaffold
+  looked identical to a fresh one). The card's gateway hint now says Epic calls
+  "must match the generated read allowlist" instead of the retired "read verb"
+  rule. New `test/settings-validation.mjs`; `test/client.mjs` covers the new
+  input and the retry 0→unset mapping.
+
 ## 1.72.6 - 2026-12-03
 
 - Privacy/retention pass. The idempotency ledger (`.upapi-idempotency.json`)
