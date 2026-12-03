@@ -136,7 +136,20 @@ The policy is unit-tested through the fake endpoints in `test/mcp-hub.mjs`
 (Python refused with zero requests, Monolith mutation opt-in, Epic mutation
 refusal and read allowance, `isError` metadata, slow-call timeout).
 
-### The editor MCP gateway (1.25.0)
+#### Deleting a vault note (1.55.0)
+
+A local delete is a tombstone, not a remote delete: sync never removes vault
+content. `unreal_knowledge_note action:"delete-remote"` is the one explicit path.
+It needs `confirm: true`; without it the answer names the path it would delete and
+makes no request. The note name must be a plain name (no separators, no leading
+dot), the path is `<scoped vaultPath>/<name>.md`, and the delete tool is the
+vault's exact `vault_delete` (or `delete_file`/`delete_note`) when offered; a
+`delete|remove|trash` tool with a path parameter is the fallback. A missing note
+is reported as `missing`, not as a failure. After a delete (or a missing note) the
+blocks recorded in `.upapi-seen.json` for that note become tombstones, so a vault
+copy that reappears cannot re-import them, and the seen entry is cleared.
+
+## The editor MCP gateway (1.25.0)
 
 Two editor MCP servers are reached by the plugin itself rather than by profile
 rows: Monolith at `http://127.0.0.1:9316/mcp` and Epic's official

@@ -1,3 +1,17 @@
+## 1.55.0 - 2026-12-03
+
+- **`delete-remote`: an explicit, confirmed way to delete one vault note.** The
+  local delete stays a tombstone; nothing is ever deleted remotely by a sync.
+  `action: "delete-remote"` with `confirm: true` removes `<vaultPath>/<note>.md`
+  through the vault's delete tool (exact `vault_delete`/`delete_file`/
+  `delete_note` first, a `delete|remove|trash` name with a path parameter only
+  as a fallback), and records the note's blocks as tombstones so a vault copy
+  reappearing later cannot resurrect them. Without `confirm` it reports the path
+  it would delete and changes nothing; a path separator, a dot-leading name or a
+  missing note is refused/reported without guessing.
+- New `test/delete-remote.mjs`: five cases (no confirm → zero requests, path
+  refused, no delete tool, exact tool and path, missing note).
+
 ## 1.54.2 - 2026-12-03
 
 - **`diagnostics`, `test`, `health` and `tombstones` no longer demand a note

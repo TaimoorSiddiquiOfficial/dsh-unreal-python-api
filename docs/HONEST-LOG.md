@@ -125,3 +125,9 @@ entries are appended at the bottom.
   defects were found by the operator, not by the suite; the new tests are
   schema-level, not renderer-level, so the wording half can still regress.
 
+- **Tombstones never deleted anything remotely (until 1.55.0).** The operator
+  deleted a block locally, synced, and the vault note still existed — which was
+  the documented design, but nothing in the tool offered a confirmed way to
+  remove the note. `delete-remote` now exists; it is explicit and never
+  automatic, because deleting a user's note is destructive.
+
