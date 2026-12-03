@@ -1,3 +1,16 @@
+## 1.53.0 - 2026-12-03
+
+- **Abandoned lock files are swept.** A killed process leaves its `.lock` file
+  behind, and the 60 s takeover only helps when someone asks for that same note.
+  Every acquisition now sweeps its lock directory and removes `.lock` files older
+  than one hour (bounded to 200 entries, best effort, never throws). A file newer
+  than that is left alone, so a slow live operation keeps its lock.
+- `test/cross-process.mjs` adds the case: two two-hour-old files are removed while
+  a fresh one survives. With the 1.52.0 code the sweep did not exist and the
+  assertion failed (`hour-old lock files are swept`).
+- The sweep is a second line of defence, not a replacement for the 60 s stale
+  takeover on the exact lock being requested.
+
 ## 1.52.0 - 2026-12-03
 
 - **Note locks live beside the note.** The 1.51.0 lock file sat in the system

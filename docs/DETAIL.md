@@ -783,8 +783,10 @@ host process waits instead of appending twice. 1.52.0 moved a local note's lock
 into `<note directory>/.upapi-locks/` so it dies with the project; a remote key
 has no local file, so its lock stays in the temp directory. The file is created
 with `wx`, a stale file (60 s) is taken over, and a live holder is waited out for
-up to 15 s. This is still machine-local: it does not coordinate another machine
-or the vault's own clients.
+up to 15 s. On every acquisition the lock directory is also swept of `.lock`
+files older than an hour, which handles a process that died without releasing.
+This is still machine-local: it does not coordinate another machine or the
+vault's own clients.
 
 `withNoteLock(target)` in `lib/note-lock.js` is now the one local lock, keyed by
 the resolved note path: `appendNote`, `syncNote` and the mirror's remote pair use

@@ -109,4 +109,23 @@ if (typeof locks.lockFilePath === 'function') {
   console.log('  cross-process: the lock file lives beside the note: OK')
 }
 
+// 5. Abandoned lock files are swept; a fresh one is left alone.
+{
+  const note = join(dir, 'sweep.md')
+  writeFileSync(note, '')
+  const lockDir = join(dir, '.upapi-locks')
+  mkdirSync(lockDir, { recursive: true })
+  const old = new Date(Date.now() - 2 * 60 * 60_000)
+  for (const name of ['old-a.lock', 'old-b.lock']) {
+    writeFileSync(join(lockDir, name), '{}')
+    utimesSync(join(lockDir, name), old, old)
+  }
+  writeFileSync(join(lockDir, 'fresh.lock'), '{}')
+  await locks.withNoteLock(note, async () => {})
+  const left = readdirSync(lockDir)
+  assert.equal(left.includes('old-a.lock') || left.includes('old-b.lock'), false, 'hour-old lock files are swept')
+  assert.equal(left.includes('fresh.lock'), true, 'a fresh lock file is not touched')
+  console.log('  cross-process: abandoned lock files are swept: OK')
+}
+
 console.log('CROSS PROCESS OK')

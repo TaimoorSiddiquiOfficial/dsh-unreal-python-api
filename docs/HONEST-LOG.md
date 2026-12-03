@@ -90,3 +90,11 @@ entries are appended at the bottom.
   lock is not beside the project.
 - **Remote locks remain in the temp directory.** Their key is a URL plus a vault
   path, not a local file; nothing beside the note could represent it.
+
+- **One local suite run flaked in `test/mirror.mjs`.** The create-only refusal
+  case answered `disconnected` instead of `capability-unverified` once, on the
+  fake HTTP server; the test then passed three times alone and the full suite
+  passed on the next run (178 OK). The cause was not established, so it is not
+  claimed fixed: the fake server's startup/close handshake is the prime suspect.
+  If it recurs, the test server should be made to wait for its own listening
+  event rather than rely on `listen()` resolving.
