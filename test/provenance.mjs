@@ -124,4 +124,23 @@ console.log('provenance: malformed events and the report stay bounded: OK')
 }
 console.log('provenance: mode alone cannot claim verification: OK')
 
+
+// 9. The Host session anchors the declared identity: two sessions stay apart,
+// and a call without a session is reported as unknown, never invented.
+{
+  tracker.reset()
+  tracker.record({ callId: 'S1', type: 'start', tool: 'unreal_python_execute', source: 'agent', mode: 'verification', session: 'session-a' })
+  tracker.record({ callId: 'S1', type: 'end', tool: 'unreal_python_execute', source: 'agent', mode: 'verification', session: 'session-a', result: { ok: true, verified: true }, done: true })
+  tracker.record({ callId: 'S2', type: 'end', tool: 'unreal_mcp_call', source: 'agent', mode: 'verification', session: 'session-b', result: { ok: true }, done: true })
+  tracker.record({ callId: 'S3', type: 'end', tool: 'unreal_mcp_call', source: 'agent', mode: 'inspection', result: { ok: true }, done: true })
+  summary = tracker.summary()
+  assert.equal(summary.sessions, 2, 'two distinct Host sessions are counted')
+  assert.equal(summary.declared, true, 'the summary marks the counts as agent-declared')
+  assert.equal(classifyEvent({ tool: 'x', source: 'agent', session: 'session-a' }).session, 'session-a')
+  assert.equal(classifyEvent({ tool: 'x', source: 'agent' }).session, null, 'a missing session is null, not guessed')
+  assert.match(tracker.report(), /session=session-a/, 'the report names the anchoring session')
+  assert.match(tracker.report(), /agent-declared/, 'the header says the identity is declared')
+}
+console.log('provenance: host session anchors the declared identity: OK')
+
 console.log('PROVENANCE OK')

@@ -574,10 +574,17 @@ A plain callback can call `record(event)` directly.
 `unreal_python_settings action:"metrics"` returns the summary:
 
 ```
-provenance: 1 verification, 0 review, 1 external, 0 pending
+provenance (agent-declared, 2 host session(s)): 1 verification, 0 review, 1 external, 0 pending
 duplicates folded: 0; evicted: 0
-warning: 1 mutation call(s) have no verification
+- 2026-12-03T… [verify] unreal_python_execute source=agent mode=verification session=session-a verified
 ```
+
+Since 1.59.0 every event also carries the Host session id
+(`exec.agent.session.id`), and the per-call lines print it. The plugin still
+cannot read the agent's role: `source` and `mode` remain declared, so
+`declared: true` in the summary is a warning, not a guarantee. What the session
+id adds is an anchor — a report can be traced to a Host session, and a call with
+no session is shown as `?` instead of being presented as verified identity.
 
 Limits: the lanes are advisory. They do not authorize or block a tool call, and
 the plugin does not receive DSH's session event bus — `attach()` is the plug

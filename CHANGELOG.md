@@ -1,3 +1,16 @@
+## 1.59.0 - 2026-12-03
+
+- Provenance now records the Host session that made each call. `source` and
+  `mode` are still declared by the calling agent — the plugin cannot read the
+  agent's role — but every event carries `exec.agent.session.id`, so the summary
+  reports how many distinct Host sessions the counts came from and the per-call
+  lines name the anchoring session (`session=...`).
+- The summary gained `sessions` and `declared: true`; the report header now says
+  `provenance (agent-declared, N host session(s))`. This is honesty, not a fix
+  for spoofing: a caller can still claim `mode: "verification"`, and a reviewer
+  still cannot be promoted, but an answer can no longer imply a verified
+  identity that the plugin never saw.
+
 ## 1.58.0 - 2026-12-03
 
 - The generated read catalog is actually wired now. `READ_ACTIONS_BY_NAMESPACE`

@@ -1614,7 +1614,7 @@ function renderSettings(value) {
     timeoutMs: Math.max(30_000, fetchTimeoutMs * 4),
     async execute(args, exec) {
       const callId = `execute-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      provenance.record({ callId, type: 'start', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection' })
+      provenance.record({ callId, type: 'start', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection', session: exec?.agent?.session?.id ?? null })
       let result
       try {
         result = await executePython({
@@ -1632,7 +1632,7 @@ function renderSettings(value) {
       } catch (error) {
         // A raised call still ends its lane; a pending call would look like work
         // that never finished and would hide the failure from the summary.
-        provenance.record({ callId, type: 'end', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection', result: { ok: false, risk: null, error: String(error?.code ?? 'raised') }, done: true })
+        provenance.record({ callId, type: 'end', tool: 'unreal_python_execute', source: args.source ?? 'agent', mode: args.mode ?? 'inspection', session: exec?.agent?.session?.id ?? null, result: { ok: false, risk: null, error: String(error?.code ?? 'raised') }, done: true })
         throw error
       }
       provenance.record({
@@ -1641,6 +1641,7 @@ function renderSettings(value) {
         tool: 'unreal_python_execute',
         source: args.source ?? 'agent',
         mode: args.mode ?? 'inspection',
+        session: exec?.agent?.session?.id ?? null,
         result: { ok: result.ok, executed: result.executed, verified: result.verified, risk: result.risk },
         done: true,
       })
@@ -2444,7 +2445,7 @@ function renderSettings(value) {
       const callId = `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       const source = args.source ?? 'agent'
       const mode = args.mode ?? 'inspection'
-      provenance.record({ callId, type: 'start', tool: 'unreal_mcp_call', source, mode })
+      provenance.record({ callId, type: 'start', tool: 'unreal_mcp_call', source, mode, session: exec?.agent?.session?.id ?? null })
       let parsed = {}
       if (typeof args.arguments === 'string' && args.arguments.trim() !== '') {
         try {
@@ -2465,7 +2466,7 @@ function renderSettings(value) {
         signal: exec.signal,
         })
       } catch (error) {
-        provenance.record({ callId, type: 'end', tool: 'unreal_mcp_call', source, mode, result: { ok: false, risk: null, error: String(error?.code ?? 'raised') }, done: true })
+        provenance.record({ callId, type: 'end', tool: 'unreal_mcp_call', source, mode, session: exec?.agent?.session?.id ?? null, result: { ok: false, risk: null, error: String(error?.code ?? 'raised') }, done: true })
         throw error
       }
       provenance.record({
@@ -2474,6 +2475,7 @@ function renderSettings(value) {
         tool: 'unreal_mcp_call',
         source,
         mode,
+        session: exec?.agent?.session?.id ?? null,
         result: { ok: true, verified: mode === 'verification', risk: null },
         done: true,
       })
